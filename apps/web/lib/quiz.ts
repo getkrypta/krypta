@@ -1,3 +1,4 @@
+import format from "../../../packages/core/form-format.json"
 import type { Question } from "@krypta/crypto"
 
 /**
@@ -10,7 +11,7 @@ import type { Question } from "@krypta/crypto"
  * (`renameOptionInKey`) and deleting one has to drop it (`reconcileAnswerKey`).
  */
 
-export const MAX_QUIZ_POINTS = 100
+export const MAX_QUIZ_POINTS: number = format.maxQuizPoints
 
 export interface AnswerKeyEntry {
   points: number

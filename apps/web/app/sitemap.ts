@@ -26,7 +26,7 @@ function siteUrl(): string {
  * today, every day, which is a signal that means nothing. A date that goes
  * stale only understates how fresh the pages are, which is the safe direction.
  */
-const LAST_MODIFIED = new Date("2026-10-03")
+const LAST_MODIFIED = new Date("2026-12-01")
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
@@ -41,6 +41,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified: LAST_MODIFIED,
       changeFrequency: "monthly",
       priority: 0.8,
+    },
+    {
+      url: `${siteUrl()}/docs/markdown`,
+      lastModified: LAST_MODIFIED,
+      changeFrequency: "monthly",
+      priority: 0.5,
     },
     // Listed only when this instance serves them. An instance that has named
     // no operator returns 404 for both, and a sitemap that points a crawler at

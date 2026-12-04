@@ -13,9 +13,11 @@
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run --exclude 'e2e/**'",
     "test:e2e": "playwright test",
+    "markdown:fixtures": "bun run scripts/record-markdown-fixtures.ts",
     "fonts:build": "bun run scripts/build-fonts.ts",
-    "prebuild": "bun run fonts:build",
-    "predev": "bun run fonts:build"
+    "prebuild": "bun run fonts:build && bun run --cwd ../../packages/crypto build:wasm",
+    "predev": "bun run fonts:build && bun run --cwd ../../packages/crypto build:wasm",
+    "pretest:unit": "bun run --cwd ../../packages/crypto build:wasm"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -162,7 +164,6 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
-    "libsodium-wrappers-sumo": "0.8.4",
     "motion": "^14.14.0",
     "next": "^16.4.6",
     "next-intl": "4.15.3",
@@ -179,7 +180,6 @@
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4",
-    "@types/libsodium-wrappers-sumo": "^0.8.2",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

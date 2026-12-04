@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { encodeBase32, normalizeBase32 } from "../src/base32"
+import { encodeBase32, normalizeBase32 } from "../reference/base32"
 
 describe("crockford base32", () => {
   it("encodes 20 bytes as exactly 32 characters", () => {

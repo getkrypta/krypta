@@ -1,3 +1,5 @@
+import format from "../../../packages/core/form-format.json"
+
 /*
  * Pure helpers with no React and no messages, so the theme normaliser (and any
  * server module that reaches it) can use them without pulling in a context.
@@ -9,8 +11,8 @@
  * which is whoever is using the dashboard. The creator's own questions are
  * never translated.
  */
-export const FORM_LANGUAGES = ["en", "ar"] as const
-export type FormLanguage = (typeof FORM_LANGUAGES)[number]
+export type FormLanguage = "en" | "ar"
+export const FORM_LANGUAGES = format.formLanguages as readonly FormLanguage[]
 
 export const FORM_LANGUAGE_LABELS: Record<FormLanguage, string> = {
   en: "English",

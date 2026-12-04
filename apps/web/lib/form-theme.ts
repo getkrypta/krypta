@@ -1,35 +1,28 @@
 import type { CSSProperties } from "react"
+import format from "../../../packages/core/form-format.json"
 import type { FormTheme, FormThemePreset, FormTypography } from "@krypta/crypto"
 import { normalizeFormLanguage } from "./form-language"
 import { translateKey, type AppTranslator } from "./app-translator"
 
-export const FORM_THEME_PRESETS = {
-  forest: { accentColor: "#356343", backgroundColor: "#e8f1e9" },
-  ocean: { accentColor: "#3f6489", backgroundColor: "#e8f0f7" },
-  plum: { accentColor: "#74556f", backgroundColor: "#f1eaf0" },
-  terracotta: { accentColor: "#a35442", backgroundColor: "#f6eae6" },
-  sunflower: { accentColor: "#8a6a20", backgroundColor: "#f7f0da" },
-  graphite: { accentColor: "#525960", backgroundColor: "#eceeef" },
-} as const
+export const FORM_THEME_PRESETS = format.formThemePresets satisfies Record<
+  Exclude<FormThemePreset, "custom">,
+  { accentColor: string; backgroundColor: string }
+>
 
 export type FormRenderMode = "light" | "dark"
 
-export const FORM_TYPOGRAPHY_SIZES = {
-  header: [24, 30, 36],
-  question: [14, 16, 18],
-  text: [14, 16, 18],
-} as const
+export const FORM_TYPOGRAPHY_SIZES =
+  format.formTypographySizes satisfies Record<
+    keyof FormTheme["typography"],
+    readonly number[]
+  >
 
 export const DEFAULT_FORM_BUNDLED_FONTS = [
   "Fraunces",
   "Schibsted Grotesk",
 ] as const
 
-const DEFAULT_TYPOGRAPHY = {
-  header: { font: "Fraunces", size: 24 },
-  question: { font: "Schibsted Grotesk", size: 14 },
-  text: { font: "Schibsted Grotesk", size: 14 },
-} as const
+const DEFAULT_TYPOGRAPHY = format.defaultFormTheme.typography
 
 function defaultTypography(): FormTheme["typography"] {
   return {
@@ -39,13 +32,10 @@ function defaultTypography(): FormTheme["typography"] {
   }
 }
 
-export const DEFAULT_FORM_THEME: FormTheme = {
-  preset: "forest",
-  ...FORM_THEME_PRESETS.forest,
+export const DEFAULT_FORM_THEME = {
+  ...format.defaultFormTheme,
   typography: defaultTypography(),
-  allowDarkMode: false,
-  layout: "classic",
-}
+} as FormTheme
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i
 const FONT_FAMILY = /^[\p{L}\p{N} ._-]{1,100}$/u

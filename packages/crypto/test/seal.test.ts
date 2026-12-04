@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { generateSealKeyPair } from "../src/keys";
-import { sealBox, unsealBox, sealBoxBytes, unsealBoxBytes } from "../src/seal";
+import { generateSealKeyPair } from "../reference/keys";
+import { sealBox, unsealBox, sealBoxBytes, unsealBoxBytes } from "../reference/seal";
 
 const TAG = [0x4b, 0x32]; // "K2"
 // X-Wing's ciphertext is ML-KEM-768's 1088 bytes plus the 32-byte X25519 half.

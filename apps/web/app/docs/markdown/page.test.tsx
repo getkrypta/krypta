@@ -1,31 +1,34 @@
 import { describe, expect, it, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
-import en from "../../../../messages/en.json"
-import ar from "../../../../messages/ar.json"
+import en from "../../../messages/en.json"
+import ar from "../../../messages/ar.json"
 
 vi.mock("next/link", () => ({ default: "a" }))
-vi.mock("@/components/app-header", () => ({ AppHeader: () => null }))
+vi.mock("@/components/prose-page", () => ({ ProsePage: () => null }))
 vi.mock("@/lib/app-locale-server", () => ({
   getAppLanguage: async () => "en",
 }))
 vi.mock("@/lib/app-translator", async () =>
-  vi.importActual("../../../../lib/app-translator")
+  vi.importActual("../../../lib/app-translator")
 )
-vi.mock("@/lib/form-markdown", async () =>
-  vi.importActual("../../../../lib/form-markdown")
+vi.mock("@/lib/form-markdown-format", async () =>
+  vi.importActual("../../../lib/form-markdown-format")
 )
 vi.mock("@/lib/form-description", async () =>
-  vi.importActual("../../../../lib/form-description")
+  vi.importActual("../../../lib/form-description")
 )
 vi.mock("@/lib/form-theme", async () =>
-  vi.importActual("../../../../lib/form-theme")
+  vi.importActual("../../../lib/form-theme")
 )
 vi.mock("@/lib/question-rating", async () =>
-  vi.importActual("../../../../lib/question-rating")
+  vi.importActual("../../../lib/question-rating")
 )
-vi.mock("@/lib/quiz", async () => vi.importActual("../../../../lib/quiz"))
+vi.mock("@/lib/quiz", async () => vi.importActual("../../../lib/quiz"))
 
-import { QUESTION_KEYS, SETTINGS_KEYS } from "../../../../lib/form-markdown"
+import {
+  QUESTION_KEYS,
+  SETTINGS_KEYS,
+} from "../../../lib/form-markdown-format"
 import { MarkdownGuide } from "./page"
 
 /*
@@ -74,7 +77,8 @@ describe("markdown format guide", () => {
     expect(text).toContain("## Your name *")
     expect(html).toContain('href="/form-example.md"')
     expect(html).toContain("download")
-    expect(html).toContain('href="/dashboard/new"')
+    // Public now: nothing on it may send a signed-out reader to the app.
+    expect(html).not.toContain('href="/dashboard')
   })
 
   it("shows every key and the minimal file in Arabic, code left to right", () => {

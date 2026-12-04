@@ -2,13 +2,13 @@ import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { test as base, request } from "@playwright/test"
 import type { Locator, Page } from "@playwright/test"
-import sodium from "libsodium-wrappers-sumo"
 import {
   deriveAuthVerifier,
   deriveRecoveryUnlockKey,
   deriveRecoveryVerifier,
   deriveUnlockKey,
   deriveVaultSalt,
+  ensureCryptoReady,
   generateAccountKey,
   generateRecoveryCode,
   wrapAccountKey,
@@ -175,8 +175,10 @@ export async function authVerifierFor(
   email: string,
   password: string
 ): Promise<string> {
-  await sodium.ready
-  return deriveAuthVerifier(await deriveUnlockKey(password, deriveVaultSalt(email)))
+  await ensureCryptoReady()
+  return deriveAuthVerifier(
+    await deriveUnlockKey(password, deriveVaultSalt(email))
+  )
 }
 
 /**
@@ -198,7 +200,7 @@ export async function accountKeyMaterialFor(
   wrappedAccountKeyRecovery: string
   recoveryVerifier: string
 }> {
-  await sodium.ready
+  await ensureCryptoReady()
   const accountKey = generateAccountKey()
   const unlockKey = await deriveUnlockKey(password, deriveVaultSalt(email))
   // The second unlock method, generated here for the same reason the browser
@@ -448,7 +450,9 @@ export async function waitForAnimations(page: Page) {
     Promise.all(
       document
         .getAnimations()
-        .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+        .filter(
+          (animation) => animation.effect?.getTiming().iterations !== Infinity
+        )
         .map((animation) => animation.finished.catch(() => undefined))
     )
   )

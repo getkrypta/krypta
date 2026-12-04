@@ -1,0 +1,55 @@
+[workspace]
+members = ["../../packages/core", "../../packages/crypto/wasm", "../../packages/crypto/wasm-forms"]
+resolver = "3"
+
+[package]
+name = "krypta-cli"
+version = "0.2.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[[bin]]
+name = "krypta"
+path = "src/main.rs"
+
+[lib]
+name = "krypta_cli"
+path = "src/lib.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+directories = "6"
+getrandom = "0.3"
+jiff = "=1.0.3"
+keyring = "4"
+krypta-core = { path = "../../packages/core" }
+rpassword = "7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "3", features = ["json"] }
+url = "2"
+zeroize = { version = "1", features = ["serde"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+# Argon2 is deliberately expensive: 256 MiB and three passes for every sign-in.
+# Unoptimised that cost is paid many times over in the command tests, which sign
+# in the way a user would. Optimising just this crate leaves the rest of the
+# build debuggable and gives the tests back most of their runtime. `dev` covers
+# `test`, which inherits it.
+[profile.dev.package.argon2]
+opt-level = 3
+
+# The browser build of the core. A separate profile keeps LTO and these settings
+# away from the CLI binary, which uses plain `release`. It is optimised for
+# speed, not size: Argon2id at 256 MiB is the slowest step of every sign-in, and
+# under fat LTO a per-crate speed setting for argon2 alone changes nothing
+# measurable, so the whole module takes opt-level 3 at the cost of a larger
+# download.
+[profile.wasm]
+inherits = "release"
+lto = true
+opt-level = 3
+codegen-units = 1

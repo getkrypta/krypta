@@ -100,7 +100,7 @@ const FAQS = ["forgot", "handover", "quantum", "email", "edit"] as const
  *
  * The limits that claim does not cover, and that nothing here may contradict:
  * an attacker holding the database can still guess a weak password offline,
- * and an operator serving modified JavaScript could take keys from the page.
+ * and an operator serving modified code could take keys from the page.
  * That second one is true of every browser-delivered encryption scheme.
  */
 const SUPPORT_URL = "https://buymeacoffee.com/krypta"

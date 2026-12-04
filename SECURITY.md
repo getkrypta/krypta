@@ -39,10 +39,13 @@ email, and the collaborator's browser pins it when they accept, under a key
 derived from their own account key; the database never holds the fingerprint
 and cannot produce a pin. From then on the collaborator's browser refuses a
 grant whose key does not match the pin, and refuses a shared form with no pin
-at all, so someone who can write the database cannot hand a collaborator a key
-of their own, whether or not they also hold the link, and cannot get the
-links that collaborator copies to carry it. An owner's own keys are wrapped
-under their account key and need no pin.
+at all. A grant seals both of the form's keys in one box, so the pin covers
+the key that decrypts the form's questions as well as the one that opens
+responses, and a grant whose box holds only one key is refused. So someone who
+can write the database cannot hand a collaborator a key of their own, whether
+or not they also hold the link, and cannot get the links that collaborator
+copies to carry it. An owner's own keys are wrapped under their account key
+and need no pin.
 
 A collaborator receives a form's keys only from the owner's browser, and only
 for an address the owner invited. When the owner invites someone, their
@@ -51,8 +54,9 @@ server never holds, and before it hands keys to anyone waiting for them it
 checks that tag. A member added to the database directly gets nothing; the
 owner is told instead.
 
-Your password never reaches the server. The browser derives a key from it and
-sends a one-way verifier instead, so the password is absent from the wire, from
+Your password never reaches the server. The browser, or the command-line
+client described below, derives a key from it and sends a one-way verifier
+instead, so the password is absent from the wire, from
 request logs and from the server's memory.
 
 ## What krypta does not protect against
@@ -60,7 +64,7 @@ request logs and from the server's memory.
 These are real limits, not oversights. Anyone relying on the guarantee above
 should read them.
 
-**An operator serving modified JavaScript.** The encryption happens in code the
+**An operator serving modified code.** The encryption happens in code the
 server delivers. An operator who changes that code could take keys out of the
 page before anything is encrypted. No protocol change fixes this. It is the
 irreducible limit of browser-delivered end-to-end encryption, and it is why the
@@ -160,7 +164,9 @@ and the wrapped blobs are all the server stores:
 The account key in turn wraps every form data key, every form private key and
 the account's sharing private key. Nothing below it is tied to the password,
 which is why recovering an account re-wraps rather than re-encrypts, and why
-adding a passkey is a new wrapper rather than a migration.
+adding a passkey is a new wrapper rather than a migration. The wrappers are
+opened only on your own device, in the browser or in the command-line client,
+never by the server.
 
 Salts are derived from the address rather than stored, so no endpoint has to
 hand a salt to an unauthenticated caller, which would be an account-enumeration
@@ -169,9 +175,68 @@ oracle.
 Sealing to a form's public key uses X-Wing, the hybrid of ML-KEM-768 and
 X25519, with the payload under XSalsa20-Poly1305. The hybrid is deliberate: a
 total break of ML-KEM leaves the seal exactly as safe as the X25519 it
-replaced. Worth knowing before you depend on it: the post-quantum library is
-pinned to an exact version and its maintainers state it has not been
-independently audited. Everything else is libsodium.
+replaced. The web app and the command-line client run the same code for all
+of this: a Rust implementation (`packages/core`) built on pure Rust crates
+from the RustCrypto and dalek-cryptography projects, which the web app runs
+compiled to WebAssembly. Its cryptographic crates are pinned to exact versions
+and the committed lockfile fixes every other dependency. The crates' own
+documentation is plain about them: the X-Wing and ML-KEM crates state they
+have never been independently audited, the XSalsa20-Poly1305 and Salsa20
+crates state they have had no security audit and have not been thoroughly
+assessed for constant-time operation, and no constant-time claim is made for
+the KEM. It decapsulates only on your own device, in your browser or in the
+command-line client, with your own key; the web app's copy refuses to start
+inside the web app's server. The WebAssembly is built from source, in CI and
+in the published web image, rather than shipped prebuilt.
+
+## The command-line client
+
+`krypta`, built from `apps/cli`, signs in, signs out, lists your forms and
+creates a form from a markdown file, from a terminal. The file is read on
+your machine, and only the request that creates the form carries what it
+holds: its title, description, questions, theme, quiz answer key and other
+settings (such as the confirmation message) encrypted, and its close date,
+response limit and whether it accepts responses, allows editing and notifies
+on each response, as the plaintext settings the server holds for every form.
+It runs the same Rust cryptography as the web app (`packages/core`, described
+above), linked directly rather than compiled to WebAssembly. That code is
+checked against shared test vectors and against an independent TypeScript
+implementation, kept only for testing, so that each opens what the other
+wrote. It decapsulates only on your own machine, with your own key.
+
+What it keeps, and who can use it:
+
+- After you sign in, it stores the session token and your account key in the
+  operating system's keychain, in one entry. Anything able to read that
+  entry as you can act as you and read every form your account can open.
+- Your password is never stored. It is read only from the terminal, never
+  from a command-line flag, an environment variable or a pipe.
+- With no `--server`, it signs in to `https://getkrypta.com`, or to the
+  server it used last. That server's address, and your account's address
+  while you are signed in, are kept in a plain settings file that holds no
+  secret; signing out removes your address from it and keeps the server.
+- `krypta logout` removes the entry, even when the server cannot be reached.
+  A session the server reports as ended removes it too, and signing in to a
+  different account or server asks the server to end the previous session
+  and removes its entry whatever the answer, so at most one is kept. Signing
+  in again as the same address presents the old session with the request, so
+  the server ends it as it signs in, and a sign-in that fails after the server
+  has issued a session asks the server to end that one too.
+- Plain HTTP is accepted only for a loopback address (`localhost`,
+  `127.0.0.0/8` or `::1`). Any other server must
+  be `https`, because the verifier and the session token travel on those
+  requests, and the client never follows a redirect. A proxy named in the
+  environment is not used for a loopback server, so it never sees that plain
+  http.
+- It does not keep the marker cookie that gives a known browser its own
+  login allowance, so its sign-ins count against the shared hourly limit for
+  the address (see Rate limits).
+
+The client has been built, tested and run end to end on macOS only. The
+automated tests never touch a keychain; a manual check against a local
+instance signed in with and without a second factor, listed owned and shared
+forms, signed out, and saw the macOS Keychain entry created and removed. The
+Linux and Windows builds are untested.
 
 ## Sessions
 
@@ -210,7 +275,7 @@ geolocation, microphone and camera, `Cross-Origin-Opener-Policy`,
 
 The web app mints a fresh nonce per request and serves a strict CSP with no
 `unsafe-eval` and no inline script. Two details are worth stating plainly:
-`wasm-unsafe-eval` is present because libsodium compiles WebAssembly and
+`wasm-unsafe-eval` is present because the cryptography runs as WebAssembly and
 nothing encrypts without it, and `style-src` still allows inline styles because
 the framework injects them. The second is a known gap, much smaller than inline
 script would be, and it will be closed when it can be. Web pages also carry the

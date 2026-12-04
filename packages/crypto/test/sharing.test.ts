@@ -5,7 +5,7 @@ import {
   openSealedFormGrant,
   openSharingPrivateKey,
   sealFormGrant,
-} from "../src"
+} from "../reference"
 
 describe("account sharing grants", () => {
   it("wraps the account private key and opens a two-key form grant", () => {

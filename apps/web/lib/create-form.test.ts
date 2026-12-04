@@ -76,6 +76,43 @@ describe("createForm", () => {
     })
   })
 
+  it("creates a form whose text holds a lone surrogate, replacing it as the old TypeScript stored it", async () => {
+    // JSON.stringify writes an unpaired surrogate as an escape the core's JSON
+    // reader refuses, so a question label holding one, as an existing form
+    // being duplicated can, must still create a form. A paired one is kept.
+    const result = await createForm(
+      input({
+        title: "Survey \ud83d",
+        questions: [{ id: "q1", type: "short_text", label: "Name \udc00 \ud83d\ude00" }],
+      })
+    )
+    const body = postedBody()
+    const schema = JSON.parse(
+      decryptWithKey(body.schema_ciphertext as string, result.formDataKey)
+    ) as FormSchema
+    expect(schema.questions[0].label).toBe("Name \ufffd \ud83d\ude00")
+    expect(decryptWithKey(body.title_ciphertext as string, result.formDataKey)).toBe(
+      "Survey \ufffd"
+    )
+  })
+
+  it("replaces a lone surrogate the same way where toWellFormed is missing", async () => {
+    const original = String.prototype.toWellFormed
+    // @ts-expect-error: removed to stand in for a browser without it.
+    delete String.prototype.toWellFormed
+    try {
+      const result = await createForm(
+        input({ questions: [{ id: "q1", type: "short_text", label: "\ud83d \udc00 \ud83d\ude00" }] })
+      )
+      const schema = JSON.parse(
+        decryptWithKey(postedBody().schema_ciphertext as string, result.formDataKey)
+      ) as FormSchema
+      expect(schema.questions[0].label).toBe("\ufffd \ufffd \ud83d\ude00")
+    } finally {
+      String.prototype.toWellFormed = original
+    }
+  })
+
   it("seals an answer key only when there is one", async () => {
     await createForm(input())
     expect(postedBody().answer_key_ciphertext).toBeUndefined()

@@ -27,6 +27,7 @@ dump.
 [Encryption](#how-the-encryption-works) &middot;
 [Layout](#repository-layout) &middot;
 [Getting started](#getting-started) &middot;
+[CLI](#the-command-line-client) &middot;
 [Checks](#running-the-checks) &middot;
 [Deploying](#deploying-to-production) &middot;
 [Docs](#documentation)
@@ -125,14 +126,18 @@ Three properties fall out of that shape:
 
 Responses are sealed to a per-form public key with a hybrid of ML-KEM-768 and
 X25519, so a response recorded today is not readable by a future quantum
-computer that breaks X25519 alone. Everything symmetric uses libsodium.
+computer that breaks X25519 alone. The browser and the command-line client
+run the same Rust code for all of it: the browser compiles it to WebAssembly,
+and the client links it directly.
 
 ## Repository layout
 
 ```
 apps/web         Next.js client. All encryption and decryption happens here.
 apps/api         Rust and Axum service. Stores and moves ciphertext only.
-packages/crypto  Shared key derivation, wrapping and sealing helpers.
+apps/cli         The krypta command-line client. Decrypts on your machine.
+packages/crypto  The web app's crypto API, over packages/core compiled to WebAssembly.
+packages/core    The client cryptography and markdown form reader in Rust, for the browser and the command-line client.
 infra/docker     Dev, smoke and production stacks, plus the backup script.
 scripts/ci.sh    The single definition of what passing means.
 ```
@@ -153,8 +158,18 @@ stack brings its own object store and its own mail catcher.
 | Tool | Why |
 |---|---|
 | [Bun](https://bun.sh) | Runs the web app and the workspace. |
-| [Rust](https://rustup.rs) (stable) | Builds the API. |
+| [Rust](https://rustup.rs) (stable) | Builds the API, the command-line client and the browser's crypto core. |
 | Docker with the compose plugin | Runs Postgres, Redis, Mailpit and Garage. |
+
+The web app runs the Rust crypto core compiled to WebAssembly, built from
+source before `bun run dev`, `bun run build` and the web unit tests. That
+build needs a Rust target and the `wasm-bindgen` command at exactly the
+version the core links, installed once:
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version =0.2.130 --locked
+```
 
 ### 1. Install dependencies
 
@@ -240,6 +255,54 @@ open Mailpit at **http://localhost:8025** and read it there.
 > `KRYPTA_INITIAL_ADMIN_EMAIL` in `apps/api/.env` to that address **before** you
 > register, then enrol TOTP and log in again. `/admin` opens once the second
 > factor has been used.
+
+## The command-line client
+
+`krypta` signs in to an instance, lists your forms and creates forms from
+markdown files from a terminal, encrypting and decrypting on your own
+machine. Build it from source:
+
+```bash
+cd apps/cli
+cargo build --release      # the binary is target/release/krypta
+```
+
+```bash
+krypta login          # asks for your address, password and any 2FA code
+krypta forms list     # the forms you own or collaborate on
+krypta import form.md # creates a form from a markdown form file
+krypta logout         # ends the session and forgets it
+```
+
+`krypta login` signs in to `https://getkrypta.com` unless told otherwise. For
+your own instance, pass `--server https://your-instance` once; it is
+remembered, including after you sign out. Plain `http` is accepted only for a
+local address. The session and your account key are kept in the operating
+system's keychain, never in a file, and the password is never stored. The
+client has been tested and run on macOS only; see
+[`SECURITY.md`](SECURITY.md) for what the client keeps.
+
+`krypta import` reads the same markdown format as the web app's import (the
+format guide is public, at `/docs/markdown` on any instance, and
+`apps/web/public/form-example.md` uses every key), and reads it with the same
+code. A file with any problem creates nothing, and every problem is listed
+by line. The file is read on your machine, and only the request that creates
+the form carries what it holds, as the web app's does: the title,
+description, questions, theme, quiz answer key and the other settings (such
+as the confirmation message) encrypted, and the close date, the response
+limit and whether the form accepts responses, allows editing and notifies on
+each response, as the plaintext settings the server holds for every form.
+The command prints a link to the new form on the dashboard. If the connection fails after the request is sent, the form may
+already exist, so check `krypta forms list` before running the import again.
+
+The client expects the web app and the API on one address, as the production
+stack serves them. Against the dev setup above, start the web dev server
+with `DEV_API_PROXY_TARGET=http://localhost:8080`, so that it forwards
+`/api/v1` to the API, and use `--server http://localhost:3000`. Signing in
+and listing forms also work against `--server http://localhost:8080`, but
+`import` prints a dashboard link and reads the web app's font list (without
+it, a file with font or style lines is refused), so it needs the web app's
+address.
 
 ## Running the checks
 

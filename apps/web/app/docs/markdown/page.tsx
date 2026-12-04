@@ -1,20 +1,20 @@
 import type { Metadata } from "next"
 import type { ReactNode } from "react"
-import Link from "next/link"
-import { AppHeader } from "@/components/app-header"
+import { ProsePage } from "@/components/prose-page"
 import type { AppLanguage } from "@/lib/app-locale"
 import { getAppLanguage } from "@/lib/app-locale-server"
 import { appTranslator, type AppTranslator } from "@/lib/app-translator"
 import { FORM_DESCRIPTION_MAX_LENGTH } from "@/lib/form-description"
-import { QUESTION_KEYS, SETTINGS_KEYS } from "@/lib/form-markdown"
+import { QUESTION_KEYS, SETTINGS_KEYS } from "@/lib/form-markdown-format"
 import { FORM_THEME_PRESETS, FORM_TYPOGRAPHY_SIZES } from "@/lib/form-theme"
 import { SCALE_ENDS, STAR_COUNTS } from "@/lib/question-rating"
 import { MAX_QUIZ_POINTS } from "@/lib/quiz"
 
 /*
  * The format guide for importing a form from markdown, linked from the import
- * dialog. Signed-in app space, but it shows nothing of the account and needs
- * no unlock: it is text about a file format.
+ * dialog and from the README for `krypta import`. Public, in the same chrome
+ * as /security, because it is text about a file format and someone writing a
+ * file for the command-line client may never have opened the web app.
  *
  * The two key tables are rendered from the reader's own key arrays, and the
  * values that come from a constant (presets, sizes, star counts, the points
@@ -28,19 +28,16 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = appTranslator(await getAppLanguage())
   return {
     title: t("meta.markdownGuide"),
-    robots: { index: false, follow: false },
+    description: t("formImport.guidePage.intro"),
   }
 }
 
 export default async function MarkdownGuidePage() {
   const language = await getAppLanguage()
   return (
-    <div className="flex min-h-svh flex-col">
-      <AppHeader />
-      <main className="flex-1">
-        <MarkdownGuide language={language} />
-      </main>
-    </div>
+    <ProsePage title={appTranslator(language)("formImport.guidePage.title")}>
+      <MarkdownGuide language={language} />
+    </ProsePage>
   )
 }
 
@@ -122,10 +119,7 @@ const LINK =
 export function MarkdownGuide({ language }: { language: AppLanguage }) {
   const t = appTranslator(language)
   return (
-    <article className="mx-auto w-full max-w-3xl px-4 py-8 [&_code]:font-mono [&_code]:text-[0.9em] [&_code]:whitespace-pre-wrap [&_code]:text-foreground">
-      <h1 className="font-heading text-2xl font-medium tracking-[-0.01em]">
-        {t("formImport.guidePage.title")}
-      </h1>
+    <article className="mt-8 [&_code]:font-mono [&_code]:text-[0.9em] [&_code]:whitespace-pre-wrap [&_code]:text-foreground">
       <p className={BODY}>{t("formImport.guidePage.intro")}</p>
 
       <Section title={t("formImport.guidePage.minimalTitle")}>
@@ -167,13 +161,10 @@ export function MarkdownGuide({ language }: { language: AppLanguage }) {
 
       <Section title={t("formImport.guidePage.exampleTitle")}>
         <p className={BODY}>{t("formImport.guidePage.exampleBody")}</p>
-        <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
+        <div className="mt-4">
           <a href="/form-example.md" download className={LINK}>
             {t("formImport.guidePage.exampleLink")}
           </a>
-          <Link href="/dashboard/new" className={LINK}>
-            {t("formImport.guidePage.back")}
-          </Link>
         </div>
       </Section>
     </article>

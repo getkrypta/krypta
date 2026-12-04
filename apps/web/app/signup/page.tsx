@@ -240,6 +240,13 @@ function SignupPageContent() {
     setResendLoading(false)
   }
 
+  // Starts loading the crypto core while the person types, so signup does not
+  // wait for the download and compile after the button is pressed. Submitting
+  // awaits it again, which also retries a load that failed here.
+  useEffect(() => {
+    ensureSodiumReady().catch(() => {})
+  }, [])
+
   useEffect(() => {
     if (resendCooldown <= 0) return
     const timer = window.setTimeout(

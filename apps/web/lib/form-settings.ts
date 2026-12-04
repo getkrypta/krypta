@@ -1,8 +1,7 @@
 import type { FormSettings } from "@krypta/crypto"
+import format from "../../../packages/core/form-format.json"
 
-export const DEFAULT_FORM_SETTINGS: FormSettings = {
-  allowMultipleResponses: true,
-}
+export const DEFAULT_FORM_SETTINGS: FormSettings = format.defaultFormSettings
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -24,7 +23,7 @@ export function normalizeFormSettings(value: unknown): FormSettings {
 }
 
 /** The largest response cap the API stores: a Postgres `integer`. */
-export const MAX_RESPONSES_LIMIT = 2147483647
+export const MAX_RESPONSES_LIMIT: number = format.maxResponsesLimit
 
 /** Whether a response cap is one the API accepts: a whole number, 1 or more. */
 export function isValidMaxResponses(value: number): boolean {

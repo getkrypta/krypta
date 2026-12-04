@@ -1,134 +1,105 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
-
-const mocks = vi.hoisted(() => ({
-  unwrapKey: vi.fn(),
-  openSealedFormGrant: vi.fn(),
-  matchesFormKeyPin: vi.fn(),
-}))
-
-vi.mock("@krypta/crypto", () => ({
-  unwrapKey: mocks.unwrapKey,
-  openSealedFormGrant: mocks.openSealedFormGrant,
-  matchesFormKeyPin: mocks.matchesFormKeyPin,
-  // Stand-ins that keep the fingerprint traceable to the private key it came
-  // from; the real derivation is covered in @krypta/crypto.
-  sealPublicKeyFromPrivate: (privateKey: string) => `public-of-${privateKey}`,
-  formKeyCommitment: (publicKey: string) => `fingerprint-of-${publicKey}`,
-}))
+import { beforeAll, describe, expect, it } from "vitest"
+import {
+  createAccountSharingKey,
+  ensureCryptoReady,
+  formKeyPin,
+  generateSealKeyPair,
+  generateSymmetricKey,
+  openSharingPrivateKey,
+  sealFormGrant,
+  wrapKey,
+} from "@krypta/crypto"
 
 import type { AccountSharingMaterial } from "./account-sharing-key"
+import { formKeyFingerprint } from "./form-link"
 import { openMemberGrant, type MemberGrant } from "./form-grants"
 import { FormKeyMismatchError } from "./load-public-form"
 
 const formId = "0198-form"
 
-const sharing: AccountSharingMaterial = {
-  sharingPublicKey: "sharing-public",
-  wrappedSharingPrivateKey: "sharing-wrapped-private",
-  sharingPrivateKey: "sharing-private",
-  version: 1,
+let accountKey: string
+let sharing: AccountSharingMaterial
+let formDataKey: string
+let formPrivateKey: string
+let sealed: { encryptedFormDataKey: string; encryptedFormPrivateKey: string }
+let pin: string
+
+function sealedGrant(overrides: Partial<MemberGrant> = {}): MemberGrant {
+  return {
+    membership_state: "active",
+    key_scheme: "account_sealed_box_v1",
+    encrypted_form_data_key: sealed.encryptedFormDataKey,
+    encrypted_form_private_key: sealed.encryptedFormPrivateKey,
+    key_pin: pin,
+    ...overrides,
+  }
 }
 
 describe("openMemberGrant", () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
+  beforeAll(async () => {
+    await ensureCryptoReady()
+    accountKey = generateSymmetricKey()
+    const record = createAccountSharingKey(accountKey)
+    sharing = {
+      ...record,
+      sharingPrivateKey: openSharingPrivateKey(record, accountKey),
+    }
+    formDataKey = generateSymmetricKey()
+    formPrivateKey = generateSealKeyPair().privateKey
+    sealed = sealFormGrant(formDataKey, formPrivateKey, record.sharingPublicKey)
+    pin = formKeyPin(accountKey, formId, formKeyFingerprint(formPrivateKey))
   })
 
-  it("unwraps both Owner ciphertexts with the master key", () => {
-    mocks.unwrapKey
-      .mockReturnValueOnce("form-data-key")
-      .mockReturnValueOnce("form-private-key")
-
+  it("opens an owner grant with the account key and no pin", () => {
     const opened = openMemberGrant(
       {
         membership_state: "active",
         key_scheme: "master_wrap_v1",
-        encrypted_form_data_key: "wrapped-data",
-        encrypted_form_private_key: "wrapped-private",
+        encrypted_form_data_key: wrapKey(formDataKey, accountKey),
+        encrypted_form_private_key: wrapKey(formPrivateKey, accountKey),
         key_pin: null,
       },
-      "master-key",
+      accountKey,
       sharing,
       formId
     )
-
-    expect(opened).toEqual({
-      formDataKey: "form-data-key",
-      formPrivateKey: "form-private-key",
-    })
-    expect(mocks.unwrapKey).toHaveBeenNthCalledWith(
-      1,
-      "wrapped-data",
-      "master-key"
-    )
-    expect(mocks.unwrapKey).toHaveBeenNthCalledWith(
-      2,
-      "wrapped-private",
-      "master-key"
-    )
-    expect(mocks.openSealedFormGrant).not.toHaveBeenCalled()
+    expect(opened).toEqual({ formDataKey, formPrivateKey })
   })
 
-  it("opens a collaborator grant with the current account sharing key pair", () => {
-    mocks.matchesFormKeyPin.mockReturnValue(true)
-    mocks.openSealedFormGrant.mockReturnValue({
-      formDataKey: "form-data-key",
-      formPrivateKey: "form-private-key",
-    })
-
-    const opened = openMemberGrant(
-      {
-        membership_state: "active",
-        key_scheme: "account_sealed_box_v1",
-        encrypted_form_data_key: "sealed-data",
-        encrypted_form_private_key: "sealed-private",
-        key_pin: "member-pin",
-      },
-      "master-key",
-      sharing,
-      formId
+  it("opens a collaborator grant whose pin matches", () => {
+    expect(openMemberGrant(sealedGrant(), accountKey, sharing, formId)).toEqual(
+      { formDataKey, formPrivateKey }
     )
-
-    expect(opened).toEqual({
-      formDataKey: "form-data-key",
-      formPrivateKey: "form-private-key",
-    })
-    expect(mocks.openSealedFormGrant).toHaveBeenCalledWith(
-      {
-        keyScheme: "account_sealed_box_v1",
-        encryptedFormDataKey: "sealed-data",
-        encryptedFormPrivateKey: "sealed-private",
-      },
-      "sharing-private"
-    )
-    expect(mocks.matchesFormKeyPin).toHaveBeenCalledWith(
-      "member-pin",
-      "master-key",
-      formId,
-      "fingerprint-of-public-of-form-private-key"
-    )
-    expect(mocks.unwrapKey).not.toHaveBeenCalled()
   })
 
   // A sealed grant authenticates no sender, so a database writer can seal a
   // private key of their own to any member. The pin is what refuses it.
   it("refuses a collaborator grant whose key does not match the member's pin", () => {
-    mocks.openSealedFormGrant.mockReturnValue({
-      formDataKey: "form-data-key",
-      formPrivateKey: "planted-private-key",
-    })
-    mocks.matchesFormKeyPin.mockReturnValue(false)
-
+    const planted = generateSealKeyPair().privateKey
+    const grant = sealFormGrant(formDataKey, planted, sharing.sharingPublicKey)
     expect(() =>
       openMemberGrant(
-        {
-          membership_state: "active",
-          key_scheme: "account_sealed_box_v1",
-          encrypted_form_data_key: "sealed-data",
-          encrypted_form_private_key: "sealed-private",
-          key_pin: "member-pin",
-        },
-        "master-key",
+        sealedGrant({
+          encrypted_form_data_key: grant.encryptedFormDataKey,
+          encrypted_form_private_key: grant.encryptedFormPrivateKey,
+        }),
+        accountKey,
+        sharing,
+        formId
+      )
+    ).toThrow(FormKeyMismatchError)
+  })
+
+  it("refuses a collaborator grant with the wrong pin", () => {
+    const other = formKeyPin(
+      accountKey,
+      formId,
+      formKeyFingerprint(generateSealKeyPair().privateKey)
+    )
+    expect(() =>
+      openMemberGrant(
+        sealedGrant({ key_pin: other }),
+        accountKey,
         sharing,
         formId
       )
@@ -136,47 +107,14 @@ describe("openMemberGrant", () => {
   })
 
   it("refuses a collaborator grant with no pin rather than trusting it", () => {
-    mocks.openSealedFormGrant.mockReturnValue({
-      formDataKey: "form-data-key",
-      formPrivateKey: "form-private-key",
-    })
-
     expect(() =>
       openMemberGrant(
-        {
-          membership_state: "active",
-          key_scheme: "account_sealed_box_v1",
-          encrypted_form_data_key: "sealed-data",
-          encrypted_form_private_key: "sealed-private",
-          key_pin: null,
-        },
-        "master-key",
+        sealedGrant({ key_pin: null }),
+        accountKey,
         sharing,
         formId
       )
     ).toThrow(FormKeyMismatchError)
-    expect(mocks.matchesFormKeyPin).not.toHaveBeenCalled()
-  })
-
-  it("trusts an owner grant without a pin, since only the account key wraps it", () => {
-    mocks.unwrapKey
-      .mockReturnValueOnce("form-data-key")
-      .mockReturnValueOnce("form-private-key")
-
-    openMemberGrant(
-      {
-        membership_state: "active",
-        key_scheme: "master_wrap_v1",
-        encrypted_form_data_key: "wrapped-data",
-        encrypted_form_private_key: "wrapped-private",
-        key_pin: null,
-      },
-      "master-key",
-      sharing,
-      formId
-    )
-
-    expect(mocks.matchesFormKeyPin).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -187,24 +125,7 @@ describe("openMemberGrant", () => {
         key_scheme: null,
         encrypted_form_data_key: null,
         encrypted_form_private_key: null,
-      },
-    },
-    {
-      name: "null scheme",
-      grant: {
-        membership_state: "active",
-        key_scheme: null,
-        encrypted_form_data_key: "ciphertext",
-        encrypted_form_private_key: "ciphertext",
-      },
-    },
-    {
-      name: "unknown scheme",
-      grant: {
-        membership_state: "active",
-        key_scheme: "future_scheme",
-        encrypted_form_data_key: "ciphertext",
-        encrypted_form_private_key: "ciphertext",
+        key_pin: null,
       },
     },
     {
@@ -214,14 +135,29 @@ describe("openMemberGrant", () => {
         key_scheme: "master_wrap_v1",
         encrypted_form_data_key: "ciphertext",
         encrypted_form_private_key: null,
+        key_pin: null,
       },
     },
-  ])("rejects a $name before invoking crypto", ({ grant }) => {
+  ])("reports a $name as not ready", ({ grant }) => {
     expect(() =>
-      openMemberGrant(grant as MemberGrant, "master-key", sharing, formId)
-    ).toThrow()
+      openMemberGrant(grant as MemberGrant, accountKey, sharing, formId)
+    ).toThrow("Form access is not ready")
+  })
 
-    expect(mocks.unwrapKey).not.toHaveBeenCalled()
-    expect(mocks.openSealedFormGrant).not.toHaveBeenCalled()
+  it.each([null, "future_v9"])("rejects scheme %s as unsupported", (scheme) => {
+    expect(() =>
+      openMemberGrant(
+        {
+          membership_state: "active",
+          key_scheme: scheme,
+          encrypted_form_data_key: "ciphertext",
+          encrypted_form_private_key: "ciphertext",
+          key_pin: null,
+        } as unknown as MemberGrant,
+        accountKey,
+        sharing,
+        formId
+      )
+    ).toThrow("Unsupported form access")
   })
 })

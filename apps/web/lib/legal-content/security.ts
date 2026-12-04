@@ -48,7 +48,7 @@ export const SECURITY: LocalizedDoc = {
             kind: "limits",
             items: [
               {
-                title: "An operator serving modified JavaScript",
+                title: "An operator serving modified code",
                 body: "The encryption happens in code the server delivers. An operator who changes that code could take keys out of the page before anything is encrypted. No protocol change fixes this. It is the irreducible limit of browser-delivered end-to-end encryption, and it is why the licence is AGPL and why building from source is a supported path: you can run code you have read instead of a binary someone handed you.",
               },
               {
@@ -88,7 +88,7 @@ export const SECURITY: LocalizedDoc = {
           },
           {
             kind: "text",
-            text: "Responses are sealed to the public key of a form with X-Wing, the hybrid of ML-KEM-768 and X25519, under ChaCha20-Poly1305. The hybrid is deliberate: a total break of ML-KEM leaves the seal exactly as safe as the X25519 it replaced. Worth knowing before you depend on it, the post-quantum library is pinned to an exact version and its maintainers state that it has not been independently audited. Everything else is libsodium.",
+            text: "Responses are sealed to the public key of a form with X-Wing, the hybrid of ML-KEM-768 and X25519, under XSalsa20-Poly1305. The hybrid is deliberate: a total break of ML-KEM leaves the seal exactly as safe as the X25519 it replaced. In your browser, all of this runs as pure Rust crates from the RustCrypto and dalek-cryptography projects, compiled to WebAssembly. Worth knowing before you depend on it, the post-quantum crates are fixed to exact versions, and their maintainers state that they have never been independently audited, while the XSalsa20-Poly1305 and Salsa20 crates state that they have had no security audit and have not been thoroughly assessed for constant-time operation.",
           },
         ],
       },
@@ -148,7 +148,7 @@ export const SECURITY: LocalizedDoc = {
             kind: "limits",
             items: [
               {
-                title: "مشغّل يقدّم JavaScript معدَّلًا",
+                title: "مشغّل يقدّم شيفرة معدَّلة",
                 body: "يحدث التشفير في شيفرة يسلّمها الخادم. والمشغّل الذي يغيّر تلك الشيفرة يستطيع سحب المفاتيح من الصفحة قبل أن يُشفَّر أي شيء. لا يعالج هذا أي تغيير في البروتوكول. إنه الحد الذي لا يُختزل للتشفير الطرفي المقدَّم عبر المتصفح، ولهذا الرخصة AGPL ولهذا بناء النسخة من المصدر مسار مدعوم: يمكنك تشغيل شيفرة قرأتها بدل ملف ثنائي سلّمه لك أحد.",
               },
               {
@@ -188,7 +188,7 @@ export const SECURITY: LocalizedDoc = {
           },
           {
             kind: "text",
-            text: "تُختم الردود بالمفتاح العام للنموذج بخوارزمية X-Wing، وهي هجين من ML-KEM-768 وX25519، تحت ChaCha20-Poly1305. الهجين مقصود: كسر ML-KEM كسرًا كاملًا يترك الختم آمنًا تمامًا كما كان X25519 الذي حلّ محله. ومما يجدر معرفته قبل الاعتماد عليه أن مكتبة ما بعد الكم مثبّتة على إصدار محدد وأن القائمين عليها يذكرون أنها لم تُدقَّق باستقلال. وكل ما عدا ذلك libsodium.",
+            text: "تُختم الردود بالمفتاح العام للنموذج بخوارزمية X-Wing، وهي هجين من ML-KEM-768 وX25519، تحت XSalsa20-Poly1305. الهجين مقصود: كسر ML-KEM كسرًا كاملًا يترك الختم آمنًا تمامًا كما كان X25519 الذي حلّ محله. ويجري هذا كله في متصفحك عبر حزم مكتوبة بلغة Rust وحدها من مشروعي RustCrypto وdalek-cryptography، مُصرَّفة إلى WebAssembly. ومما يجدر معرفته قبل الاعتماد عليه أن حزم ما بعد الكم مثبّتة على إصدارات محددة، وأن القائمين عليها يذكرون أنها لم تُدقَّق قط تدقيقًا مستقلًا، وأن حزمتي XSalsa20-Poly1305 وSalsa20 تذكران أنهما لم تخضعا لأي تدقيق أمني ولم تُقيَّما تقييمًا وافيًا من حيث ثبات زمن التنفيذ.",
           },
         ],
       },

@@ -6,16 +6,21 @@
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
-  "scripts": {
-    "test": "vitest run"
+  "exports": {
+    ".": "./src/index.ts",
+    "./forms": "./src/forms.ts"
   },
-  "dependencies": {
-    "@noble/post-quantum": "0.7.1",
-    "libsodium-wrappers-sumo": "0.8.4"
+  "scripts": {
+    "pretest": "bun run build:wasm",
+    "test": "vitest run",
+    "vectors": "bun scripts/gen-vectors.ts",
+    "build:wasm": "bun scripts/build-wasm.ts"
   },
   "devDependencies": {
-    "vitest": "^5.1.1",
+    "@noble/post-quantum": "0.7.1",
     "@types/libsodium-wrappers-sumo": "^0.8.2",
-    "typescript": "^5"
+    "libsodium-wrappers-sumo": "0.8.4",
+    "typescript": "^5",
+    "vitest": "^5.1.1"
   }
 }

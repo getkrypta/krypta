@@ -22,7 +22,7 @@ of its own whenever it detects an AI agent; `agentRules: false` in
 - **The `react-hooks` rules include React Compiler diagnostics, so `useMemo` can make lint worse.** Manual memoisation the compiler cannot preserve is a hard *error* (`Compilation Skipped: Existing memoization could not be preserved`), so reaching for `useMemo` to satisfy `exhaustive-deps` can trade two warnings for one error. The compiler is not enabled for builds either (no `reactCompiler` flag, no `babel-plugin-react-compiler`), so its automatic memoisation cannot be relied on to keep identities stable. Prefer deriving inside the effect from a stable primitive dependency, as `form-theme-surface.tsx` does with its joined font key.
 - **Object identities in effect dependency arrays are a live hazard here**, for the same reason. `useSearchParams()` and `useRouter()` return values whose identity is not guaranteed stable across renders; an effect that lists one and also calls several `setState`s can re-run itself indefinitely. This has already produced a request storm on the form detail page. Depend on a primitive derived during render instead.
 - **A comment inside a CSS selector list silently drops the whole rule.** The parser reports nothing, so the rule simply never appears. Put comments above a rule, never between selectors, and verify cursor/animation changes against the compiled stylesheet (`curl` the `/_next/static/**.css` the page links) rather than the source.
-- **Claims on the landing page are load-bearing.** The copy states what the server does and does not receive, so check it against the code before editing. The password and the vault recovery code belong on the "Never received" list, and that is deliberate rather than an oversight to correct: login sends only `deriveAuthVerifier(...)` (`app/login/page.tsx`), so neither secret is transmitted. Do not remove them. But do not let the copy grow past what that buys: nothing on the page may contradict the two limits in `SECURITY.md` (offline cracking of a weak password from a dump, and an operator serving modified JavaScript). "Never received" is a claim about what crosses the wire, and only that.
+- **Claims on the landing page are load-bearing.** The copy states what the server does and does not receive, so check it against the code before editing. The password and the vault recovery code belong on the "Never received" list, and that is deliberate rather than an oversight to correct: login sends only `deriveAuthVerifier(...)` (`app/login/page.tsx`), so neither secret is transmitted. Do not remove them. But do not let the copy grow past what that buys: nothing on the page may contradict the two limits in `SECURITY.md` (offline cracking of a weak password from a dump, and an operator serving modified code). "Never received" is a claim about what crosses the wire, and only that.
 - **`/privacy` and `/terms` are configuration, not shipped text.** They render
   only when `LEGAL_ENTITY` and `LEGAL_CONTACT_EMAIL` are set, and 404
   otherwise, because a policy is a promise by a named operator and the
@@ -47,6 +47,7 @@ of its own whenever it detects an AI agent; `agentRules: false` in
 - **`vitest` here has no DOM environment** (no `jsdom`/`happy-dom`, no `@testing-library/react` dependency): it's Node-only. Every component test renders with `renderToStaticMarkup` from `react-dom/server` and asserts on the resulting markup string; there is no way to `fireEvent`, trigger a state update, or assert a callback actually fired. This is a deliberate limit of the current setup, not a gap in any one test file: a component's interactive behavior (does clicking actually advance state, does a callback actually run) is only ever exercised by the Playwright e2e suite, never by `test:unit`. Keep this in mind before promising unit coverage for something that needs a live DOM.
 - **`@/` path-alias imports are unresolvable under this repo's `vitest`.** Only `tsconfig.json` declares the alias, and Vite/Vitest never reads it, so any bare `@/...` import anywhere in a test's module graph fails at load time with `Cannot find package '@/...'`, regardless of how simple the target file's own content is. Every existing test routes around this with `vi.mock("@/path", () => ({ ...stub }))` when a dependency's own behavior is out of scope, or `vi.mock("@/path", async () => vi.importActual("<relative-path>"))` when the test needs that dependency's real behavior. Real npm/workspace packages (`@krypta/crypto`, `@hugeicons/*`) resolve fine and are unaffected; `import type` from `@/...` is erased at compile time and needs no mock either.
 - **`motion/react` must be mocked in any test whose module graph reaches it.** This vitest is Node-only with no client React context, so Motion's hooks throw `Cannot read properties of null (reading 'useState')` before a single assertion runs. Adding Motion to one component broke seven tests across two files, `form-preview.test.tsx` included, because that file imports the real focus renderer rather than stubbing it. Copy the passthrough stub already in `focus-form-renderer.test.tsx`.
+- **Every unit test starts with both crypto modules ready, except two.** `vitest.config.ts` defines two projects. `unit` runs `test/setup.ts` first, which awaits `ensureCryptoReady()` and `ensureFormsReady()` before each test file, so code that calls the core synchronously (the markdown reader among it) needs no readiness step in each test. `unready` runs without that setup, for the tests that check what a page opened in a fresh tab does: `lib/recovery-code-input.test.ts` and `lib/form-markdown-file.cold.test.ts`. A new test of cold-start behaviour goes on the `UNREADY` list there, or it passes for the wrong reason. The `unit` project carries its own `exclude`, which replaces the one on the command line, so `e2e/**` is excluded in the file as well; `unready` names its files with `include` instead, so it needs no exclude.
 - Security-critical logic belongs in `lib/`, not in a page component, precisely because of the first limit. `lib/recovery.ts` exists so the "never transmits the recovery code" property can be asserted at all.
 - The per-member notification toggle is another example of the first limit: its interactive behavior isn't unit-testable here, so the endpoint behind it is covered by `apps/api/tests/notifications_test.rs` instead.
 
@@ -574,33 +575,50 @@ them.
 
 `lib/form-markdown.ts` reads a krypta-defined markdown file into the state the
 New form page already holds (`components/import-form-dialog.tsx` on that
-screen, the format guide at `app/dashboard/new/markdown/page.tsx`). Nothing is
+screen, the format guide at `app/docs/markdown/page.tsx`, public and in the
+`/security` chrome). Nothing is
 created until Publish, and `createForm` stays the one place a form is born.
+The reading itself is the Rust core's (`packages/core/src/markdown/`), the
+same reader `krypta import` runs, called through `@krypta/crypto/forms`;
+`lib/form-markdown.ts` supplies only what the core leaves to its caller,
+question ids and the creator's time zone. `readFormMarkdownFile` awaits
+`ensureFormsReady()` before it parses. The format's vocabulary (keys, type
+names, `show-if` operators, problem codes, limits and defaults) is one data
+file, `packages/core/form-format.json`, which the core embeds and
+`lib/form-markdown-format.ts` and `lib/form-markdown-settings.ts` read.
 
-Six things a future edit would break by accident:
+Seven things a future edit would break by accident:
 
 - **The reader is pure and client-side, and the file never leaves the
   browser.** No request carries it, its name or its contents, and nothing about
-  it is logged; the only fetch on the path is the static font catalogue, which
-  `readFormMarkdownFile` (`lib/form-markdown-file.ts`) reaches through
-  `loadFontCatalog`, its default font loader, rather than fetching itself. The
-  parser below it never fetches anything. The UI says "import",
-  never "upload", because nothing is uploaded.
+  it is logged; the only fetches on the path are the static font catalogue,
+  which `readFormMarkdownFile` (`lib/form-markdown-file.ts`) reaches through
+  `loadFontCatalog`, its default font loader, rather than fetching itself, and
+  the forms module's `.wasm` the first time it is readied, both from the
+  app's own origin. The parser below it never fetches anything. The UI says
+  "import", never "upload", because nothing is uploaded.
 - **Strict, never a partial import.** A file with any problem imports nothing,
   and every problem is reported with its line number. A value is never quietly
   corrected: that would leave the creator with a form they did not write.
-- **Values are checked with the builder's own helpers**, not a second
-  definition of a valid form. The normal-form tests (`normalizeFormTheme` and
-  `reconcileAnswerKey` return the result unchanged) are what keep the reader
-  and the builder from drifting apart, so do not weaken them to make a new key
-  pass.
+- **The reader and the builder must agree on a valid form**, and they no
+  longer share the code: the Rust reader carries its own copies of the
+  builder's checks (listed in `packages/core/CLAUDE.md`, with the plan that
+  removes them). The normal-form tests in `lib/form-markdown.test.ts`
+  (`normalizeFormTheme` and `reconcileAnswerKey` return the reader's result
+  unchanged) are what keep the two from drifting apart, so do not weaken them
+  to make a new key pass. `lib/form-format.test.ts` holds the data file to the
+  TypeScript types and unions.
 - **The key tables feed the guide.** `QUESTION_KEYS` and `SETTINGS_KEYS` are
-  exported data the guide renders from, so it cannot list a key the reader
-  does not accept, and a test makes `public/form-example.md` use every key.
-  A new key is a table entry, a reader branch, a line in the example and its
-  messages in both languages. Settings reading lives in
-  `lib/form-markdown-settings.ts`; the guide's messages are under
-  `formImport.guidePage`.
+  read from `form-format.json`, the list the reader itself accepts, so the
+  guide cannot list a key the reader does not, and a test makes
+  `public/form-example.md` use every key. A new key is an entry in
+  `form-format.json`, a reader branch in `packages/core/src/markdown/`
+  (settings in `settings.rs`), a line in the example, its messages in both
+  languages, and a deliberate regeneration of the core's fixtures (how, in
+  `packages/core/CLAUDE.md`). The guide's messages are under
+  `formImport.guidePage`. `krypta import` prints the English problem
+  messages straight from `messages/en.json`, so a code's message there serves
+  both clients.
 - **File ids are never stored.** An `id:` is case-insensitive: after
   lowercasing it must be ASCII a to z, digits and hyphens, and `show-if`
   matches it the same way. It exists only so `show-if` can name a question;

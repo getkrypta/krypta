@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { deriveRecoverySalt, deriveUnlockKey } from "../src/account-key";
+import { deriveRecoverySalt, deriveUnlockKey } from "../reference/account-key";
 import {
   deriveRecoveryUnlockKey,
   generateRecoveryCode,
   normalizeRecoveryCode,
-} from "../src/recovery";
+} from "../reference/recovery";
 
 describe("generateRecoveryCode", () => {
   it("formats 160 bits as 8 groups of 4", () => {

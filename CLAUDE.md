@@ -18,9 +18,12 @@ server-enforced form response limits (close date and response cap) alongside an
 encrypted custom confirmation message, quiz mode (scored in members' browsers
 under a member-only key), conditional questions, the Classic and
 Focus layouts, Arabic and right-to-left forms (and an Arabic app: sign-in and the whole signed-in workspace), form duplication, starter templates, importing a form from a markdown file, on-device drafts, in-browser response search, post-quantum
-hybrid sealing, padded ciphertext, self-hosted fonts, and Stripe billing for the
+hybrid sealing, padded ciphertext, self-hosted fonts, Stripe billing for the
 hosted instance (inert on any instance with no Stripe configuration, offering
-free and pro plans). This file and the directory guidance carry the design
+free and pro plans), and a Rust port of the client cryptography and of the
+markdown form reader, which the browser runs compiled to WebAssembly, with a
+command-line client that signs in, signs out, lists forms and imports a form
+from a markdown file. This file and the directory guidance carry the design
 each of these rests on; the code and `git log` carry the rest.
 
 There is no separate long-term spec, deliberately: a stale spec is
@@ -43,6 +46,18 @@ rather than being mirrored:
 - `apps/web/CLAUDE.md`: frontend conventions, vitest's limits, writing e2e
   tests, the shadcn MCP gotcha, web commands, then the design of drafts,
   fonts and "Other" answers.
+- `packages/core/CLAUDE.md`: the Rust client core: the Cargo arrangement it
+  shares with the CLI, its tests, which Rust module ports which
+  TypeScript file, and the markdown reader's fixtures and the validation
+  rules it holds twice.
+- `packages/crypto/CLAUDE.md`: the TypeScript API over the core: its two
+  WebAssembly modules, building them and their toolchain, readiness, the
+  test-only reference, and
+  the test vectors (which check runs where, and when to regenerate them).
+- `apps/cli/CLAUDE.md`: the command-line client: its commands and tests,
+  how `import` matches the web app's reading of a file, the keychain entry,
+  which platforms have been exercised, and the manual
+  end-to-end check.
 - `SECURITY.md`: the guarantee, the metadata the server sees, the rate-limit
   table, what the application itself enforces (sessions, headers, uploads,
   key handling), and how to report a vulnerability. Read by people deciding whether to trust an instance, so it
@@ -59,9 +74,11 @@ rather than being mirrored:
 
 Three-tier, zero-knowledge design:
 
-- **`apps/web`** (Next.js + React + TypeScript): all encryption/decryption happens client-side via libsodium. The server must never see plaintext. The account key is normally held in memory only, but can be persisted across restarts by wrapping it with a non-extractable, per-device WebCrypto key stored in IndexedDB (`apps/web/lib/device-key.ts`): this is a device-local convenience, not a change to the zero-knowledge boundary.
+- **`apps/web`** (Next.js + React + TypeScript): all encryption/decryption happens client-side, through `packages/crypto`, which runs the Rust client core compiled to WebAssembly. The server must never see plaintext. The account key is normally held in memory only, but can be persisted across restarts by wrapping it with a non-extractable, per-device WebCrypto key stored in IndexedDB (`apps/web/lib/device-key.ts`): this is a device-local convenience, not a change to the zero-knowledge boundary.
 - **`apps/api`** (Rust, Axum): handles auth, storage, rate limiting, encrypted-file-attachment storage, ciphertext-only form membership/invitation authorization, Stripe billing (inert on instances without Stripe configuration), and per-member response notifications. It stores and moves ciphertext only and never decrypts anything.
-- **`packages/crypto`** (TypeScript, libsodium-wrappers-sumo plus `@noble/post-quantum` for the hybrid ML-KEM-768 + X25519 KEM): shared key derivation, key wrap/unwrap, account sharing-key creation, and hybrid sealing helpers (see "Sealing to a public key") consumed by `apps/web`.
+- **`packages/crypto`** (TypeScript over WebAssembly): the crypto API `apps/web` consumes (key derivation, key wrap/unwrap, account sharing-key creation, hybrid sealing helpers, see "Sealing to a public key", and opening member grants), with each function a call into `krypta-core-wasm` (`packages/crypto/wasm/`), the WebAssembly build of `packages/core`. A second entry point, `@krypta/crypto/forms`, calls a second WebAssembly build of the core, `krypta-core-forms-wasm` (`packages/crypto/wasm-forms/`): the markdown form reader and form creation, kept out of the module every page loads so that only a form creator's pages load it. The TypeScript implementation that preceded it, over libsodium-wrappers-sumo and `@noble/post-quantum`, lives on in `packages/crypto/reference/` as a test-only, independent implementation the core is checked against, and never reaches a browser.
+- **`packages/core`** (Rust crate `krypta-core`): the client cryptography in Rust, byte-compatible with the reference, and the markdown form format (`packages/core/form-format.json`), its reader and the request that creates a form. It has no network, filesystem, async code, clock or time zone data, and logs nothing: question ids and the conversion of a local close date to UTC come from its caller. The browser runs it as WebAssembly through `packages/crypto`, and the CLI links it natively.
+- **`apps/cli`** (Rust binary `krypta`): a command-line client built on `packages/core`, with `login`, `logout`, `forms list` and `import <file>`, which creates a form from a markdown form file read and encrypted on the user's own machine. It decrypts on the user's own machine, as the browser does, and keeps its session in the operating system's keychain.
 - **Data layer**: PostgreSQL (ciphertext + metadata), Redis (sessions,
   rate-limiting, and short-lived pending-signup/verification receipts), and
   an S3-compatible object store for encrypted file attachments. The API
@@ -74,13 +91,16 @@ Three-tier, zero-knowledge design:
 
 Current monorepo layout:
 ```
-apps/{web,api}
-packages/crypto
+apps/{web,api,cli}
+packages/{crypto,core}
 infra/docker/{README.md, docker-compose.dev.yml, docker-compose.yml, docker-compose.smoke.yml, docker-compose.dokploy.yml, traefik/traefik.yml, backup.sh, garage.toml.example, .env.example}
 ```
-(`packages/crypto` is the only shared package, and no others are planned:
-`apps/web` is the one TypeScript consumer, and the API is Rust, so a shared
-UI, types or SDK package would have nothing to share with. There is no
+(`packages/crypto` and `packages/core` are the only shared packages, and no
+others are planned: `packages/crypto` wraps `packages/core`, `apps/web` is the
+one consumer of the TypeScript package, the Rust crate's consumers are
+`apps/cli` natively and `apps/web` through that package, and the API may link
+neither, so a shared UI, types or SDK package would have nothing to share
+with. There is no
 `infra/nginx` and there will not be: Traefik alone fronts the stack, and nginx
 would add a second certificate pipeline for nothing.)
 
@@ -89,9 +109,10 @@ would add a second certificate pipeline for nothing.)
 These are the project's guardrails. Every feature decision should be checked against them:
 
 1. **Zero-knowledge is load-bearing, not aspirational.** If a feature requires server-side decryption of user content, it must be redesigned or made an explicit, clearly-labeled opt-in. Never quietly add a server-side decrypt path. Corollary: content validation the server can't perform without decrypting (MIME/magic-number checks, virus scanning, "required field" enforcement) is not achievable server-side by design: don't attempt it; enforce client-side only and document the limitation, as already done for file uploads and required questions. **Minimum password length now belongs on that list**: the server receives a fixed-size verifier, never the password behind it, so it has nothing to measure. The rule is the `minLength={12}` on the signup and recovery forms and nothing else, and `apps/api/src/auth/routes.rs` says so at the top of `register`. Do not "fix" this by sending a length alongside the verifier. A self-reported length is not a check. **Searching responses is on that list too**: the dashboard filters answers it has already decrypted, in the browser (`apps/web/lib/response-search.ts`), and there is no query parameter to add. Sending the query, or an index of what the answers contain, would hand the server the content it is built not to hold, so "search is slow on a large form" is answered inside that file and never by moving the work. The single thing the server stores in the clear is the TOTP secret, which it must read to verify codes; it is an authentication factor rather than form content, so the boundary around responses is unchanged. Do not let that precedent creep.
-2. **No invented crypto.** Only libsodium primitives, and only the ones in use: `crypto_secretbox` (XSalsa20-Poly1305) for symmetric encryption and key wrapping, `crypto_pwhash` (Argon2id) for unlock keys, `crypto_generichash` (BLAKE2b) for salts, verifiers, commitments and the keyed owner approval tag, and X25519 inside the hybrid KEM below. Reaching for a primitive not on this list is a design change, not an implementation detail. Encryption keys are generated client-side; the server only ever stores wrapped/encrypted keys.
-   - Argon2id is used in **two independent places**, and they must not be confused. The browser derives unlock keys from the password and from the vault recovery code with `deriveUnlockKey` in `packages/crypto/src/account-key.ts`; the server separately hashes the *verifiers* those unlock keys produce, with parameters pinned in `apps/api/src/password.rs`. Only the browser's derivation protects user content, and its output never leaves the browser. Server-side parameters are pinned rather than left to `Argon2::default()` so a crate upgrade cannot silently change them; raising them is safe because each PHC hash carries its own parameters and verification reads them from the hash.
-   - **One named exception to "libsodium primitives only": ML-KEM-768.** Sealing to a public key uses `ml_kem768_x25519` (X-Wing) from `@noble/post-quantum/hybrid.js`, pinned to an exact version in `packages/crypto/package.json`: no caret, because a crypto primitive must not float. The reason for the exception: libsodium ships no post-quantum KEM, and the form public key is genuinely public (`get_form_public` in `apps/api/src/forms/routes.rs` hands it to anyone with the link), so recorded response ciphertext is a harvest-now-decrypt-later target in a way the password-derived layer is not. Two constraints must survive every future edit. **Hybrid only, never bare ML-KEM:** the shared secret depends on both halves, so a total break of ML-KEM leaves the seal exactly as safe as the X25519 sealing it replaced. **Always the library's combiner, never a hand-rolled `HKDF(mlkem ‖ x25519)`:** that is precisely the invented crypto this rule exists to forbid. And be honest about what is being depended on: the library's own README states it **has not been independently audited**; it records one self-audit, by the maintainers, at 0.6.1 in April 2026, and nothing further, while the version pinned here is 0.7.1, past that audit. That is the fact a future reader most needs and the one most likely to be lost in an edit. It also makes no constant-time claim, which carries a constraint on where decapsulation may run; see "Sealing to a public key".
+2. **No invented crypto.** Only libsodium primitives (named here by their libsodium functions, which the test-only reference calls and `packages/core` reimplements in Rust), and only the ones in use: `crypto_secretbox` (XSalsa20-Poly1305) for symmetric encryption and key wrapping, `crypto_pwhash` (Argon2id) for unlock keys, `crypto_generichash` (BLAKE2b) for salts, verifiers, commitments and the keyed owner approval tag, and X25519 inside the hybrid KEM below. Reaching for a primitive not on this list is a design change, not an implementation detail. Encryption keys are generated client-side; the server only ever stores wrapped/encrypted keys.
+   - Argon2id is used in **two independent places**, and they must not be confused. The client derives unlock keys from the password and from the vault recovery code with `derive_unlock_key` in `packages/core/src/account_key.rs`, which the browser reaches through `deriveUnlockKey` in `packages/crypto/src/account-key.ts` and the CLI calls directly; the server separately hashes the *verifiers* those unlock keys produce, with parameters pinned in `apps/api/src/password.rs`. Only the client's derivation protects user content, and its output never leaves the client. Server-side parameters are pinned rather than left to `Argon2::default()` so a crate upgrade cannot silently change them; raising them is safe because each PHC hash carries its own parameters and verification reads them from the hash.
+   - **One named exception to "libsodium primitives only": ML-KEM-768.** Sealing to a public key uses X-Wing, the ML-KEM-768 + X25519 hybrid. What the browser and the CLI run is the `x-wing` crate (next bullet); the test-only reference uses `ml_kem768_x25519` from `@noble/post-quantum/hybrid.js`, pinned to an exact version in `packages/crypto/package.json`: a dev dependency now, still with no caret, because a crypto primitive must not float and an oracle that floats checks nothing. The reason for the exception: libsodium ships no post-quantum KEM, and the form public key is genuinely public (`get_form_public` in `apps/api/src/forms/routes.rs` hands it to anyone with the link), so recorded response ciphertext is a harvest-now-decrypt-later target in a way the password-derived layer is not. Two constraints must survive every future edit. **Hybrid only, never bare ML-KEM:** the shared secret depends on both halves, so a total break of ML-KEM leaves the seal exactly as safe as the X25519 sealing it replaced. **Always the library's combiner, never a hand-rolled `HKDF(mlkem ‖ x25519)`:** that is precisely the invented crypto this rule exists to forbid. noble no longer reaches a browser: it runs only in tests, as the independent implementation the core is checked against, so its audit status bears on how much the vectors prove rather than on what users run. Keep it recorded all the same: the library's own README states it **has not been independently audited**; it records one self-audit, by the maintainers, at 0.6.1 in April 2026, and nothing further, while the version pinned here is 0.7.1, past that audit. It also makes no constant-time claim, which no longer matters in a test runner; the constraint on where decapsulation may run now rests on the Rust KEM, see "Sealing to a public key".
+   - **The Rust client core is the implementation the browser and the CLI run, of exactly these primitives, not a source of new ones.** `packages/core` uses pure-Rust crates from the RustCrypto and dalek-cryptography projects (`x25519-dalek` and `subtle` are dalek-cryptography's, the rest RustCrypto's) where the reference uses libsodium and noble: `crypto_secretbox` (over `salsa20` and `poly1305`) for XSalsa20-Poly1305, `argon2` for Argon2id, `blake2` for BLAKE2b (keyed uses through BLAKE2b's native key, as libsodium does, never HMAC), `x-wing` (over `ml-kem` and `x25519-dalek`, with the `kem` traits) for the hybrid KEM, and `subtle` for comparing tags. The direct ones are pinned exactly (`=`) in `packages/core/Cargo.toml`, for the same reason the noble pin has no caret; the ones underneath are fixed by `apps/cli/Cargo.lock`. **Both implementations must agree on the committed vectors** (`packages/crypto/vectors/v1.json`, generated from the reference), checked in both directions by `ci:static`, natively and in the browser's WebAssembly build, so neither may drift on its own; `packages/crypto/CLAUDE.md` lists the checks. "Hybrid only" and "the library's combiner" bind the Rust side too: `packages/core/src/seal.rs` uses the `x-wing` crate's own combiner and nothing else. These crates are what every browser now downloads, so be at least as honest about them as about noble. What each crate's own documentation says at the pinned version: `x-wing` 0.1.1 and `ml-kem` 0.3.4 state the implementation "has never been independently audited!", and neither README makes a constant-time claim. `crypto_secretbox` 0.1.1 and `salsa20` 0.10.2 state "No security audits of this crate have ever been performed, and it has not been thoroughly assessed to ensure its operation is constant-time on common CPU architectures." `poly1305` 0.8.0 records one audit by NCC Group with no significant findings, without naming the version audited, and says the audit predates its AVX2 backend, which "has not yet been audited"; it says its implementations are designed to run in constant time, the portable one only on processors with constant-time multiplication. `x25519-dalek` 3.0.0: no audit recorded in the crate's own documentation, and its README says only that `curve25519-dalek` "makes a best-effort attempt to prevent software side-channels". `subtle` 2.6.1: no audit recorded in the crate's own documentation, and it calls itself a "best-effort" attempt at constant time. `argon2` 0.6.0, `blake2` 0.11.0 and `kem` 0.3.0: no audit recorded in the crate's own documentation, and no constant-time claim. Moving the browser onto these crates is not a reason to trust it more than it was trusted on libsodium and noble, and no document may say the core is audited or constant-time.
 3. **No ORM on the backend.** Rust API uses SQLx with compile-time checked, parameterized SQL only: no string-interpolated queries, ever.
 4. **Prefer opaque server-side sessions over JWTs.** Avoid JWT unless there's a specific reason; opaque sessions allow server-side revocation.
 5. **IDs are UUIDv7, except where the id is published.** Never expose
@@ -105,7 +126,7 @@ These are the project's guardrails. Every feature decision should be checked aga
    and `form_members` keep v7.
 6. **Never log** passwords, tokens, secrets, keys, PII, or full response bodies: only IDs.
 7. **Errors returned to clients are always generic**: never leak stack traces, SQL, filesystem paths, or Rust panics.
-8. **Strict CSP with nonces, no `unsafe-eval` in production, no inline JS.** Full security header set (HSTS, Referrer-Policy, Permissions-Policy, X-Frame-Options, COOP/COEP/CORP, X-Content-Type-Options) is mandatory on every response; the static headers come from `headers()` in `apps/web/next.config.ts`, and the CSP alone from Next.js 16 `apps/web/proxy.ts`, which mints a nonce per request and sets the policy on both the request (how Next learns to stamp its own scripts) and the response; the builder lives in `lib/csp.ts` so it can be unit tested. Do not add a CSP to `next.config.ts` as well: two headers are enforced as an intersection and would silently narrow the nonce policy. Two constraints are load-bearing: `'wasm-unsafe-eval'` must stay, or libsodium cannot compile its wasm and every crypto call fails, and the layout must forward the nonce to next-themes, whose flash-prevention script is inline. `lib/csp.ts` adds `'unsafe-eval'` in development only, for the dev server's tooling; a production build never carries it. `style-src` still carries `'unsafe-inline'` because Next injects inline `<style>`; that is a known gap, far smaller than inline script, and worth closing if it becomes possible.
+8. **Strict CSP with nonces, no `unsafe-eval` in production, no inline JS.** Full security header set (HSTS, Referrer-Policy, Permissions-Policy, X-Frame-Options, COOP/COEP/CORP, X-Content-Type-Options) is mandatory on every response; the static headers come from `headers()` in `apps/web/next.config.ts`, and the CSP alone from Next.js 16 `apps/web/proxy.ts`, which mints a nonce per request and sets the policy on both the request (how Next learns to stamp its own scripts) and the response; the builder lives in `lib/csp.ts` so it can be unit tested. Do not add a CSP to `next.config.ts` as well: two headers are enforced as an intersection and would silently narrow the nonce policy. Two constraints are load-bearing: `'wasm-unsafe-eval'` must stay, or the browser cannot compile the crypto core's wasm (`packages/crypto`) and every crypto call fails, and the layout must forward the nonce to next-themes, whose flash-prevention script is inline. `lib/csp.ts` adds `'unsafe-eval'` in development only, for the dev server's tooling; a production build never carries it. `style-src` still carries `'unsafe-inline'` because Next injects inline `<style>`; that is a known gap, far smaller than inline script, and worth closing if it becomes possible.
 9. **All API responses follow the standard envelope**: `{ "success": bool, "data": {}, "meta": {}, "error": null }`, versioned under `/api/v1/`.
 10. **No em-dashes, anywhere.** Not in UI copy, code comments, string
     literals, tests, commit messages or these documents. Do not substitute an
@@ -145,7 +166,8 @@ Four properties to preserve:
   is gone (migration `0015`). A random per-user salt would have to be fetched
   before authentication, and that endpoint is an account-enumeration oracle. A
   salt only has to be unique, not secret. The four domain strings at the top of
-  `account-key.ts` are frozen: changing one locks every existing account out.
+  `packages/core/src/account_key.rs` (and of the reference's
+  `account-key.ts`) are frozen: changing one locks every existing account out.
 - **The server receives verifiers, not secrets.** The browser sends
   `BLAKE2b-256(domain ‖ unlock key)` and the API Argon2-hashes *that*
   (`hash_auth_verifier` in `apps/api/src/password.rs`). A logged request body, a
@@ -174,7 +196,10 @@ attachment respondents can read" below, and do not generalise this sentence
 into "every attachment is sealed". Since the post-quantum work that
 is a hybrid KEM-DEM, not `crypto_box_seal`: X-Wing (`ml_kem768_x25519`)
 encapsulates a 32-byte shared secret, and `crypto_secretbox` covers the
-payload. `packages/crypto/src/seal.ts` is the only implementation:
+payload. `packages/core/src/seal.rs` is the implementation: the web app runs
+it as WebAssembly through `packages/crypto/src/seal.ts`, and the CLI links it
+natively. `packages/crypto/reference/seal.ts` is the independent TypeScript
+reference, held to the same bytes by the vectors (rule 2):
 `sealBox`/`unsealBox` for text, `sealBoxBytes`/`unsealBoxBytes` for file bytes,
 one wire format: `K2` tag ‖ 1120-byte KEM ciphertext ‖ 24-byte nonce ‖ AEAD.
 
@@ -199,7 +224,8 @@ Six things to preserve:
 - **The tag is compared in the clear and is not authenticated.** Harmless with
   one scheme. The day a second exists, that byte becomes attacker-influenceable
   input selecting a parser, and it must never select a weaker scheme than the
-  account is entitled to. `seal.ts` carries the same note; keep both.
+  account is entitled to. `packages/crypto/reference/seal.ts` and
+  `packages/core/src/seal.rs` carry the same note; keep all three.
 - **`SHARING_KEY_VERSION` stays at 1, and version 1 means X-Wing.** No
   version-1 X25519 key survives the clean break, so bumping it would buy
   nothing. Algorithm identity lives in the blob tag; the length check is what
@@ -207,7 +233,8 @@ Six things to preserve:
 - **The form public key is committed to inside the encrypted schema.**
   `forms.form_public_key` is plaintext and served to respondents, so the
   schema carries `publicKeyCommitment`, `formKeyCommitment` of that key
-  (BLAKE2b-256 under a frozen domain string in `keys.ts`), and
+  (BLAKE2b-256 under a frozen domain string in `packages/core/src/keys.rs`
+  and the reference's `keys.ts`), and
   `loadPublicForm` refuses a served key that does not match. The schema is
   authenticated by the fragment key the server never sees, which is what makes
   this a check a database writer cannot satisfy. Three rules keep it honest.
@@ -258,8 +285,29 @@ Six things to preserve:
   have none and are refused until the owner removes and re-invites them; this
   shipped strict because no real accounts existed yet, and there is no legacy
   path to add back.
-- **The KEM is not constant-time**: the library says so, and JIT, GC and
-  `bigint` arithmetic offer no guarantee. This is tolerable only because
+- **Both form keys travel in one sealed box** (`seal_form_grant` and
+  `open_sealed_form_grant` in `packages/core/src/sharing.rs`, mirrored by the
+  reference's `sharing.ts`). The pin covers the private key only, so two
+  separate boxes let a database writer with no link keep a collaborator's
+  genuine private-key box, which the pin accepts, and replace the data-key box
+  with a key of their own, then re-encrypt the title and schema under it
+  around the real public key's commitment. The private-key box therefore holds
+  the base64 of private key then data key, 64 bytes, and the MAC covers both,
+  so the pin now vouches for the data key too. Three rules. The data key is
+  taken from that box alone: `encrypted_form_data_key` is still written,
+  because the API stores both columns, and is never read, since comparing it
+  would add nothing. A box holding one key, which every grant sealed before
+  this format holds, is refused as `KeyMismatch` and never read the old way,
+  so the member is told to ask the owner to share the form again; removing and
+  re-inviting them is the remedy. And the format did not get a new
+  `key_scheme`: that column is plaintext, so a second accepted scheme would let
+  the database pick the weaker parser, which is the condition the seal tag
+  note above warns about. The scheme name stayed and the old shape stopped
+  being accepted, as `SHARING_KEY_VERSION` stayed at 1 across the X-Wing break.
+- **The KEM is not constant-time**: the browser runs the Rust KEM in
+  `packages/core`, compiled to WebAssembly, and no claim of constant time is
+  made for it (rule 2 records what its crates say); a WebAssembly engine
+  offers no such guarantee either. This is tolerable only because
   decapsulation runs solely in the user's own browser with the user's own key,
   and `apps/api/src` has no decapsulation path. That used to rest on every
   importer of `apps/web/lib/form-grants.ts` happening to be a `"use client"`
@@ -267,11 +315,22 @@ Six things to preserve:
   property. Both that module and `apps/web/lib/form-workspace.ts` now carry the
   directive themselves, so calling either from a server component is a build
   error and the constraint holds without anyone having to notice. Keep the
-  directive on any module that opens a grant. **Do not move decapsulation
+  directive on any module that opens a grant. Beneath those directives,
+  `ensureCryptoReady` in `packages/crypto/src/runtime.ts` refuses to
+  instantiate the core inside the web app's Next.js server (and in any
+  runtime that is neither a browser nor Node or Bun), so server-side use fails
+  loudly at readiness rather than decapsulating. A plain Node or Bun process
+  still loads it, which is how the test runners use it. **Do not move decapsulation
   anywhere an attacker could time it** (a shared worker, a cross-origin
   surface, or any server-side path) without a hardened implementation. The
   residual (a co-resident process on the user's own machine) costs one user
   their own key; a server-side path would cost every account.
+  The CLI is held to the same rule: it decapsulates only on the user's own
+  machine, with the user's own key. The API cannot gain that path by linking
+  the core: the `api: cannot link the client core` step in `scripts/ci.sh`
+  fails `ci:static` if `krypta-core` or either of its browser builds
+  (`krypta-core-wasm`, `krypta-core-forms-wasm`) appears anywhere in
+  `apps/api`'s resolved dependency tree, direct or transitive.
 
 ## Ciphertext length is padded, and files are not
 
@@ -281,8 +340,8 @@ long as its plaintext plus a constant. Unpadded, `forms.title_ciphertext`,
 of what they hold, which distinguishes a ticked checkbox from three paragraphs
 and reads roughly how many questions a form asks off the schema column.
 
-`packages/crypto/src/pad.ts` pads to a floor of 1024 bytes, then Padme above
-it. The floor is where nearly all the value is: measured across the
+`packages/core/src/pad.rs` (and the reference's `pad.ts`) pads to a floor of
+1024 bytes, then Padme above it. The floor is where nearly all the value is: measured across the
 development database it put every title, every response and all but one of 939
 schemas into a single indistinguishable size, while Padme alone barely pads a
 small input at all.
@@ -365,8 +424,9 @@ collecting exactly what encryption is for.
 Every account initializes one hybrid X-Wing sharing keypair in the browser (`generateSealKeyPair`; see "Sealing to a public key"). The public
 key and the private key wrapped under the account key are stored by the
 API; the unwrapped private key remains client-memory-only. Owners retain a
-`master_wrap_v1` grant, while accepted collaborators receive independent
-`account_sealed_box_v1` grants for the form data key and form private key.
+`master_wrap_v1` grant, while accepted collaborators receive an
+`account_sealed_box_v1` grant that seals both form keys in one box (see "Both
+form keys travel in one sealed box" under "Sealing to a public key").
 
 Invitations are exact-email capabilities with a seven-day expiry. The emailed
 raw token is kept in the URL fragment, exchanged once for a distinct HttpOnly
@@ -490,11 +550,23 @@ and local runs cannot drift. Add a check to the script, not the workflow.
 
 ```bash
 bun run ci:static       # fmt, clippy, types, lint, unit tests, build; needs `bun run ci:prepare` to have run, because the unit tests open Postgres, Redis and the bucket
-bun run ci:audit        # cargo audit and bun audit; needs nothing running, so run it before every push
+bun run ci:audit        # cargo audit for each Cargo lockfile, and bun audit; needs nothing running, so run it before every push
 bun run ci:integration  # API integration + Playwright; needs `bun run ci:prepare` to have run, plus the API and web dev servers up
 bun run ci:images       # build both Docker images and boot each; needs Docker, Postgres and Redis
 bun run ci               # static, audit and integration
 ```
+
+`ci:static` also checks the Rust client core and the CLI, from `apps/cli`, and
+those steps need only a Rust toolchain and Bun: `core: fmt`, `core: clippy`
+(warnings denied), `core: tests`, `core: vectors open in typescript`, and
+`api: cannot link the client core` (see "Sealing to a public key"). Three more
+steps exist because the browser runs the core: `crypto: build wasm` compiles
+it to both WebAssembly modules before any web step, `web: bundle carries
+no libsodium or noble` searches the production client bundle after
+`web: build` and fails if either library is still in it, and `web: forms
+module only on creator pages` fails if any route but `/dashboard` and
+`/dashboard/new` loads the forms module. The toolchain the wasm build needs, and
+which step runs which vector check, are in `packages/crypto/CLAUDE.md`.
 
 `cargo audit` and `bun audit` run with a short list of advisories explicitly
 ignored, each with its reason recorded in the script. Anything not on that list fails, so a new
@@ -512,6 +584,15 @@ result moves without the code moving: a new advisory shows as one red Audit
 beside green code checks, not as every open pull request failing at once.
 GitHub's Dependabot security updates are on as well, so an advisory with a
 fixed release usually arrives as a pull request before CI trips on it.
+
+Each Cargo lockfile has its own ignore list in the script, `CARGO_AUDIT_IGNORE`
+for `apps/api` and `CLI_AUDIT_IGNORE` for `apps/cli`, because the stale-entry
+check runs per lockfile and an entry kept for one would read as stale against
+the other. The CLI's list is empty, and its audit passes, but it prints
+"unmaintained" warnings for `zvariant`, `zbus_names` and `zvariant_derive`
+(RUSTSEC-2026-0370, RUSTSEC-2026-0371 and RUSTSEC-2026-0372), which arrive
+through `keyring`'s Linux Secret Service backend. They are reported as
+warnings and do not fail the step.
 
 ### Rate limits will bite you
 

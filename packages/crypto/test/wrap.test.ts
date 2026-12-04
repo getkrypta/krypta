@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { generateSymmetricKey } from "../src/keys";
-import { wrapKey, unwrapKey } from "../src/wrap";
+import { generateSymmetricKey } from "../reference/keys";
+import { wrapKey, unwrapKey } from "../reference/wrap";
 
 describe("wrap/unwrap", () => {
   it("round-trips a key through wrap then unwrap", () => {

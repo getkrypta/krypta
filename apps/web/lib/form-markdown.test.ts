@@ -925,6 +925,16 @@ describe("parseFormMarkdown", () => {
     ])
   })
 
+  it("settles a close date inside a skipped hour without throwing", () => {
+    // 2030-03-10 02:30 does not exist in zones that spring forward that night
+    // (America/New_York, where the fixtures are recorded), so the parser may
+    // refuse it; elsewhere it is an ordinary time. Either way it must answer.
+    const result = read(
+      ["---", "closes: 2030-03-10 02:30", "---", "# T", "## Q"].join("\n")
+    )
+    expect(typeof result.ok).toBe("boolean")
+  })
+
   it("reads the response limits and switches", () => {
     expect(settingsProblems("max-responses: 0")).toEqual([
       { line: 2, code: "badMaxResponses", params: { value: "0" } },

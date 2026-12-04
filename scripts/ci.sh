@@ -4,7 +4,7 @@
 # re-listing the steps, so the two cannot drift apart.
 #
 #   scripts/ci.sh prepare       start the dev stack, bootstrap Garage, write apps/api/.env
-#   scripts/ci.sh static        fmt, lint, types, unit tests, build
+#   scripts/ci.sh static        fmt, lint, types, unit tests, build, the Rust client core
 #   scripts/ci.sh audit         dependency audits, Rust and npm
 #   scripts/ci.sh integration   every API integration suite and Playwright e2e
 #   scripts/ci.sh integration-api / integration-e2e   either half on its own
@@ -13,7 +13,10 @@
 #   scripts/ci.sh               static, audit and integration
 #
 # `static` needs `prepare` to have run: its unit tests open real Postgres,
-# Redis and S3 connections, and the S3 credentials live in apps/api/.env.
+# Redis and S3 connections, and the S3 credentials live in apps/api/.env. Its
+# Rust client core checks (apps/cli and packages/core) need only a toolchain,
+# plus the wasm32-unknown-unknown target and wasm-bindgen 0.2.130 for the
+# browser's build of the core, which the web steps need too.
 # `integration` needs `prepare` to have run, plus the API and web dev servers
 # (the API half needs only the API);
 # `images` needs Docker and the dev stack's Postgres and
@@ -28,11 +31,12 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 API="$ROOT/apps/api"
+CLI="$ROOT/apps/cli"
 WEB="$ROOT/apps/web"
 COMPOSE="$ROOT/infra/docker/docker-compose.dev.yml"
 
-# RustSec advisories with no available fix, reviewed and accepted. Anything not
-# listed here fails the build, so a new advisory is not silently absorbed.
+# RustSec advisories with no available fix, reviewed and accepted, for the API's
+# lockfile. Anything not listed here fails the build, so a new advisory is not silently absorbed.
 #
 #   RUSTSEC-2026-0459  SQLite CVE in libsqlite3-sys, fixed in 0.39. The lockfile
 #                      lists it under sqlx-sqlite, which no enabled feature
@@ -52,6 +56,12 @@ CARGO_AUDIT_IGNORE=(
 WEB_AUDIT_IGNORE=(
   GHSA-g3hv-75wg-m249
 )
+
+# RustSec advisories accepted for the client core's lockfile (apps/cli). Kept
+# apart from the API's list because the stale-entry check runs per lockfile: an
+# id listed for one would read as stale against the other, which never carried
+# it. Empty today; an entry needs a reason recorded here, as above.
+CLI_AUDIT_IGNORE=()
 
 FAILED=()
 STEP=0
@@ -99,11 +109,15 @@ web_audit() {
   check_ignores_still_apply "$(cd "$WEB" && bun audit 2>&1)" "${WEB_AUDIT_IGNORE[@]}"
 }
 
+# $1 is the directory holding the Cargo.lock, the rest are the ignored ids.
 cargo_audit() {
-  local args=()
-  for id in "${CARGO_AUDIT_IGNORE[@]}"; do args+=(--ignore "$id"); done
-  (cd "$API" && cargo audit "${args[@]}") || return 1
-  check_ignores_still_apply "$(cd "$API" && cargo audit --no-fetch 2>&1)" "${CARGO_AUDIT_IGNORE[@]}"
+  local dir="$1" args=()
+  shift
+  for id in "$@"; do args+=(--ignore "$id"); done
+  # The ${x[@]+...} form keeps an empty list from tripping `set -u` on the bash
+  # 3.2 that macOS ships.
+  (cd "$dir" && cargo audit ${args[@]+"${args[@]}"}) || return 1
+  check_ignores_still_apply "$(cd "$dir" && cargo audit --no-fetch 2>&1)" "$@"
 }
 
 # cargo does not load apps/api/.env (only the running binary does, through
@@ -218,8 +232,8 @@ bootstrap_garage() {
 # Every place the product records its version, one "where version" pair per
 # line. krypta is one product shipped as one release, so they all carry the
 # same number: the API reports its Cargo version on the admin health page, and
-# the private workspaces match it so a tag names one thing. Both lockfiles are
-# read too, because bun does not rewrite a workspace's version when only the
+# the private workspaces and the Rust client core match it so a tag names one
+# thing. Every lockfile is read too, because bun does not rewrite a workspace's version when only the
 # version changes and would keep the old one indefinitely. Workspaces are
 # found by glob rather than listed, so a new package is covered without an
 # edit here.
@@ -228,6 +242,25 @@ recorded_versions() {
     "$(grep -m1 '^version = "' "$API/Cargo.toml" | cut -d'"' -f2)"
   printf 'apps/api/Cargo.lock %s\n' \
     "$(awk '/^name = "api"$/ { getline; print; exit }' "$API/Cargo.lock" | cut -d'"' -f2)"
+  # The client core's workspace root and its three members (the core and its
+  # two browser modules) share the release number, and their one lockfile
+  # records all four.
+  printf 'apps/cli/Cargo.toml %s\n' \
+    "$(grep -m1 '^version = "' "$CLI/Cargo.toml" | cut -d'"' -f2)"
+  printf 'packages/core/Cargo.toml %s\n' \
+    "$(grep -m1 '^version = "' "$ROOT/packages/core/Cargo.toml" | cut -d'"' -f2)"
+  printf 'apps/cli/Cargo.lock(krypta-cli) %s\n' \
+    "$(awk '/^name = "krypta-cli"$/ { getline; print; exit }' "$CLI/Cargo.lock" | cut -d'"' -f2)"
+  printf 'apps/cli/Cargo.lock(krypta-core) %s\n' \
+    "$(awk '/^name = "krypta-core"$/ { getline; print; exit }' "$CLI/Cargo.lock" | cut -d'"' -f2)"
+  printf 'packages/crypto/wasm/Cargo.toml %s\n' \
+    "$(grep -m1 '^version = "' "$ROOT/packages/crypto/wasm/Cargo.toml" | cut -d'"' -f2)"
+  printf 'apps/cli/Cargo.lock(krypta-core-wasm) %s\n' \
+    "$(awk '/^name = "krypta-core-wasm"$/ { getline; print; exit }' "$CLI/Cargo.lock" | cut -d'"' -f2)"
+  printf 'packages/crypto/wasm-forms/Cargo.toml %s\n' \
+    "$(grep -m1 '^version = "' "$ROOT/packages/crypto/wasm-forms/Cargo.toml" | cut -d'"' -f2)"
+  printf 'apps/cli/Cargo.lock(krypta-core-forms-wasm) %s\n' \
+    "$(awk '/^name = "krypta-core-forms-wasm"$/ { getline; print; exit }' "$CLI/Cargo.lock" | cut -d'"' -f2)"
   local manifest name
   for manifest in "$ROOT"/apps/*/package.json "$ROOT"/packages/*/package.json; do
     name="$(grep -m1 '^  "name": "' "$manifest" | cut -d'"' -f4)"
@@ -272,6 +305,37 @@ prepare_stack() {
   run "stack: garage bootstrap" bootstrap_garage
 }
 
+# The reverse of the core's own vector tests: the core writes values from the
+# committed vectors and the TypeScript package opens them. Together the two
+# directions are what "byte-identical" means.
+core_output_opens_in_typescript() {
+  local out
+  out="$(mktemp)" || return 1
+  if (cd "$CLI" && cargo run -q -p krypta-core --example emit_vectors -- \
+    "$ROOT/packages/crypto/vectors/v1.json" "$out") &&
+    (cd "$ROOT/packages/crypto" && KRYPTA_CORE_OUTPUT="$out" bun run test core-output); then
+    rm -f "$out"
+  else
+    rm -f "$out"
+    return 1
+  fi
+}
+
+# The API stores and moves ciphertext and must never be able to decrypt it. The
+# client core opens keys and grants, so it may not appear anywhere in the API's
+# dependency tree, direct or transitive. Checked on the resolved tree rather
+# than by grepping the manifest, so an indirect dependency is caught too. The
+# prefix match covers the browser builds, krypta-core-wasm and
+# krypta-core-forms-wasm, as well.
+api_does_not_link_core() {
+  local tree
+  tree="$(cd "$API" && cargo tree --all-features --target all --prefix none)" || return 1
+  if grep -q '^krypta-core' <<<"$tree"; then
+    printf '\033[31mapps/api depends on krypta-core or one of its browser builds, which open keys the server must never hold\033[0m\n'
+    return 1
+  fi
+}
+
 static_checks() {
   # SQLx checks every query at compile time against the committed `.sqlx`
   # metadata when this is set, and against a live database when it is not.
@@ -301,6 +365,13 @@ static_checks() {
     run "rust: unit tests" bash -c "cd '$API' && cargo test --bin api -- --test-threads=1"
   fi
 
+  # The browser's copy of the core, compiled from packages/core. The web
+  # steps and the crypto tests import it, and their own pre-scripts would
+  # build it anyway; built once here so a missing Rust target or wasm-bindgen
+  # fails as one named step, with the build script's sentence saying what to
+  # install.
+  run "crypto: build wasm" bash -c "cd '$ROOT/packages/crypto' && bun run build:wasm"
+
   # The font build fails on a listed family whose package is missing, so a
   # bad family list stops here rather than at the image build.
   run "web: fonts"       bash -c "cd '$WEB' && bun run fonts:build >/dev/null"
@@ -308,7 +379,20 @@ static_checks() {
   run "web: lint"        bash -c "cd '$WEB' && bun run lint"
   run "web: unit tests"  bash -c "cd '$WEB' && bun run test:unit"
   run "crypto: tests"    bash -c "cd '$ROOT/packages/crypto' && bun run test"
+  run "core: fmt"        bash -c "cd '$CLI' && cargo fmt --all -- --check"
+  run "core: clippy"     bash -c "cd '$CLI' && cargo clippy --workspace --all-targets -- -D warnings"
+  run "core: tests"      bash -c "cd '$CLI' && cargo test --workspace"
+  run "core: vectors open in typescript" core_output_opens_in_typescript
+  run "api: cannot link the client core" api_does_not_link_core
   run "web: build"       bash -c "cd '$WEB' && bun run build"
+  # The browser runs the core as WebAssembly now, so libsodium and noble must
+  # be gone from what it downloads, not merely unused.
+  run "web: bundle carries no libsodium or noble" \
+    bun "$ROOT/packages/crypto/test/bundle-check.ts" "$WEB/.next/static"
+  # The markdown reader and form creation are a second wasm module so that a
+  # respondent's page and the sign-in pages never download them.
+  run "web: forms module only on creator pages" \
+    bun "$ROOT/packages/crypto/test/forms-bundle-check.ts" "$WEB/.next"
 }
 
 # Registration is capped per IP/hour and per address/hour, and the suites need
@@ -570,7 +654,8 @@ image_checks() {
 }
 
 audit_checks() {
-  run "rust: audit" cargo_audit
+  run "rust: audit" cargo_audit "$API" "${CARGO_AUDIT_IGNORE[@]}"
+  run "cli: audit"  cargo_audit "$CLI" ${CLI_AUDIT_IGNORE[@]+"${CLI_AUDIT_IGNORE[@]}"}
   run "web: audit"  web_audit
 }
 

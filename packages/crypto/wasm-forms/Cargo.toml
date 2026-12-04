@@ -1,0 +1,33 @@
+[package]
+name = "krypta-core-forms-wasm"
+version = "0.2.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+workspace = "../../../apps/cli"
+
+# The markdown form reader and the create-form request, as a second browser
+# module beside krypta-core-wasm. Only a form creator's pages load it, so the
+# module every page needs (a respondent's and sign-in's included) does not
+# carry the parser.
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+krypta-core = { path = "../../core" }
+wasm-bindgen = "=0.2.130"
+# Only used to build the `{ bodyJson, formDataKey }` object. Pinned to the
+# release that ships with the wasm-bindgen above.
+js-sys = "=0.3.107"
+# The font catalogue, the parsed form and the request body cross as JSON
+# strings. The core already depends on it.
+serde_json = "1"
+
+# new_form_request generates keys, and krypta-core and its dependencies draw
+# randomness through three different getrandom majors. On
+# wasm32-unknown-unknown none of them has a source unless a backend is
+# switched on, so each is named here only to enable it: they read
+# crypto.getRandomValues. Nothing else of the browser is used by this crate.
+getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }
+getrandom_03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+getrandom_04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }

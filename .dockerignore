@@ -4,6 +4,8 @@ node_modules
 .next
 **/.next
 apps/api/target
+apps/cli/target
+packages/crypto/src/generated
 apps/web/test-results
 apps/web/playwright-report
 *.log

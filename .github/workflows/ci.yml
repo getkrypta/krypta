@@ -49,9 +49,25 @@ jobs:
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         with:
           components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          workspaces: apps/api
+          workspaces: |
+            apps/api
+            apps/cli
+      # The browser's build of the core needs wasm-bindgen at exactly the
+      # version the core links (packages/crypto/scripts/build-wasm.ts refuses
+      # any other). Compiling it takes minutes, so the binary is cached under a
+      # key naming that version, and a bump starts from a fresh install.
+      - name: Cache wasm-bindgen
+        id: wasm-bindgen-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-0.2.130-${{ runner.os }}-${{ runner.arch }}
+      - name: Install wasm-bindgen
+        if: steps.wasm-bindgen-cache.outputs.cache-hit != 'true'
+        run: cargo install wasm-bindgen-cli --version =0.2.130 --locked
       - run: bun install --frozen-lockfile
       # The unit tests open real Redis, Postgres and S3 connections (the
       # attachment cleanup tests put and delete real objects), so the whole dev
@@ -136,9 +152,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: apps/api
+      # The browser's build of the core needs wasm-bindgen at exactly the
+      # version the core links (packages/crypto/scripts/build-wasm.ts refuses
+      # any other). Compiling it takes minutes, so the binary is cached under a
+      # key naming that version, and a bump starts from a fresh install. Only
+      # the e2e shards build the web app, so only they need it.
+      - name: Cache wasm-bindgen
+        id: wasm-bindgen-cache
+        if: matrix.suite == 'e2e'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/wasm-bindgen
+          key: wasm-bindgen-0.2.130-${{ runner.os }}-${{ runner.arch }}
+      - name: Install wasm-bindgen
+        if: matrix.suite == 'e2e' && steps.wasm-bindgen-cache.outputs.cache-hit != 'true'
+        run: cargo install wasm-bindgen-cli --version =0.2.130 --locked
       - run: bun install --frozen-lockfile
       # From apps/web, because that is the only place the playwright binary
       # is installed. Run from the root, bunx finds nothing in node_modules

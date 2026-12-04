@@ -34,9 +34,10 @@ export function buildCsp(
   nonce: string,
   isDev = process.env.NODE_ENV !== "production"
 ): string {
-  // libsodium compiles WebAssembly, so wasm-unsafe-eval is not optional: without
-  // it every derive/seal call fails and the app cannot function. It permits wasm
-  // compilation only, not eval() of strings.
+  // The crypto core (packages/crypto, the Rust client core compiled to
+  // WebAssembly) needs wasm-unsafe-eval to compile, so it is not optional:
+  // without it every derive/seal call fails and the app cannot function. It
+  // permits wasm compilation only, not eval() of strings.
   //
   // strict-dynamic lets the scripts Next injects at runtime inherit trust from
   // the nonced bootstrap, which is what makes dropping 'unsafe-inline' viable.

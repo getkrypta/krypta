@@ -1,3 +1,4 @@
+import format from "../../../packages/core/form-format.json"
 import type { Question, RatingSettings } from "@krypta/crypto"
 
 /**
@@ -11,11 +12,11 @@ import type { Question, RatingSettings } from "@krypta/crypto"
  * disagree about which values exist.
  */
 
-export const DEFAULT_RATING: RatingSettings = { style: "stars", min: 1, max: 5 }
-export const DEFAULT_SCALE: RatingSettings = { style: "scale", min: 1, max: 5 }
+export const DEFAULT_RATING = format.defaultRating as RatingSettings
+export const DEFAULT_SCALE = format.defaultScale as RatingSettings
 
-export const STAR_COUNTS = [3, 4, 5, 6, 7, 8, 9, 10]
-export const SCALE_ENDS = [2, 3, 4, 5, 6, 7, 8, 9, 10]
+export const STAR_COUNTS: readonly number[] = format.starCounts
+export const SCALE_ENDS: readonly number[] = format.scaleEnds
 
 function clampedInteger(
   value: unknown,
@@ -31,7 +32,9 @@ function label(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value : undefined
 }
 
-export function ratingRange(question: Pick<Question, "rating">): RatingSettings {
+export function ratingRange(
+  question: Pick<Question, "rating">
+): RatingSettings {
   const settings = question.rating
   if (settings?.style === "scale") {
     const range: RatingSettings = {

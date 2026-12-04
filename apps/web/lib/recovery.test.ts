@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { ensureSodiumReady } from "./sodium-ready"
 
 const apiFetch = vi.fn()
 vi.mock("@/lib/api", () => ({ apiFetch }))
@@ -9,6 +10,10 @@ vi.mock("./api", () => ({ apiFetch }))
 
 const { completeRecovery, regenerateRecoveryCode, verifyRecovery } =
   await import("./recovery")
+
+// The tests build their fixtures with the crypto core before calling anything
+// that readies it, and the core instantiates asynchronously.
+beforeAll(() => ensureSodiumReady())
 
 describe("verifyRecovery", () => {
   beforeEach(() => apiFetch.mockReset())

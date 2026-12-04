@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateSymmetricKey, generateSealKeyPair } from "../src/keys";
+import { generateSymmetricKey, generateSealKeyPair } from "../reference/keys";
 
 describe("keys", () => {
   it("generates a symmetric key of the expected length", () => {

@@ -1,8 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
-import sodium from "libsodium-wrappers-sumo"
-import { generateSealKeyPair, sealBox } from "@krypta/crypto"
+import { ensureCryptoReady, generateSealKeyPair, sealBox } from "@krypta/crypto"
 import { useAppT, type AppTranslator } from "@/lib/app-i18n"
 
 /**
@@ -70,15 +69,19 @@ export function LiveSealDemo() {
     getReducedMotionServerSnapshot
   )
 
-  // libsodium compiles its wasm asynchronously, so nothing can be sealed until
-  // it resolves. This is a cold public page, so we cannot assume some earlier
-  // screen already awaited it.
+  // The crypto core compiles its wasm asynchronously, so nothing can be sealed
+  // until it resolves. This is a cold public page, so we cannot assume some
+  // earlier screen already awaited it.
   useEffect(() => {
     let cancelled = false
-    sodium.ready.then(() => {
-      if (cancelled) return
-      setPublicKey(generateSealKeyPair().publicKey)
-    })
+    // A failed load leaves the demo without a key, as it is before loading,
+    // rather than surfacing an unhandled rejection on a marketing page.
+    ensureCryptoReady()
+      .then(() => {
+        if (cancelled) return
+        setPublicKey(generateSealKeyPair().publicKey)
+      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }

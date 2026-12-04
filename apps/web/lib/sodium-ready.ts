@@ -1,10 +1,11 @@
 "use client"
-import sodium from "libsodium-wrappers-sumo"
+import { ensureCryptoReady } from "@krypta/crypto"
 
-let readyPromise: Promise<void> | null = null
+/**
+ * Readies the crypto core (the Rust client core, compiled to WebAssembly)
+ * before any synchronous crypto call. The core caches its own instantiation,
+ * so every caller shares one.
+ */
 export function ensureSodiumReady(): Promise<void> {
-  if (!readyPromise) {
-    readyPromise = sodium.ready
-  }
-  return readyPromise
+  return ensureCryptoReady()
 }

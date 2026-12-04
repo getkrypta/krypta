@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -10,31 +10,16 @@ import {
   Key01Icon,
   LockKeyIcon,
 } from "@hugeicons/core-free-icons"
-import { normalizeBase32 } from "@krypta/crypto"
 import { ApiClientError } from "@/lib/api"
 import { completeRecovery, startRecovery, verifyRecovery } from "@/lib/recovery"
+import { recoveryCodeInputValue } from "@/lib/recovery-code-input"
+import { ensureSodiumReady } from "@/lib/sodium-ready"
 import { Button } from "@/components/ui/button"
 import { CredentialInput } from "@/components/credential-input"
 import { useAppLanguage, useAppT } from "@/lib/app-i18n"
 import { describeApiError } from "@/lib/api-error-text"
 import { AuthShell } from "@/components/auth-shell"
 import { RecoveryCodeCard } from "@/components/recovery-code-card"
-
-const RECOVERY_CODE_CHARS = 32
-const RECOVERY_CODE_GROUP = 4
-
-/**
- * Normalizes as the user types: uppercases, folds the visually confusable
- * characters (I/L to 1, O to 0), and re-groups into fours, so a lowercase,
- * unhyphenated, or O-for-0 transcription is accepted without the user having
- * to notice.
- */
-function formatRecoveryCodeInput(raw: string): string {
-  const normalized = normalizeBase32(raw).slice(0, RECOVERY_CODE_CHARS)
-  return (
-    normalized.match(new RegExp(`.{1,${RECOVERY_CODE_GROUP}}`, "g")) ?? []
-  ).join("-")
-}
 
 type Step = "email" | "verify" | "password" | "recoveryCode"
 
@@ -64,6 +49,26 @@ export default function RecoverPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const accountKey = useRef<string | null>(null)
+  // The recovery code field formats through the crypto core, and this page
+  // can be the first one opened in a tab, so nothing has readied it yet.
+  const [cryptoReady, setCryptoReady] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    ensureSodiumReady().then(
+      () => {
+        if (cancelled) return
+        setCryptoReady(true)
+        // Whatever was typed while it loaded is formatted now.
+        setRecoveryCode((typed) => recoveryCodeInputValue(typed, true))
+      },
+      // Submitting readies it again, so a failed load is retried there.
+      () => {}
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   async function handleStart(e: React.FormEvent) {
     e.preventDefault()
@@ -186,7 +191,9 @@ export default function RecoverPage() {
                 data-icon="inline-start"
               />
             )}
-            {loading ? t("auth.recover.settingPassword") : t("auth.recover.setPassword")}
+            {loading
+              ? t("auth.recover.settingPassword")
+              : t("auth.recover.setPassword")}
           </Button>
         </form>
       </AuthShell>
@@ -224,7 +231,9 @@ export default function RecoverPage() {
             className="font-mono"
             value={recoveryCode}
             onChange={(e) =>
-              setRecoveryCode(formatRecoveryCodeInput(e.target.value))
+              setRecoveryCode(
+                recoveryCodeInputValue(e.target.value, cryptoReady)
+              )
             }
           />
           <div className="flex flex-col gap-1">

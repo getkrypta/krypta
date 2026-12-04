@@ -1,9 +1,12 @@
+import format from "../../../packages/core/form-format.json"
+
 /**
  * The longest description the builder accepts. The schema is padded and
  * encrypted whole, so this bounds what one field can add to it rather than
  * protecting the server, which never reads it.
  */
-export const FORM_DESCRIPTION_MAX_LENGTH = 2000
+export const FORM_DESCRIPTION_MAX_LENGTH: number =
+  format.formDescriptionMaxLength
 
 /**
  * A form's description as it is kept in the schema: the text exactly as

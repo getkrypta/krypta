@@ -156,7 +156,6 @@
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
         "cmdk": "^1.1.1",
-        "libsodium-wrappers-sumo": "0.8.4",
         "motion": "^14.14.0",
         "next": "^16.4.6",
         "next-intl": "4.15.3",
@@ -173,7 +172,6 @@
       "devDependencies": {
         "@playwright/test": "^1.65.1",
         "@tailwindcss/postcss": "^4",
-        "@types/libsodium-wrappers-sumo": "^0.8.2",
         "@types/node": "^20",
         "@types/react": "^19",
         "@types/react-dom": "^19",
@@ -191,12 +189,10 @@
     "packages/crypto": {
       "name": "@krypta/crypto",
       "version": "0.2.0",
-      "dependencies": {
-        "@noble/post-quantum": "0.7.1",
-        "libsodium-wrappers-sumo": "0.8.4",
-      },
       "devDependencies": {
+        "@noble/post-quantum": "0.7.1",
         "@types/libsodium-wrappers-sumo": "^0.8.2",
+        "libsodium-wrappers-sumo": "0.8.4",
         "typescript": "^5",
         "vitest": "^5.1.1",
       },

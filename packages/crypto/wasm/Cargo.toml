@@ -1,0 +1,32 @@
+[package]
+name = "krypta-core-wasm"
+version = "0.2.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+workspace = "../../../apps/cli"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+krypta-core = { path = "../../core" }
+wasm-bindgen = "=0.2.130"
+# Only used to build plain `{ a, b }` objects for the bindings that return more
+# than one value. Pinned to the release that ships with the wasm-bindgen above.
+js-sys = "=0.3.107"
+
+# The text unseal is composed here from the core's byte unseal and unpad, so the
+# padding failure can be named separately. These two are the same crates the
+# core already uses, for decoding the base64 and wiping the opened bytes.
+base64 = "0.22"
+zeroize = "1"
+
+# krypta-core and its dependencies draw randomness through three different
+# getrandom majors. On wasm32-unknown-unknown none of them has a source unless
+# a backend is switched on, so each is named here only to enable it: they read
+# crypto.getRandomValues. Nothing else of the browser (no DOM, no network, no
+# storage) is used by this crate.
+getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }
+getrandom_03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+getrandom_04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }

@@ -1,19 +1,7 @@
-import {
-  encryptWithKey,
-  formKeyCommitment,
-  generateSealKeyPair,
-  generateSymmetricKey,
-  wrapKey,
-  type FormSchema,
-  type FormSettings,
-  type FormTheme,
-  type Question,
-} from "@krypta/crypto"
+import type { FormSettings, FormTheme, Question } from "@krypta/crypto"
+import { ensureFormsReady, newFormRequest } from "@krypta/crypto/forms"
 import { apiFetch } from "./api"
-import { normalizeFormDescription } from "./form-description"
-import { reconcileAnswerKey, type AnswerKey } from "./quiz"
-import { sealAnswerKey } from "./quiz-sealing"
-import { ensureSodiumReady } from "./sodium-ready"
+import type { AnswerKey } from "./quiz"
 
 /**
  * Creates a form with brand-new keys. The one place a form is born, shared by
@@ -34,47 +22,46 @@ export interface CreateFormInput {
   notifyOnResponse: boolean
 }
 
+/**
+ * Every string with each unpaired surrogate replaced by U+FFFD. JSON.stringify
+ * writes a lone surrogate as an escape such as `\ud83d`, which the core's JSON
+ * reader refuses, so a form holding one (an existing form being duplicated
+ * can) would fail to create. U+FFFD is what the TypeScript that built this
+ * request before stored in its place, since TextEncoder replaces it the same
+ * way. `toWellFormed` is missing from older browsers the app still supports.
+ */
+function wellFormed(_key: string, value: unknown): unknown {
+  if (typeof value !== "string") return value
+  if (typeof value.toWellFormed === "function") return value.toWellFormed()
+  return value.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (unit) =>
+    unit.length === 2 ? unit : "\uFFFD"
+  )
+}
+
+/**
+ * The keys and the request body are built in the Rust core, the same code the
+ * command-line client runs, through the crypto package's forms module, the
+ * only one this needs: it generates the form data key and the form key pair,
+ * commits the schema to that public key (so a key swapped in the database is
+ * refused), wraps both keys under the account key, and seals any answer key
+ * under the quiz key rather than the form data key, which is the one in the
+ * link. The form goes to the core as JSON, so its numbers keep their exact
+ * values, and the body comes back as the JSON that is posted.
+ */
 export async function createForm(
   input: CreateFormInput
 ): Promise<{ id: string; formDataKey: string }> {
-  await ensureSodiumReady()
+  await ensureFormsReady()
 
-  const formDataKey = generateSymmetricKey()
-  const { publicKey, privateKey } = generateSealKeyPair()
-  // Binds the key respondents seal to into the schema the link's key
-  // authenticates, so a key swapped in the database is refused.
-  const schema: FormSchema = {
-    description: normalizeFormDescription(input.description),
-    questions: input.questions,
-    theme: input.theme,
-    settings: input.settings,
-    publicKeyCommitment: formKeyCommitment(publicKey),
-  }
+  const { accountKey, ...formStart } = input
+  const { bodyJson, formDataKey } = newFormRequest(
+    JSON.stringify(formStart, wellFormed),
+    accountKey
+  )
 
   const { id } = await apiFetch<{ id: string }>("/forms", {
     method: "POST",
-    body: JSON.stringify({
-      title_ciphertext: encryptWithKey(input.title, formDataKey),
-      schema_ciphertext: encryptWithKey(JSON.stringify(schema), formDataKey),
-      form_public_key: publicKey,
-      wrapped_form_private_key: wrapKey(privateKey, input.accountKey),
-      wrapped_form_data_key: wrapKey(formDataKey, input.accountKey),
-      // Sealed under the key derived from the private key just generated,
-      // never under the form data key that goes into the link.
-      answer_key_ciphertext: input.answerKey
-        ? sealAnswerKey(
-            reconcileAnswerKey(input.questions, input.answerKey),
-            privateKey
-          )
-        : undefined,
-      // The confirmation message and one-response-per-person are not here:
-      // they sit in `settings`, inside the encrypted schema.
-      allow_response_editing: input.allowResponseEditing,
-      accepting_responses: input.acceptingResponses,
-      closes_at: input.closesAt,
-      max_responses: input.maxResponses,
-      notify_on_response: input.notifyOnResponse,
-    }),
+    body: bodyJson,
   })
 
   return { id, formDataKey }

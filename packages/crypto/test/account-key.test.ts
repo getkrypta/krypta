@@ -8,7 +8,7 @@ import {
   generateAccountKey,
   unwrapAccountKey,
   wrapAccountKey,
-} from "../src/account-key";
+} from "../reference/account-key";
 
 describe("salts", () => {
   it("is stable for the same email", () => {

@@ -330,6 +330,9 @@
     "description": "Write a form as a text file and open it here. The file is read in your browser and is not uploaded.",
     "choose": "Choose file",
     "reading": "Reading...",
+    "dropTitle": "Drag your form file here",
+    "dropActive": "Drop the file to read it",
+    "dropHint": "or click to browse. Markdown or plain text, up to 100 KB.",
     "guide": "Format guide",
     "example": "Download example",
     "readFailed": "This file could not be read. Choose it again.",
@@ -432,8 +435,7 @@
       },
       "exampleTitle": "A complete example",
       "exampleBody": "The example file uses every key on this page at least once. Download it, change it, and import it to see what each line does.",
-      "exampleLink": "Download the example",
-      "back": "Back to New form"
+      "exampleLink": "Download the example"
     },
     "keys": {
       "language": "The language respondents see around the questions: <code>en</code> or <code>ar</code>.",

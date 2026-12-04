@@ -31,6 +31,23 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
 
+  # The Rust client core and its CLI, one workspace and one lockfile.
+  # wasm-bindgen is pinned exactly in packages/crypto/wasm/Cargo.toml, beside
+  # the js-sys release that ships with it, and the CLI that generates the
+  # browser glue must match it. A pull request bumping it must, in the same
+  # change, move the version named in packages/crypto/scripts/build-wasm.ts,
+  # packages/crypto/test/wasm-build.test.ts, .github/workflows/ci.yml (install
+  # and cache key), apps/web/Dockerfile, README.md, scripts/ci.sh and the
+  # crypto package's design notes, or the browser build refuses to run. A git
+  # grep for the old version should then find nothing.
+  - package-ecosystem: cargo
+    directory: /apps/cli
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
   # typescript-eslint supports TypeScript below 6.1 only, so a TypeScript
   # major breaks lint until it catches up. @types/node follows the runtime,
   # which is Bun, not the newest Node.

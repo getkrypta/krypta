@@ -11,13 +11,11 @@
  * rely on.
  */
 import {
-  matchesFormKeyPin,
-  openSealedFormGrant,
-  unwrapKey,
+  GrantError,
+  openMemberGrantKeys,
   type FormKeyScheme,
 } from "@krypta/crypto"
 import type { AccountSharingMaterial } from "./account-sharing-key"
-import { formKeyFingerprint } from "./form-link"
 import { FormKeyMismatchError } from "./load-public-form"
 
 export interface MemberGrant {
@@ -30,7 +28,8 @@ export interface MemberGrant {
 }
 
 /**
- * Opens this member's grant for `formId`.
+ * Opens this member's grant for `formId`, in the Rust core, which makes the
+ * checks below.
  *
  * An owner's grant is wrapped under their own account key, which nobody else
  * can produce, so it is trusted as it opens. A collaborator's grant is sealed
@@ -48,45 +47,23 @@ export function openMemberGrant(
   sharing: AccountSharingMaterial,
   formId: string
 ): { formDataKey: string; formPrivateKey: string } {
-  if (
-    grant.membership_state !== "active" ||
-    typeof grant.encrypted_form_data_key !== "string" ||
-    grant.encrypted_form_data_key.length === 0 ||
-    typeof grant.encrypted_form_private_key !== "string" ||
-    grant.encrypted_form_private_key.length === 0
-  ) {
-    throw new Error("Form access is not ready")
-  }
-
-  if (grant.key_scheme === "master_wrap_v1") {
-    return {
-      formDataKey: unwrapKey(grant.encrypted_form_data_key, accountKey),
-      formPrivateKey: unwrapKey(grant.encrypted_form_private_key, accountKey),
-    }
-  }
-
-  if (grant.key_scheme === "account_sealed_box_v1") {
-    const opened = openSealedFormGrant(
-      {
-        keyScheme: "account_sealed_box_v1",
-        encryptedFormDataKey: grant.encrypted_form_data_key,
-        encryptedFormPrivateKey: grant.encrypted_form_private_key,
-      },
-      sharing.sharingPrivateKey
+  try {
+    return openMemberGrantKeys(
+      grant,
+      accountKey,
+      sharing.sharingPrivateKey,
+      formId
     )
-    if (
-      typeof grant.key_pin !== "string" ||
-      !matchesFormKeyPin(
-        grant.key_pin,
-        accountKey,
-        formId,
-        formKeyFingerprint(opened.formPrivateKey)
-      )
-    ) {
-      throw new FormKeyMismatchError()
+  } catch (error) {
+    if (error instanceof GrantError) {
+      if (error.kind === "key_mismatch") throw new FormKeyMismatchError()
+      if (error.kind === "not_ready") {
+        throw new Error("Form access is not ready")
+      }
+      if (error.kind === "unsupported") {
+        throw new Error("Unsupported form access")
+      }
     }
-    return opened
+    throw error
   }
-
-  throw new Error("Unsupported form access")
 }

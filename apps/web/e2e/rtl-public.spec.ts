@@ -26,7 +26,7 @@ test("the landing page and /security read in Arabic, right to left, with no cook
   await expectNoEnglish(
     page,
     "the security page",
-    /\b(TOTP|JavaScript|AGPL|Argon2id|MIME|WebAuthn PRF|Wing|ChaCha20|Poly1305|libsodium|SECURITY)\b/g
+    /\b(TOTP|JavaScript|AGPL|Argon2id|MIME|WebAuthn PRF|Wing|XSalsa20|Salsa20|Poly1305|Rust|RustCrypto|dalek-cryptography|WebAssembly|SECURITY)\b/g
   )
   await expect(page).toHaveTitle("الأمان | krypta")
 

@@ -21,7 +21,7 @@ test("production script-src carries the nonce and no inline or eval escape", () 
 
   expect(scriptSrc).toContain(`'nonce-${NONCE}'`)
   expect(scriptSrc).toContain("'strict-dynamic'")
-  // Without this libsodium cannot compile its wasm and every crypto call fails.
+  // Without this the crypto core's wasm cannot compile and every crypto call fails.
   expect(scriptSrc).toContain("'wasm-unsafe-eval'")
 
   // The point of the whole policy: an injected inline script must not run, and

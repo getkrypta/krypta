@@ -12,6 +12,7 @@ import { AccountSharingKeyError } from "@/lib/account-sharing-key"
 import { safeAuthReturn } from "@/lib/auth-return"
 import { getPendingAccountKey, useAuthStore } from "@/lib/auth-store"
 import { retryPendingVault, unlockVaultWithPassword } from "@/lib/vault-access"
+import { ensureSodiumReady } from "@/lib/sodium-ready"
 import { Button } from "@/components/ui/button"
 import { CredentialInput } from "@/components/credential-input"
 import { useAppT } from "@/lib/app-i18n"
@@ -40,6 +41,13 @@ function UnlockPageContent() {
   // handleSubmit wait for it instead, so a fast submit unlocks rather than
   // erroring.
   const sessionLoad = useRef<Promise<void> | null>(null)
+
+  // Starts loading the crypto core while the person types, so sign-in does not
+  // wait for the download and compile after the button is pressed. Submitting
+  // awaits it again, which also retries a load that failed here.
+  useEffect(() => {
+    ensureSodiumReady().catch(() => {})
+  }, [])
 
   useEffect(() => {
     sessionLoad.current = apiFetch<{
@@ -127,8 +135,7 @@ function UnlockPageContent() {
     }
   }
 
-  const shownError =
-    error ?? (vaultNotice ? t("common.vaultInitFailed") : null)
+  const shownError = error ?? (vaultNotice ? t("common.vaultInitFailed") : null)
 
   if (vaultRetry) {
     return (

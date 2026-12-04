@@ -5,8 +5,8 @@ import {
   passkeyPrfSalt,
   unwrapAccountKeyForPasskey,
   wrapAccountKeyForPasskey,
-} from "../src/passkey";
-import { generateAccountKey } from "../src/account-key";
+} from "../reference/passkey";
+import { generateAccountKey } from "../reference/account-key";
 
 function prf(seed: number): Uint8Array {
   return new Uint8Array(32).fill(seed);

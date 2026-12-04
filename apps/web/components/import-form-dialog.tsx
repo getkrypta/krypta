@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState, type DragEvent } from "react"
 import Link from "next/link"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { FileImportIcon, Loading03Icon } from "@hugeicons/core-free-icons"
@@ -44,12 +44,35 @@ export function ImportFormDialog({
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
+  const [dragging, setDragging] = useState(false)
+
+  // A file dropped beside the zone would otherwise be opened by the browser
+  // in place of this page, throwing away the form being built. While the
+  // dialog is open, a drop anywhere but the zone does nothing.
+  useEffect(() => {
+    if (!open) return
+    const ignore = (event: globalThis.DragEvent) => event.preventDefault()
+    window.addEventListener("dragover", ignore)
+    window.addEventListener("drop", ignore)
+    return () => {
+      window.removeEventListener("dragover", ignore)
+      window.removeEventListener("drop", ignore)
+    }
+  }, [open])
+
+  function handleDrop(event: DragEvent<HTMLButtonElement>) {
+    event.preventDefault()
+    setDragging(false)
+    const file = event.dataTransfer.files[0]
+    if (file && !busy) void handleFile(file)
+  }
 
   function handleOpenChange(next: boolean) {
     setOpen(next)
     if (!next) {
       readRef.current += 1
       setBusy(false)
+      setDragging(false)
     }
   }
 
@@ -115,27 +138,56 @@ export function ImportFormDialog({
             if (file) void handleFile(file)
           }}
         />
+        <button
+          type="button"
+          disabled={busy}
+          data-dragging={dragging || undefined}
+          onClick={() => inputRef.current?.click()}
+          onDragEnter={(event) => {
+            event.preventDefault()
+            setDragging(true)
+          }}
+          onDragOver={(event) => {
+            event.preventDefault()
+            event.dataTransfer.dropEffect = "copy"
+          }}
+          onDragLeave={(event) => {
+            // Leaving for a child is not leaving the zone.
+            if (!event.currentTarget.contains(event.relatedTarget as Node))
+              setDragging(false)
+          }}
+          onDrop={handleDrop}
+          className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-6 py-10 text-center transition-colors duration-150 ease-out outline-none hover:bg-muted/40 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-progress data-dragging:border-primary data-dragging:bg-primary/5"
+        >
+          <HugeiconsIcon
+            icon={busy ? Loading03Icon : FileImportIcon}
+            size={24}
+            aria-hidden="true"
+            className={
+              busy
+                ? "animate-spin text-muted-foreground"
+                : "text-muted-foreground"
+            }
+          />
+          <span className="font-medium">
+            {busy
+              ? t("formImport.reading")
+              : dragging
+                ? t("formImport.dropActive")
+                : t("formImport.dropTitle")}
+          </span>
+          <span className="text-sm text-muted-foreground">
+            {t("formImport.dropHint")}
+          </span>
+        </button>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <Button
-            type="button"
-            disabled={busy}
-            onClick={() => inputRef.current?.click()}
-          >
-            {busy && (
-              <HugeiconsIcon
-                icon={Loading03Icon}
-                size={16}
-                className="animate-spin"
-                data-icon="inline-start"
-              />
-            )}
-            {busy ? t("formImport.reading") : t("formImport.choose")}
-          </Button>
           <Button
             variant="link"
             className="px-0"
             nativeButton={false}
-            render={<Link href="/dashboard/new/markdown" />}
+            render={
+              <Link href="/docs/markdown" target="_blank" rel="noopener" />
+            }
           >
             {t("formImport.guide")}
           </Button>
