@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { ensureCryptoReady, generateSealKeyPair, sealBox } from "@krypta/crypto"
 import SpotlightCard from "@/components/react-bits/SpotlightCard"
-import { useLightRoom } from "@/components/dark-room/theme"
+import { useLightRoom } from "@/components/landing/theme"
 import { useAppT } from "@/lib/app-i18n"
 
 /*

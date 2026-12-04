@@ -10,7 +10,7 @@ import {
 } from "motion/react"
 
 /* The page's --ease-out token, for Motion. */
-const EASE_OUT = [0.23, 1, 0.32, 1] as const
+export const EASE_OUT = [0.23, 1, 0.32, 1] as const
 
 /* The characters real ciphertext is written in: base64url, as every sealed
    answer on this page is. */

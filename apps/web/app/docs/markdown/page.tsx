@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import type { ReactNode } from "react"
-import { ProsePage } from "@/components/prose-page"
+import { DocsArticle, DocsCode } from "@/components/docs/docs-article"
 import type { AppLanguage } from "@/lib/app-locale"
 import { getAppLanguage } from "@/lib/app-locale-server"
 import { appTranslator, type AppTranslator } from "@/lib/app-translator"
@@ -12,9 +12,10 @@ import { MAX_QUIZ_POINTS } from "@/lib/quiz"
 
 /*
  * The format guide for importing a form from markdown, linked from the import
- * dialog and from the README for `krypta import`. Public, in the same chrome
- * as /security, because it is text about a file format and someone writing a
- * file for the command-line client may never have opened the web app.
+ * dialog and from the README for `krypta import`. Public, in the docs frame
+ * (app/docs/layout.tsx), because it is text about a file format and someone
+ * writing a file for the command-line client may never have opened the web
+ * app.
  *
  * The two key tables are rendered from the reader's own key arrays, and the
  * values that come from a constant (presets, sizes, star counts, the points
@@ -35,9 +36,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function MarkdownGuidePage() {
   const language = await getAppLanguage()
   return (
-    <ProsePage title={appTranslator(language)("formImport.guidePage.title")}>
+    <DocsArticle title={appTranslator(language)("formImport.guidePage.title")}>
       <MarkdownGuide language={language} />
-    </ProsePage>
+    </DocsArticle>
   )
 }
 
@@ -108,9 +109,6 @@ function rich(
   )(key, { ...values, code })
 }
 
-const CODE_BLOCK =
-  "mt-4 overflow-x-auto rounded-lg border border-border bg-muted/40 p-4 font-mono text-sm leading-relaxed"
-
 const BODY = "mt-3 leading-relaxed text-muted-foreground"
 
 const LINK =
@@ -124,9 +122,7 @@ export function MarkdownGuide({ language }: { language: AppLanguage }) {
 
       <Section title={t("formImport.guidePage.minimalTitle")}>
         <p className={BODY}>{t("formImport.guidePage.minimalBody")}</p>
-        <pre dir="ltr" className={CODE_BLOCK}>
-          {MINIMAL_FILE[language]}
-        </pre>
+        <DocsCode>{MINIMAL_FILE[language]}</DocsCode>
       </Section>
 
       <Section title={t("formImport.guidePage.structureTitle")}>

@@ -54,6 +54,11 @@ function build(language: AppLanguage): AppFormatters {
     return format.format(value)
   }
 
+  // In Arabic a size is a left to right island inside right to left text:
+  // without isolate marks, "200 MB" splits into two runs and reads "MB 200".
+  const size = (amount: string, unit: string) =>
+    language === "ar" ? `\u2066${amount} ${unit}\u2069` : `${amount} ${unit}`
+
   return {
     number: (value) => integers.format(value),
     decimal,
@@ -63,17 +68,17 @@ function build(language: AppLanguage): AppFormatters {
       return (withTime ? dateTimes : dates).format(parsed)
     },
     megabytes: (bytes) =>
-      `${decimal(bytes / (1024 * 1024), 1)} ${UNITS[language][2]}`,
+      size(decimal(bytes / (1024 * 1024), 1), UNITS[language][2]),
     bytes: (bytes) => {
       const units = UNITS[language]
-      if (bytes < 1024) return `${integers.format(bytes)} ${units[0]}`
+      if (bytes < 1024) return size(integers.format(bytes), units[0])
       let value = bytes / 1024
       let index = 1
       while (value >= 1024 && index < units.length - 1) {
         value /= 1024
         index += 1
       }
-      return `${decimal(value, value >= 10 ? 0 : 1)} ${units[index]}`
+      return size(decimal(value, value >= 10 ? 0 : 1), units[index])
     },
   }
 }

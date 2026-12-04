@@ -4,7 +4,9 @@ import en from "../../../messages/en.json"
 import ar from "../../../messages/ar.json"
 
 vi.mock("next/link", () => ({ default: "a" }))
-vi.mock("@/components/prose-page", () => ({ ProsePage: () => null }))
+vi.mock("@/components/docs/docs-article", async () =>
+  vi.importActual("../../../components/docs/docs-article")
+)
 vi.mock("@/lib/app-locale-server", () => ({
   getAppLanguage: async () => "en",
 }))
@@ -25,10 +27,7 @@ vi.mock("@/lib/question-rating", async () =>
 )
 vi.mock("@/lib/quiz", async () => vi.importActual("../../../lib/quiz"))
 
-import {
-  QUESTION_KEYS,
-  SETTINGS_KEYS,
-} from "../../../lib/form-markdown-format"
+import { QUESTION_KEYS, SETTINGS_KEYS } from "../../../lib/form-markdown-format"
 import { MarkdownGuide } from "./page"
 
 /*

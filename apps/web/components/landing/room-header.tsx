@@ -26,6 +26,8 @@ export function RoomHeader({
   const t = useAppT()
   const marker = useRef<HTMLDivElement>(null)
   const [compact, setCompact] = useState(false)
+  // The section links show only on a wide screen.
+  const navLinkClass = `hidden md:inline ${linkClass}`
 
   useEffect(() => {
     const el = marker.current
@@ -62,16 +64,16 @@ export function RoomHeader({
             krypta
           </Link>
           <nav className="flex items-center gap-2.5 text-[14px] sm:gap-7 sm:text-[15px]">
-            <a href="#how-it-works" className={`hidden md:inline ${linkClass}`}>
+            <a href="#how-it-works" className={navLinkClass}>
               {t("landing.nav.how")}
             </a>
-            <a href="#pricing" className={`hidden md:inline ${linkClass}`}>
+            <a href="#pricing" className={navLinkClass}>
               {t("landing.nav.pricing")}
             </a>
-            <Link href="/docs" className={`hidden md:inline ${linkClass}`}>
+            <Link href="/docs" className={navLinkClass}>
               {t("landing.nav.docs")}
             </Link>
-            <Link href="/security" className={`hidden md:inline ${linkClass}`}>
+            <Link href="/security" className={navLinkClass}>
               {t("landing.nav.security")}
             </Link>
             <div className="flex items-center gap-2">

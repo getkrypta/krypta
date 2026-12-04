@@ -89,7 +89,9 @@
     "closeToast": "Close toast",
     "retry": "Retry",
     "yourPassword": "Your password",
-    "copyFailed": "Could not copy"
+    "copyFailed": "Could not copy",
+    "navigation": "Navigation",
+    "openNavigation": "Open navigation"
   },
   "errors": {
     "unauthorized": "Unauthorized",
@@ -1310,9 +1312,9 @@
       },
       "proItems": {
         "unlimited": "Unlimited forms and responses, within fair use",
-        "files": "5 GB of attachments",
-        "yearly": "Or $120 a year"
-      }
+        "files": "5 GB of attachments"
+      },
+      "proYearly": "or $120 a year"
     },
     "faq": {
       "title": "The questions worth asking first.",
@@ -1387,30 +1389,6 @@
         "body": "Sign in, list your forms and import one, from a terminal."
       }
     },
-    "selfHost": {
-      "title": "Run krypta yourself",
-      "intro": "You need a Linux server with Docker, a domain you control, an S3-compatible object store for encrypted attachments, and an SMTP provider for sign-up and invitation emails.",
-      "steps": {
-        "configure": {
-          "title": "Clone and configure",
-          "body": "Copy the settings template and fill in every line marked REQUIRED. The file explains each one."
-        },
-        "start": {
-          "title": "Start it",
-          "body": "This builds both images from the source you just read, which takes a few minutes the first time."
-        },
-        "published": {
-          "title": "Or run published images",
-          "body": "Set the two image names in the settings file to a published version instead, and nothing compiles."
-        },
-        "verify": {
-          "title": "Check it answers",
-          "body": "Once both containers are healthy, usually within a minute, the health route answers ok."
-        }
-      },
-      "more": "Backups, container hardening, upgrades and setting up the first administrator are in the full deployment guide.",
-      "moreLink": "Read the deployment guide"
-    },
     "cli": {
       "title": "The command line",
       "intro": "krypta signs in to an instance, lists your forms and creates forms from markdown files, encrypting and decrypting on your own machine.",
@@ -1418,6 +1396,29 @@
       "windows": "Windows, in PowerShell",
       "verify": "Each installer checks the binary against the release's checksums before putting it on your PATH. Read either script first at the same address without the pipe.",
       "commands": "Commands"
+    },
+    "nav": {
+      "start": "Start here",
+      "guides": "Guides",
+      "overview": "Overview",
+      "back": "Back to krypta",
+      "selfHosting": "Self-hosting",
+      "before": "Before you start",
+      "install": "Install",
+      "operate": "Operate",
+      "reference": "Settings and troubleshooting"
+    },
+    "onThisPage": "On this page",
+    "overview": {
+      "installTitle": "Install the command line",
+      "installBody": "Sign in, list your forms and import one from a Markdown file, encrypting on your own machine.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "cliLink": "Read the command line guide",
+      "serverTitle": "Run your own server",
+      "serverBody": "The whole stack on one Linux server with Docker, from the source you can read.",
+      "serverLink": "Read the self-hosting guide",
+      "guidesTitle": "Guides"
     }
   }
 }

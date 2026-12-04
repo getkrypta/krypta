@@ -11,6 +11,12 @@ import { useAppFormat, useAppT } from "@/lib/app-i18n"
  * clears the seal. The input stops at 200 characters, far under the 1,019
  * bytes padding holds to one size, so the length shown never moves.
  */
+/* Each half of the room, and the word at its foot. */
+const HALF =
+  "relative flex min-h-[62svh] flex-col px-6 py-10 sm:px-12 lg:min-h-[40rem] lg:px-[4.5rem] lg:py-16"
+const HALF_WORD =
+  "mt-auto pt-10 font-heading text-[clamp(2.5rem,5vw,5rem)] leading-none font-semibold tracking-[-0.035em]"
+
 export function WriteStore() {
   const format = useAppFormat()
   const t = useAppT()
@@ -31,7 +37,7 @@ export function WriteStore() {
 
   return (
     <div className="grid lg:grid-cols-2">
-      <div className="relative flex min-h-[62svh] flex-col bg-[var(--dr-deep)] px-6 py-10 sm:px-12 lg:min-h-[40rem] lg:px-[4.5rem] lg:py-16">
+      <div className={`${HALF} bg-[var(--dr-deep)]`}>
         <label htmlFor="dr-answer" className="text-sm text-[var(--dr-dim)]">
           {t("landing.write.label")}
         </label>
@@ -49,11 +55,11 @@ export function WriteStore() {
           }}
           className="mt-4 h-48 w-full max-w-[34ch] resize-none rounded-sm bg-transparent font-heading text-[clamp(1.375rem,2vw,1.75rem)] leading-snug font-medium tracking-[-0.01em] text-[var(--dr-ink)] outline-none focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-[var(--dr-accent)]"
         />
-        <h2 className="mt-auto pt-10 font-heading text-[clamp(2.5rem,5vw,5rem)] leading-none font-semibold tracking-[-0.035em] text-[var(--dr-ink)]">
+        <h2 className={`${HALF_WORD} text-[var(--dr-ink)]`}>
           {t("landing.write.you")}
         </h2>
       </div>
-      <div className="relative flex min-h-[62svh] flex-col bg-[var(--dr-lift2)] px-6 py-10 sm:px-12 lg:min-h-[40rem] lg:px-[4.5rem] lg:py-16">
+      <div className={`${HALF} bg-[var(--dr-lift2)]`}>
         <p className="text-sm text-[var(--dr-dim)]">
           {t("landing.write.keep")}
         </p>
@@ -99,7 +105,7 @@ export function WriteStore() {
             {t("landing.write.hold")}
           </HoldButton>
         </div>
-        <h2 className="mt-auto pt-10 font-heading text-[clamp(2.5rem,5vw,5rem)] leading-none font-semibold tracking-[-0.035em] text-[var(--dr-accent)]">
+        <h2 className={`${HALF_WORD} text-[var(--dr-accent)]`}>
           {t("landing.write.we")}
         </h2>
       </div>

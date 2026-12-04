@@ -9,7 +9,7 @@ import {
   useScroll,
   useTransform,
 } from "motion/react"
-import { RevealText } from "@/components/dark-room/reveal-text"
+import { EASE_OUT, RevealText } from "@/components/landing/reveal-text"
 import { useAppLanguage, useAppT } from "@/lib/app-i18n"
 import {
   SAMPLE_RESPONSE,
@@ -33,14 +33,12 @@ import {
 
 const LABEL = "mb-2.5 text-sm text-[var(--dr-dim)]"
 const WELL = "rounded-xl bg-[var(--dr-deep)] px-4 py-3.5"
-const CODE =
-  "block rounded-xl bg-[var(--dr-deep)] px-4 py-3.5 font-mono text-[13.5px] leading-relaxed break-all"
+const CODE = `block ${WELL} font-mono text-[13.5px] leading-relaxed break-all`
 /* Ciphertext runs to thousands of characters: three whole lines, then an
    ellipsis, rather than a box that cuts a line in half. The clamp sits on
    an inner span, because a clamped box still paints the next line into its
    own bottom padding. */
-const STORED =
-  "block rounded-xl bg-[var(--dr-deep)] px-4 py-3.5 font-mono text-[12.5px] leading-[1.7] break-all text-[var(--dr-accent)]"
+const STORED = `block ${WELL} font-mono text-[12.5px] leading-[1.7] break-all text-[var(--dr-accent)]`
 
 interface Stage {
   name: string
@@ -149,8 +147,6 @@ function useStages(): Stage[] {
   ]
 }
 
-/* The page's --ease-out token, for Motion. */
-const EASE_OUT = [0.23, 1, 0.32, 1] as const
 const DURATION = 0.45
 
 export function Stages() {
@@ -309,9 +305,7 @@ export function Stages() {
           <div className="relative mt-2 h-6 text-[15px]">
             {stages.map((s, i) => {
               const at = i / (STAGE_COUNT - 1)
-              // The ends sit flush with the line, the others centred on
-              // their stop.
-              const shift = i === 0 ? 0 : i === STAGE_COUNT - 1 ? -100 : -50
+              const shift = labelShift(i)
               return (
                 <button
                   key={s.name}
@@ -336,6 +330,15 @@ export function Stages() {
       </div>
     </div>
   )
+}
+
+/* How far a stage label is pulled back along the line, in percent of its
+   width: the ends sit flush with the line, the others centred on their
+   stop. */
+function labelShift(i: number): number {
+  if (i === 0) return 0
+  if (i === STAGE_COUNT - 1) return -100
+  return -50
 }
 
 /* How long a step's scroll is given before another may start, and a pause

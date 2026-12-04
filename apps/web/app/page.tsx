@@ -11,16 +11,17 @@ import {
 import { FaqAccordion } from "@/components/faq-accordion"
 import { KryptaLogo } from "@/components/krypta-logo"
 import { ThemeToggle } from "@/components/theme-toggle"
-import { Features, MoreFeatures } from "@/components/dark-room/features"
-import { HeroPanel } from "@/components/dark-room/hero-panel"
-import { RevealText } from "@/components/dark-room/reveal-text"
-import { RoomHeader } from "@/components/dark-room/room-header"
-import { Stages } from "@/components/dark-room/stages"
-import { RoomNoise, RoomVeil } from "@/components/dark-room/theme"
-import { WriteStore } from "@/components/dark-room/write-store"
+import { Features, MoreFeatures } from "@/components/landing/features"
+import { HeroPanel } from "@/components/landing/hero-panel"
+import { RevealText } from "@/components/landing/reveal-text"
+import { RoomHeader } from "@/components/landing/room-header"
+import { Stages } from "@/components/landing/stages"
+import { RoomNoise, RoomVeil } from "@/components/landing/theme"
+import { WriteStore } from "@/components/landing/write-store"
 import { getAppLanguage } from "@/lib/app-locale-server"
 import { appTranslator, translateKey } from "@/lib/app-translator"
 import { legalIdentity } from "@/lib/legal"
+import { REPOSITORY_URL } from "@/lib/repository"
 
 /*
  * The landing page, "the dark room": a dark ground (or a paper one, in light
@@ -37,8 +38,14 @@ const BUTTON =
 const LINK =
   "text-[var(--dr-dim)] transition-colors duration-150 hover:text-[var(--dr-ink)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--dr-accent)]"
 const WRAP = "mx-auto w-full max-w-[1240px] px-5 sm:px-8 lg:px-10"
+const SECTION_TITLE =
+  "font-heading text-[clamp(1.875rem,2.8vw,2.5rem)] leading-[1.05] font-semibold tracking-[-0.035em]"
+/* The two panel grounds the boundary and the pricing cards share: the quiet
+   one, and the lit one for the promise and for Pro. */
+const QUIET_PANEL = "bg-[var(--dr-lift)]"
+const LIT_PANEL =
+  "bg-[color-mix(in_oklab,var(--dr-accent)_11%,var(--dr-lift))] shadow-[0_0_0_1px_color-mix(in_oklab,var(--dr-accent)_28%,transparent),0_30px_80px_-40px_color-mix(in_oklab,var(--dr-accent)_60%,transparent)]"
 
-const REPOSITORY = "https://github.com/snsnf/krypta"
 const SUPPORT_URL = "https://buymeacoffee.com/krypta"
 
 /*
@@ -66,7 +73,7 @@ const PLANS = [
     price: "0",
     items: ["forms", "files", "responses"],
   },
-  { key: "pro", price: "12", items: ["unlimited", "files", "yearly"] },
+  { key: "pro", price: "12", items: ["unlimited", "files"] },
 ] as const
 
 /*
@@ -138,7 +145,7 @@ export default async function LandingPage() {
               [t("landing.footer.privacy"), "/privacy"],
               [t("landing.footer.terms"), "/terms"],
             ] as [string, string][])),
-        [t("landing.footer.github"), REPOSITORY],
+        [t("landing.footer.github"), REPOSITORY_URL],
       ],
     },
     {
@@ -190,7 +197,7 @@ export default async function LandingPage() {
         {/* What our servers hold, and what never reaches them: a quiet
             panel for the first, and the lit one for the promise. */}
         <section className={`${WRAP} pt-28 lg:pt-40`}>
-          <h2 className="max-w-[18ch] font-heading text-[clamp(1.875rem,2.8vw,2.5rem)] leading-[1.05] font-semibold tracking-[-0.035em]">
+          <h2 className={`max-w-[18ch] ${SECTION_TITLE}`}>
             {t("landing.boundary.title")}
           </h2>
           <p className="mt-3.5 max-w-[46ch] text-[var(--dr-dim)]">
@@ -214,9 +221,7 @@ export default async function LandingPage() {
                 <div
                   key={heading}
                   className={`rounded-[1.5rem] p-7 sm:p-9 ${
-                    never
-                      ? "bg-[color-mix(in_oklab,var(--dr-accent)_11%,var(--dr-lift))] shadow-[0_0_0_1px_color-mix(in_oklab,var(--dr-accent)_28%,transparent),0_30px_80px_-40px_color-mix(in_oklab,var(--dr-accent)_60%,transparent)]"
-                      : "bg-[var(--dr-lift)]"
+                    never ? LIT_PANEL : QUIET_PANEL
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -283,9 +288,7 @@ export default async function LandingPage() {
           className={`${WRAP} grid scroll-mt-24 items-center gap-12 pb-28 lg:grid-cols-12 lg:pb-44`}
         >
           <div className="lg:col-span-4">
-            <h2 className="font-heading text-[clamp(1.875rem,2.8vw,2.5rem)] leading-[1.05] font-semibold tracking-[-0.035em]">
-              {t("landing.pricing.title")}
-            </h2>
+            <h2 className={SECTION_TITLE}>{t("landing.pricing.title")}</h2>
             <p className="mt-3.5 max-w-[34ch] text-[var(--dr-dim)]">
               {t("landing.pricing.note")}
             </p>
@@ -298,9 +301,7 @@ export default async function LandingPage() {
                 <div
                   key={plan.key}
                   className={`flex flex-col rounded-[1.5rem] p-7 sm:p-8 ${
-                    pro
-                      ? "bg-[color-mix(in_oklab,var(--dr-accent)_11%,var(--dr-lift))] shadow-[0_0_0_1px_color-mix(in_oklab,var(--dr-accent)_28%,transparent),0_30px_80px_-40px_color-mix(in_oklab,var(--dr-accent)_60%,transparent)]"
-                      : "bg-[var(--dr-lift)]"
+                    pro ? LIT_PANEL : QUIET_PANEL
                   }`}
                 >
                   <p
@@ -321,8 +322,15 @@ export default async function LandingPage() {
                       </span>
                       {plan.price}
                     </span>
-                    <span className="pb-1 text-[15px] text-[var(--dr-dim)]">
+                    <span className="flex flex-col pb-1 text-[15px] leading-tight text-[var(--dr-dim)]">
                       {t(`landing.pricing.${plan.key}Cadence`)}
+                      {/* The yearly price is a way to pay, not a feature, so it
+                          sits with the price rather than in the list. */}
+                      {pro && (
+                        <span className="mt-1 text-[13px]">
+                          {t("landing.pricing.proYearly")}
+                        </span>
+                      )}
                     </span>
                   </p>
                   <ul className="mt-7 flex flex-col gap-3 border-t border-[var(--dr-rule)] pt-6">
@@ -349,9 +357,7 @@ export default async function LandingPage() {
           className={`${WRAP} grid gap-10 pb-24 lg:grid-cols-12 lg:gap-12 lg:pb-32`}
         >
           <div className="lg:col-span-4">
-            <h2 className="font-heading text-[clamp(1.875rem,2.8vw,2.5rem)] leading-[1.05] font-semibold tracking-[-0.035em]">
-              {t("landing.faq.title")}
-            </h2>
+            <h2 className={SECTION_TITLE}>{t("landing.faq.title")}</h2>
             <p className="mt-3.5 max-w-[30ch] text-[var(--dr-dim)]">
               {t.rich("landing.faq.lead", {
                 link: (chunks) => (

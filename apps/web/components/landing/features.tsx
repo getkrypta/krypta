@@ -23,14 +23,14 @@ import {
   UserMultipleIcon,
 } from "@hugeicons/core-free-icons"
 import SquishSwitch from "@/components/react-bits/SquishSwitch"
-import { useLightRoom } from "@/components/dark-room/theme"
+import { useLightRoom } from "@/components/landing/theme"
 import {
   LiveForm,
   usePreviewForm,
   type Kind,
   type Layout,
-} from "@/components/dark-room/live-form"
-import { MARKDOWN_SAMPLES } from "@/components/dark-room/markdown-sample"
+} from "@/components/landing/live-form"
+import { MARKDOWN_SAMPLES } from "@/components/landing/markdown-sample"
 import { useAppLanguage, useAppT } from "@/lib/app-i18n"
 
 /*
@@ -188,9 +188,27 @@ function Segmented<T extends string>({
   )
 }
 
-/* The sample file, coloured the way an editor would: front matter quiet,
-   headings in ink, a key dim and its value in the accent. Its text is the
-   page's language and its keys English, as the reader requires. */
+/* One line of the sample file, coloured the way an editor would: front
+   matter quiet, headings in ink, a key dim and its value in the accent. */
+function MarkdownLine({ line, front }: { line: string; front: boolean }) {
+  if (front) return <span className="text-[var(--dr-dim)]">{line}</span>
+  if (line.startsWith("#")) {
+    return <span className="font-semibold text-[var(--dr-ink)]">{line}</span>
+  }
+  const key = /^([a-z-]+): (.*)$/.exec(line)
+  if (key) {
+    return (
+      <>
+        <span className="text-[var(--dr-dim)]">{key[1]}: </span>
+        <span className="text-[var(--dr-accent)]">{key[2]}</span>
+      </>
+    )
+  }
+  return <span className="text-[var(--dr-ink)]">{line}</span>
+}
+
+/* The sample file. Its text is the page's language and its keys English, as
+   the reader requires. */
 function MarkdownFile({ source, name }: { source: string; name: string }) {
   const lines = source.trimEnd().split("\n")
   // The front matter runs from the first line to its closing fence.
@@ -203,26 +221,11 @@ function MarkdownFile({ source, name }: { source: string; name: string }) {
       <span className="mb-1 block text-[12px] text-[var(--dr-dim)]">
         {name}
       </span>
-      {lines.map((line, i) => {
-        const front = i <= frontMatterEnd
-        const key = /^([a-z-]+): (.*)$/.exec(line)
-        return (
-          <span key={i} className="block min-h-[1.7em]">
-            {front ? (
-              <span className="text-[var(--dr-dim)]">{line}</span>
-            ) : line.startsWith("#") ? (
-              <span className="font-semibold text-[var(--dr-ink)]">{line}</span>
-            ) : key ? (
-              <>
-                <span className="text-[var(--dr-dim)]">{key[1]}: </span>
-                <span className="text-[var(--dr-accent)]">{key[2]}</span>
-              </>
-            ) : (
-              <span className="text-[var(--dr-ink)]">{line}</span>
-            )}
-          </span>
-        )
-      })}
+      {lines.map((line, i) => (
+        <span key={i} className="block min-h-[1.7em]">
+          <MarkdownLine line={line} front={i <= frontMatterEnd} />
+        </span>
+      ))}
     </pre>
   )
 }
@@ -233,19 +236,22 @@ export function Features() {
   const preview = usePreviewForm()
   const sample = MARKDOWN_SAMPLES[language]
   const light = useLightRoom()
-  const switchColours = light
-    ? {
-        trackColor: "#e3e6de",
-        trackOnColor: "#356343",
-        thumbColor: "#5c625a",
-        thumbOnColor: "#ffffff",
-      }
-    : {
-        trackColor: "#181c18",
-        trackOnColor: "#356343",
-        thumbColor: "#9ca29a",
-        thumbOnColor: "#e9ece6",
-      }
+  const switchProps = {
+    rtl: language === "ar",
+    ...(light
+      ? {
+          trackColor: "#e3e6de",
+          trackOnColor: "#356343",
+          thumbColor: "#5c625a",
+          thumbOnColor: "#ffffff",
+        }
+      : {
+          trackColor: "#181c18",
+          trackOnColor: "#356343",
+          thumbColor: "#9ca29a",
+          thumbOnColor: "#e9ece6",
+        }),
+  }
   const [layout, setLayout] = useState<Layout>("focus")
   const [kind, setKind] = useState<Kind>("long_text")
   const [imported, setImported] = useState(false)
@@ -296,12 +302,12 @@ export function Features() {
               label={t("landing.features.layout.label")}
               options={[
                 {
-                  id: "classic" as Layout,
+                  id: "classic",
                   label: t("landing.features.layout.classic"),
                   icon: Layers01Icon,
                 },
                 {
-                  id: "focus" as Layout,
+                  id: "focus",
                   label: t("landing.features.layout.focus"),
                   icon: CenterFocusIcon,
                 },
@@ -375,15 +381,13 @@ export function Features() {
                 checked={file}
                 onChange={setFile}
                 label={t("landing.features.people.file")}
-                {...switchColours}
-                rtl={language === "ar"}
+                {...switchProps}
               />
               <SquishSwitch
                 checked={edit}
                 onChange={setEdit}
                 label={t("landing.features.people.edit")}
-                {...switchColours}
-                rtl={language === "ar"}
+                {...switchProps}
               />
             </div>
           </div>

@@ -158,9 +158,12 @@ export function LiveForm({
       size: chosen.size,
     })
   }
-  const restart = (event: FormEvent) => {
-    event.preventDefault()
+  function clearAnswers() {
     setAnswers({})
+  }
+  function restart(event: FormEvent) {
+    event.preventDefault()
+    clearAnswers()
   }
 
   return (
@@ -194,7 +197,7 @@ export function LiveForm({
           set={set}
           pick={pick}
           toggle={toggle}
-          restart={() => setAnswers({})}
+          restart={clearAnswers}
         />
       )}
       {edit && (
@@ -235,9 +238,12 @@ function Steps({
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (!isLast) return setAt(index + 1)
-    restart()
-    setAt(0)
+    if (isLast) {
+      restart()
+      setAt(0)
+    } else {
+      setAt(index + 1)
+    }
   }
 
   return (
