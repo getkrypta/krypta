@@ -14,9 +14,9 @@ describe("form settings", () => {
     expect(normalizeFormSettings(null)).toEqual({
       allowMultipleResponses: true,
     })
-    expect(
-      normalizeFormSettings({ allowMultipleResponses: "nope" })
-    ).toEqual({ allowMultipleResponses: true })
+    expect(normalizeFormSettings({ allowMultipleResponses: "nope" })).toEqual({
+      allowMultipleResponses: true,
+    })
   })
 
   test("preserves a valid explicit value", async () => {
@@ -39,16 +39,33 @@ describe("form settings", () => {
   it("drops a confirmation message that is not a string", async () => {
     const { normalizeFormSettings } = await import("./form-settings")
     expect(
-      normalizeFormSettings({ allowMultipleResponses: true, confirmationMessage: 42 })
-        .confirmationMessage
+      normalizeFormSettings({
+        allowMultipleResponses: true,
+        confirmationMessage: 42,
+      }).confirmationMessage
     ).toBeUndefined()
   })
 
   it("drops a blank confirmation message so the default text is used", async () => {
     const { normalizeFormSettings } = await import("./form-settings")
     expect(
-      normalizeFormSettings({ allowMultipleResponses: true, confirmationMessage: "   " })
-        .confirmationMessage
+      normalizeFormSettings({
+        allowMultipleResponses: true,
+        confirmationMessage: "   ",
+      }).confirmationMessage
     ).toBeUndefined()
+  })
+})
+
+describe("isValidMaxResponses", () => {
+  it("accepts a whole number from 1 to the largest the API stores", async () => {
+    const { isValidMaxResponses, MAX_RESPONSES_LIMIT } =
+      await import("./form-settings")
+    expect(MAX_RESPONSES_LIMIT).toBe(2147483647)
+    expect(isValidMaxResponses(1)).toBe(true)
+    expect(isValidMaxResponses(2147483647)).toBe(true)
+    expect(isValidMaxResponses(0)).toBe(false)
+    expect(isValidMaxResponses(1.5)).toBe(false)
+    expect(isValidMaxResponses(2147483648)).toBe(false)
   })
 })

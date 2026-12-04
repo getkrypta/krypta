@@ -569,3 +569,48 @@ fixing a wrong answer key regrade every past response. Only manual marks are
 saved, one blob per form (`hooks/use-quiz-grades.ts`), and unreadable grades
 open as `null` rather than empty, so a click can never save an empty set over
 them.
+
+## Importing a form from Markdown
+
+`lib/form-markdown.ts` reads a krypta-defined markdown file into the state the
+New form page already holds (`components/import-form-dialog.tsx` on that
+screen, the format guide at `app/dashboard/new/markdown/page.tsx`). Nothing is
+created until Publish, and `createForm` stays the one place a form is born.
+
+Six things a future edit would break by accident:
+
+- **The reader is pure and client-side, and the file never leaves the
+  browser.** No request carries it, its name or its contents, and nothing about
+  it is logged; the only fetch on the path is the static font catalogue, which
+  `readFormMarkdownFile` (`lib/form-markdown-file.ts`) reaches through
+  `loadFontCatalog`, its default font loader, rather than fetching itself. The
+  parser below it never fetches anything. The UI says "import",
+  never "upload", because nothing is uploaded.
+- **Strict, never a partial import.** A file with any problem imports nothing,
+  and every problem is reported with its line number. A value is never quietly
+  corrected: that would leave the creator with a form they did not write.
+- **Values are checked with the builder's own helpers**, not a second
+  definition of a valid form. The normal-form tests (`normalizeFormTheme` and
+  `reconcileAnswerKey` return the result unchanged) are what keep the reader
+  and the builder from drifting apart, so do not weaken them to make a new key
+  pass.
+- **The key tables feed the guide.** `QUESTION_KEYS` and `SETTINGS_KEYS` are
+  exported data the guide renders from, so it cannot list a key the reader
+  does not accept, and a test makes `public/form-example.md` use every key.
+  A new key is a table entry, a reader branch, a line in the example and its
+  messages in both languages. Settings reading lives in
+  `lib/form-markdown-settings.ts`; the guide's messages are under
+  `formImport.guidePage`.
+- **File ids are never stored.** An `id:` is case-insensitive: after
+  lowercasing it must be ASCII a to z, digits and hyphens, and `show-if`
+  matches it the same way. It exists only so `show-if` can name a question;
+  every question gets a fresh id as a template's does, and conditions and the
+  answer key are pointed at those. A `show-if` value is tried under every operator reading
+  against the source question's own values, and one that fits two readings is
+  refused rather than guessed.
+- **Pages are refused under Focus**, which shows one question at a time and
+  would silently drop them.
+- **Keys and fixed values are English only**, even in an Arabic form; the
+  dialog, the guide and the problem messages are translated. A backslash
+  before `#`, `*`, `[`, `>` or `-` is removed anywhere in text but never in a
+  key's value, so a colour or a date reads exactly as written.

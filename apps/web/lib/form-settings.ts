@@ -22,3 +22,11 @@ export function normalizeFormSettings(value: unknown): FormSettings {
         : undefined,
   }
 }
+
+/** The largest response cap the API stores: a Postgres `integer`. */
+export const MAX_RESPONSES_LIMIT = 2147483647
+
+/** Whether a response cap is one the API accepts: a whole number, 1 or more. */
+export function isValidMaxResponses(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= MAX_RESPONSES_LIMIT
+}

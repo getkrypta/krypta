@@ -11,6 +11,7 @@ import {
   localDateTimeToUtcIso,
   utcIsoToLocalDateTime,
 } from "@/lib/form-close-date"
+import { isValidMaxResponses } from "@/lib/form-settings"
 import { autoDir } from "@/lib/text-direction"
 
 interface FormSettingsPanelProps {
@@ -192,9 +193,7 @@ export function FormSettingsPanel({
       return
     }
     const parsed = Number(raw)
-    const isValid =
-      Number.isInteger(parsed) && parsed >= 1 && parsed <= 2147483647
-    if (!isValid) {
+    if (!isValidMaxResponses(parsed)) {
       // Revert to the last committed value rather than sending garbage.
       setMaxResponsesInput(maxResponses === null ? "" : String(maxResponses))
       return

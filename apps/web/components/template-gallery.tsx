@@ -17,6 +17,8 @@ import {
   templateCard,
   type FormTemplate,
 } from "@/lib/form-templates"
+import type { FormStart } from "@/lib/form-markdown"
+import { ImportFormDialog } from "@/components/import-form-dialog"
 
 // Presentation only, so it lives here and lib/form-templates.ts stays free of
 // UI imports.
@@ -33,9 +35,12 @@ const CARD_CLASSES =
 
 export function TemplateGallery({
   onPick,
+  onImport,
 }: {
   /** A template, or null for a blank form. */
   onPick: (template: FormTemplate | null) => void
+  /** A form read from a markdown file, with every problem already ruled out. */
+  onImport: (form: FormStart) => void
 }) {
   const t = useAppT()
   const language = useAppLanguage()
@@ -60,6 +65,12 @@ export function TemplateGallery({
               {t("templates.blankDescription")}
             </span>
           </button>
+        </li>
+        <li>
+          <ImportFormDialog
+            onImport={onImport}
+            cardClassName={cn(CARD_CLASSES, "border-border")}
+          />
         </li>
         {FORM_TEMPLATES.map((template) => {
           const card = templateCard(template, language)

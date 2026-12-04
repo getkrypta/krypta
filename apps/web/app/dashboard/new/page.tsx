@@ -19,6 +19,7 @@ import { FormBuilder } from "@/components/form-builder"
 import { createForm } from "@/lib/create-form"
 import { TemplateGallery } from "@/components/template-gallery"
 import { instantiateTemplate, type FormTemplate } from "@/lib/form-templates"
+import type { FormStart } from "@/lib/form-markdown"
 import { FormSettingsPanel } from "@/components/settings/form-settings-panel"
 import {
   Tabs,
@@ -87,6 +88,24 @@ export default function NewFormPage() {
     setStarted(true)
   }
 
+  // A file the creator wrote replaces every piece of state at once: the reader
+  // returns a whole form, with defaults already filled in for anything the
+  // file left out, so nothing from the empty starting state survives.
+  function handleImport(form: FormStart) {
+    setTitle(form.title)
+    setDescription(form.description ?? "")
+    setQuestions(form.questions)
+    setTheme(form.theme)
+    setSettings(form.settings)
+    setAnswerKey(form.answerKey)
+    setAllowResponseEditing(form.allowResponseEditing)
+    setAcceptingResponses(form.acceptingResponses)
+    setNotifyOnResponse(form.notifyOnResponse)
+    setClosesAt(form.closesAt)
+    setMaxResponses(form.maxResponses)
+    setStarted(true)
+  }
+
   // Off keeps the key rather than dropping it, so switching back on loses
   // nothing the creator had marked.
   function handleQuizEnabledChange(enabled: boolean) {
@@ -142,7 +161,7 @@ export default function NewFormPage() {
       <div className="flex min-h-svh flex-col">
         <AppHeader />
         <main className="flex-1">
-          <TemplateGallery onPick={handlePick} />
+          <TemplateGallery onPick={handlePick} onImport={handleImport} />
         </main>
       </div>
     )
