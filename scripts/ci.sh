@@ -67,15 +67,8 @@ CARGO_AUDIT_IGNORE=(
 )
 
 # npm advisories with no available fix, reviewed and accepted, on the same
-# terms as the list above.
-#
-#   GHSA-g3hv-75wg-m249  minimatch DoS through pattern amplification, fixed only
-#                        in 11.0.1. ts-morph (via shadcn) and typescript-eslint
-#                        require ^10. Dev tools matching globs we write, and
-#                        neither ships in the app.
-WEB_AUDIT_IGNORE=(
-  GHSA-g3hv-75wg-m249
-)
+# terms as the list above. Empty at present.
+WEB_AUDIT_IGNORE=()
 
 # RustSec advisories accepted for the client core's lockfile (apps/cli). Kept
 # apart from the API's list because the stale-entry check runs per lockfile: an
@@ -124,9 +117,9 @@ check_ignores_still_apply() {
 # report every ignore as stale.
 web_audit() {
   local args=()
-  for id in "${WEB_AUDIT_IGNORE[@]}"; do args+=(--ignore="$id"); done
-  (cd "$WEB" && bun audit "${args[@]}") || return 1
-  check_ignores_still_apply "$(cd "$WEB" && bun audit 2>&1)" "${WEB_AUDIT_IGNORE[@]}"
+  for id in ${WEB_AUDIT_IGNORE[@]+"${WEB_AUDIT_IGNORE[@]}"}; do args+=(--ignore="$id"); done
+  (cd "$WEB" && bun audit ${args[@]+"${args[@]}"}) || return 1
+  check_ignores_still_apply "$(cd "$WEB" && bun audit 2>&1)" ${WEB_AUDIT_IGNORE[@]+"${WEB_AUDIT_IGNORE[@]}"}
 }
 
 # $1 is the directory holding the Cargo.lock, the rest are the ignored ids.
