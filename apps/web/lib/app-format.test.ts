@@ -23,16 +23,14 @@ describe("appFormatters", () => {
 
   it("formats sizes with the language's unit", () => {
     expect(appFormatters("en").megabytes(5 * 1024 * 1024)).toBe("5.0 MB")
-    expect(appFormatters("ar").megabytes(5 * 1024 * 1024)).toBe("5.0 ميغابايت")
+    expect(appFormatters("ar").megabytes(5 * 1024 * 1024)).toBe("5.0 MB")
   })
 
   it("picks the unit a size reads best in", () => {
     expect(appFormatters("en").bytes(512)).toBe("512 B")
     expect(appFormatters("en").bytes(1536)).toBe("1.5 KB")
     expect(appFormatters("en").bytes(50 * 1024 * 1024)).toBe("50 MB")
-    expect(appFormatters("ar").bytes(3 * 1024 * 1024 * 1024)).toBe(
-      "3.0 غيغابايت"
-    )
+    expect(appFormatters("ar").bytes(3 * 1024 * 1024 * 1024)).toBe("3.0 GB")
   })
 
   it("formats decimals at a fixed number of places", () => {

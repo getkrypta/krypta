@@ -3,7 +3,8 @@ import type { AppLanguage } from "./app-locale"
 /*
  * Every number, date and size the workspace prints goes through here, so the
  * two languages agree on one rule: Western digits (0-9) and the Gregorian
- * calendar, with Arabic month names and units. Arabic-Indic digits would make
+ * calendar, with Arabic month names, and sizes in B, KB, MB and GB in both
+ * languages, as Arabic technical writing uses them. Arabic-Indic digits would make
  * a count in the app differ from the same count in a CSV or a form.
  */
 export type AppFormatters = {
@@ -17,7 +18,9 @@ export type AppFormatters = {
 
 const UNITS: Record<AppLanguage, string[]> = {
   en: ["B", "KB", "MB", "GB", "TB"],
-  ar: ["بايت", "كيلوبايت", "ميغابايت", "غيغابايت", "تيرابايت"],
+  // Written as the units themselves in Arabic too, as Arabic technical
+  // writing does, rather than transliterated.
+  ar: ["B", "KB", "MB", "GB", "TB"],
 }
 const CACHE = new Map<AppLanguage, AppFormatters>()
 

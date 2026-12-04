@@ -451,60 +451,6 @@
     }
   }
   /*
-   * Scroll reveal. Driven by IntersectionObserver flipping [data-revealed]
-   * (see components/scroll-reveal.tsx) rather than animation-timeline: view(),
-   * which is Chrome-only and left Safari and Firefox with no animation at all.
-   *
-   * Gated on scripting: enabled so the hidden start state only exists when the
-   * observer can actually undo it. Gated on no-preference so reduced motion
-   * never hides anything in the first place.
-   */
-  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-    .reveal-on-scroll,
-    .reveal-stagger {
-      opacity: 0;
-      transform: translateY(2rem);
-      transition:
-        opacity 800ms var(--ease-out),
-        transform 800ms var(--ease-out);
-    }
-    .reveal-on-scroll[data-revealed],
-    .reveal-stagger[data-revealed] {
-      opacity: 1;
-      transform: none;
-      transition-delay: var(--reveal-delay, 0ms);
-    }
-    /*
-     * Blur is a filter, not a composited transform, so it is spent only on the
-     * section headings rather than on every staggered card. A dozen cards
-     * resolving a blur at once is a real cost on a mobile GPU; six headings
-     * across the page is not.
-     */
-    .reveal-on-scroll {
-      filter: blur(8px);
-      transition:
-        opacity 800ms var(--ease-out),
-        transform 800ms var(--ease-out),
-        filter 800ms var(--ease-out);
-    }
-    .reveal-on-scroll[data-revealed] {
-      filter: blur(0);
-    }
-    /* Siblings follow each other instead of arriving as one block. */
-    .reveal-stagger:nth-child(2) {
-      --reveal-delay: 70ms;
-    }
-    .reveal-stagger:nth-child(3) {
-      --reveal-delay: 140ms;
-    }
-    .reveal-stagger:nth-child(4) {
-      --reveal-delay: 210ms;
-    }
-    .reveal-stagger:nth-child(n + 5) {
-      --reveal-delay: 280ms;
-    }
-  }
-  /*
    * Native <details> cannot be transitioned: the browser flips its content
    * between display:none and visible, so there is no rendered box to animate.
    * ::details-content provides that box, and interpolate-size makes `auto` a
@@ -850,4 +796,37 @@ html[lang="ar"] .font-mono {
    them. Unlayered, so it outranks the tracking utilities. */
 html[lang="ar"] body * {
   letter-spacing: normal;
+}
+
+/* The landing page's colours (app/page.tsx, "the dark room"): one token
+   per role, a light value and a dark one, following the app's theme class. */
+.dr {
+  --dr-bg: #f4f5f1;
+  --dr-deep: #e9ebe5;
+  --dr-lift: #ffffff;
+  --dr-lift2: #e3e6de;
+  --dr-ink: #131613;
+  --dr-dim: #5c625a;
+  --dr-accent: #356343;
+  --dr-on-accent: #ffffff;
+  --dr-btn: #131613;
+  --dr-btn-ink: #f4f5f1;
+  --dr-rule: rgb(0 0 0 / 0.08);
+  --dr-paper: #ffffff;
+  --dr-paper-field: #eceee8;
+}
+.dark .dr {
+  --dr-bg: #0b0d0b;
+  --dr-deep: #070807;
+  --dr-lift: #121512;
+  --dr-lift2: #181c18;
+  --dr-ink: #e9ece6;
+  --dr-dim: #9ca29a;
+  --dr-accent: #85ca98;
+  --dr-on-accent: #070807;
+  --dr-btn: #e9ece6;
+  --dr-btn-ink: #070807;
+  --dr-rule: rgb(255 255 255 / 0.08);
+  --dr-paper: #f2f3ef;
+  --dr-paper-field: #e4e6e0;
 }

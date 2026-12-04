@@ -92,7 +92,7 @@ describe("TemplateGallery in Arabic", () => {
 
   it("translates the cards and the counts, with Western digits", () => {
     expect(markup).toContain("نموذج فارغ")
-    expect(markup).toContain("استيراد من ماركداون")
+    expect(markup).toContain("استيراد من Markdown")
     expect(markup).not.toContain("Import from Markdown")
     expect(markup).toContain("بلاغ مجهول")
     // The Arabic job application leaves out its start date, so it counts 5.

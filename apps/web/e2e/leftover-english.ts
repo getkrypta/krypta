@@ -10,7 +10,7 @@ import { expect } from "@playwright/test"
 // Words that are the same in both languages: the brands, formats, the literal
 // the delete box asks for, and a language written in its own language.
 const ALLOWED =
-  /\b(krypta|GitHub|CSV|DELETE|QR|hex|URL|KEM|English|docker compose)\b/g
+  /\b(krypta|GitHub|CSV|DELETE|QR|hex|URL|KEM|English|Markdown|docker compose)\b/g
 
 export async function leftoverEnglish(
   page: Page,
@@ -29,9 +29,11 @@ export async function leftoverEnglish(
       .sort((a, b) => b.length - a.length)
     const withoutUserText = (text: string) =>
       userText.reduce((rest, user) => rest.split(user).join(""), text)
+    // Code (a command, a markdown file's keys, a request line) is English
+    // in both languages by design, as the format guide's samples are.
     const skip = (node: Element) =>
       node.closest(
-        "nextjs-portal, [role='combobox'], [aria-hidden='true'], [dir='auto'], script, style"
+        "nextjs-portal, [role='combobox'], [aria-hidden='true'], [dir='auto'], script, style, code, pre"
       ) !== null
     const walker = document.createTreeWalker(
       document.body,

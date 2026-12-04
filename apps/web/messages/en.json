@@ -1114,27 +1114,39 @@
     "nav": {
       "how": "How it works",
       "pricing": "Pricing",
+      "docs": "Docs",
+      "security": "Security",
       "login": "Log in"
     },
     "hero": {
-      "badge": "End-to-end encrypted forms",
       "title": "Forms only you can read.",
       "body": "Every response is encrypted in the visitor's browser. We store ciphertext. Only you hold the key.",
-      "create": "Create a form"
+      "create": "Create a form",
+      "writes": "The visitor writes",
+      "stores": "Our server stores"
     },
-    "demo": {
-      "label": "A sample answer being encrypted in the browser, showing the ciphertext the server receives.",
-      "browser": "In the visitor's browser",
-      "stores": "What our server stores",
-      "samples": {
-        "a": "I reported the incident to HR in March.",
-        "b": "Diagnosed with type 1 diabetes in 2019.",
-        "c": "My manager asked me to sign the audit early."
-      }
+    "samples": {
+      "a": "I reported the incident to HR in March.",
+      "b": "Diagnosed with type 1 diabetes in 2019.",
+      "c": "My manager asked me to sign the audit early.",
+      "d": "Yes"
+    },
+    "write": {
+      "label": "Write anything",
+      "you": "You write.",
+      "keep": "What our server would keep",
+      "nothing": "Nothing sealed yet.",
+      "length": "Length",
+      "readable": "Readable to us",
+      "none": "none",
+      "hold": "Hold to seal",
+      "sealed": "Sealed",
+      "we": "We store.",
+      "holdHint": "Press and hold for about a second to seal it."
     },
     "boundary": {
-      "badge": "The boundary",
       "title": "What our servers actually hold.",
+      "lead": "On the left, everything our servers keep. On the right, what never reaches them at all.",
       "stored": "Stored",
       "never": "Never received",
       "storedItems": {
@@ -1150,53 +1162,147 @@
         "files": "The contents of uploaded files"
       }
     },
-    "features": {
-      "title": "Everything a form builder does.",
-      "accent": "Zero knowledge of what it collects.",
-      "types": {
-        "title": "Ten question types",
-        "body": "Short and long text, multiple choice, checkboxes, dropdown, number, email, date, file upload, and star or scale ratings."
-      },
-      "files": {
-        "title": "Files are sealed too",
-        "body": "Attachments are encrypted in the browser before upload, exactly like answers."
-      },
-      "edit": {
-        "title": "Edit after sharing",
-        "body": "Change questions without reissuing the link."
-      },
-      "noAccount": {
-        "title": "No account to respond",
-        "body": "Anyone with the link can answer. Nothing to install."
-      },
-      "self": {
-        "title": "Run it yourself",
-        "body": "The whole stack starts with one docker compose command."
-      }
-    },
-    "steps": {
-      "title": "Three steps, one key.",
+    "stages": {
+      "heading": "How it works",
+      "slider": "Stage",
       "build": {
-        "title": "Build your form",
-        "body": "Add short-answer, long-answer, or multiple-choice questions."
+        "name": "Build",
+        "title": "Build your form.",
+        "say": "Questions are encrypted with the form's key before they are saved.",
+        "label": "Builder",
+        "saved": "Saved to our server as",
+        "q1": "What happened?",
+        "t1": "Long answer",
+        "q2": "When did it happen?",
+        "t2": "Date"
       },
       "share": {
-        "title": "Share the link",
-        "body": "Anyone can respond. No account, no app to install."
+        "name": "Share",
+        "title": "Share the link.",
+        "say": "The key rides in the link after the #, the one part a browser never sends.",
+        "bar": "In the address bar",
+        "receives": "What the server receives"
+      },
+      "respond": {
+        "name": "Respond",
+        "title": "Someone responds.",
+        "say": "Their answer is sealed in their own browser, and only ciphertext is sent.",
+        "writes": "The respondent writes",
+        "stored": "Sent and stored"
       },
       "decrypt": {
-        "title": "Decrypt the answers",
-        "body": "Responses unseal in your browser, with your key, and nowhere else."
+        "name": "Decrypt",
+        "title": "Decrypt the answers.",
+        "say": "Responses open in your browser, with your key, and nowhere else.",
+        "opened": "Responses, opened here"
       }
+    },
+    "features": {
+      "title": "More than a form builder.",
+      "lead": "Everything you would expect from one, and a few things you would not.",
+      "layout": {
+        "title": "Classic or Focus.",
+        "say": "Every question on one page, or one at a time with a progress count and keyboard shortcuts. Each form picks its own.",
+        "label": "Layout",
+        "classic": "Classic",
+        "focus": "Focus"
+      },
+      "markdown": {
+        "title": "Write it in markdown.",
+        "say": "Draft a form in any editor and import the file. It is read in your browser and never uploaded, and <code>krypta import</code> does the same from a terminal.",
+        "file": "concerns.md",
+        "importFile": "Import this file",
+        "imported": "Imported"
+      },
+      "types": {
+        "title": "Ten question types.",
+        "say": "Short and long text, multiple choice, checkboxes, dropdown, number, email, date, file upload, and star or scale ratings.",
+        "label": "Question type",
+        "kinds": {
+          "short_text": "Short answer",
+          "long_text": "Long answer",
+          "multiple_choice": "Multiple choice",
+          "checkboxes": "Checkboxes",
+          "dropdown": "Dropdown",
+          "number": "Number",
+          "email": "Email",
+          "date": "Date",
+          "file_upload": "File upload",
+          "rating": "Rating"
+        }
+      },
+      "people": {
+        "title": "Kind to the people answering.",
+        "say": "No account to respond. Files are sealed in the browser before upload, exactly like answers, and respondents can change an answer through their own private link when you allow it.",
+        "file": "Ask for a file",
+        "edit": "Allow editing"
+      },
+      "more": {
+        "title": "And then some.",
+        "conditions": {
+          "title": "Conditional questions",
+          "say": "Show a question only when an earlier answer calls for it."
+        },
+        "quiz": {
+          "title": "Quizzes",
+          "say": "Scored in your browser, under a key respondents never hold."
+        },
+        "rtl": {
+          "title": "Arabic, right to left",
+          "say": "Forms in Arabic, and the whole workspace too."
+        },
+        "collab": {
+          "title": "Collaborators",
+          "say": "Editors and viewers, the form's keys sealed to each of them."
+        },
+        "limits": {
+          "title": "Response limits",
+          "say": "Close on a date, or after a set number of responses."
+        },
+        "self": {
+          "title": "Run it yourself",
+          "say": "The whole stack starts with one command: <code>docker compose up -d</code>"
+        }
+      }
+    },
+    "form": {
+      "title": "Workplace concerns",
+      "short_text": "Your role",
+      "long_text": "What happened?",
+      "multiple_choice": "Did you report it at the time?",
+      "checkboxes": "Who was involved?",
+      "dropdown": "Which office?",
+      "number": "How many times has it happened?",
+      "email": "Where can we reach you, if you want us to?",
+      "date": "When did it happen?",
+      "file_upload": "Anything that shows what happened",
+      "rating": "How safe do you feel raising it?",
+      "reported": {
+        "a": "Yes",
+        "b": "No",
+        "c": "Not sure"
+      },
+      "who": {
+        "a": "A manager",
+        "b": "A colleague",
+        "c": "Someone outside the team"
+      },
+      "office": {
+        "a": "London",
+        "b": "Lisbon",
+        "c": "Remote"
+      },
+      "file": "Attach the report",
+      "editNote": "You will get a private link to change your answer."
     },
     "pricing": {
       "title": "Two plans. Neither one reads your data.",
+      "note": "Every account starts on Free. Run krypta on your own server and neither plan applies: a self-hosted instance has no billing in it at all.",
+      "currency": "$",
       "free": "Free",
       "pro": "Pro",
-      "freePrice": "$0",
-      "proPrice": "$12",
       "freeCadence": "forever",
-      "proCadence": "a month, or $120 a year",
+      "proCadence": "a month",
       "freeItems": {
         "forms": "10 open forms",
         "files": "200 MB of attachments",
@@ -1205,14 +1311,12 @@
       "proItems": {
         "unlimited": "Unlimited forms and responses, within fair use",
         "files": "5 GB of attachments",
-        "free": "Everything in Free"
-      },
-      "note": "Every account starts on Free. Run krypta on your own server and neither plan applies: a self-hosted instance has no billing in it at all.",
-      "support": "krypta is free and open source. If it is useful to you, you can support its development.",
-      "supportLink": "Buy me a coffee"
+        "yearly": "Or $120 a year"
+      }
     },
     "faq": {
       "title": "The questions worth asking first.",
+      "lead": "The guarantee and its limits are written out in full on the <link>security page</link>.",
       "forgot": {
         "q": "What happens if I forget my password?",
         "a": "You reset it with the recovery code we showed you when you signed up, plus a code we email you, plus your two-factor code if you use one. That restores access to everything you already had, because your data is never re-encrypted. Lose the recovery code as well and your responses become permanently unreadable: we hold nothing that can open them."
@@ -1235,15 +1339,21 @@
       }
     },
     "cta": {
-      "title": "Start collecting answers you alone can read."
+      "title": "Start collecting answers you alone can read.",
+      "body": "Free to start, with no card. Or run the whole thing on your own server.",
+      "how": "How the encryption works"
     },
     "footer": {
+      "tagline": "Encrypted forms, open source. Zero-knowledge and self-hostable.",
+      "product": "Product",
+      "trust": "Trust",
+      "project": "Project",
       "security": "Security",
       "privacy": "Privacy",
       "terms": "Terms",
       "github": "GitHub",
-      "support": "Support",
-      "tagline": "Zero-knowledge. Open source. Self-hostable."
+      "support": "Support us",
+      "license": "Licensed under the AGPL-3.0."
     }
   },
   "meta": {
@@ -1257,6 +1367,57 @@
     "invitation": "Invitation",
     "dashboard": "Dashboard",
     "administration": "Administration",
-    "markdownGuide": "Markdown format guide"
+    "markdownGuide": "Markdown format guide",
+    "docs": "Docs"
+  },
+  "docs": {
+    "title": "Docs",
+    "lead": "Guides for writing forms, using krypta from a terminal, and running it on your own server.",
+    "guides": {
+      "markdown": {
+        "title": "Forms in markdown",
+        "body": "Write a form in any editor and import the file."
+      },
+      "selfHost": {
+        "title": "Run krypta yourself",
+        "body": "The whole stack on one server, from source or published images."
+      },
+      "cli": {
+        "title": "The command line",
+        "body": "Sign in, list your forms and import one, from a terminal."
+      }
+    },
+    "selfHost": {
+      "title": "Run krypta yourself",
+      "intro": "You need a Linux server with Docker, a domain you control, an S3-compatible object store for encrypted attachments, and an SMTP provider for sign-up and invitation emails.",
+      "steps": {
+        "configure": {
+          "title": "Clone and configure",
+          "body": "Copy the settings template and fill in every line marked REQUIRED. The file explains each one."
+        },
+        "start": {
+          "title": "Start it",
+          "body": "This builds both images from the source you just read, which takes a few minutes the first time."
+        },
+        "published": {
+          "title": "Or run published images",
+          "body": "Set the two image names in the settings file to a published version instead, and nothing compiles."
+        },
+        "verify": {
+          "title": "Check it answers",
+          "body": "Once both containers are healthy, usually within a minute, the health route answers ok."
+        }
+      },
+      "more": "Backups, container hardening, upgrades and setting up the first administrator are in the full deployment guide.",
+      "moreLink": "Read the deployment guide"
+    },
+    "cli": {
+      "title": "The command line",
+      "intro": "krypta signs in to an instance, lists your forms and creates forms from markdown files, encrypting and decrypting on your own machine.",
+      "unix": "macOS and Linux",
+      "windows": "Windows, in PowerShell",
+      "verify": "Each installer checks the binary against the release's checksums before putting it on your PATH. Read either script first at the same address without the pipe.",
+      "commands": "Commands"
+    }
   }
 }

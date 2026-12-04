@@ -20,6 +20,7 @@
     "pretest:unit": "bun run --cwd ../../packages/crypto build:wasm"
   },
   "dependencies": {
+    "@animate-ui/react": "^2.4.6",
     "@base-ui/react": "^1.9.0",
     "@fontsource-variable/albert-sans": "^5.3.0",
     "@fontsource-variable/alegreya": "^5.3.0",

@@ -16,7 +16,8 @@ test("the landing page and /security read in Arabic, right to left, with no cook
   await expect(
     page.getByRole("heading", { name: "ما تحتفظ به خوادمنا فعلًا." })
   ).toBeVisible()
-  await expectNoEnglish(page, "the landing page")
+  // The licence is named as it is everywhere.
+  await expectNoEnglish(page, "the landing page", /\bAGPL\b/g)
 
   await page.goto("/security")
   await expect(
