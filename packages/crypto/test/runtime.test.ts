@@ -4,6 +4,16 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as reference from "../reference";
 
+// Counts instantiations of one wasm-bindgen module only, recognised by the
+// import namespace its glue passes. Anything else in the process that
+// compiles wasm (such as libsodium in the reference, which may still be
+// loading on a slow runner) must not count against it.
+function instantiationsOf(spy: { mock: { calls: unknown[][] } }, namespace: string): number {
+  return spy.mock.calls.filter(
+    ([, imports]) => typeof imports === "object" && imports !== null && namespace in imports,
+  ).length;
+}
+
 // Each test imports the runtime afresh, so readiness from one test (or from
 // another file) never leaks into the next.
 async function freshWrapper() {
@@ -32,7 +42,7 @@ describe("readiness", () => {
     const instantiate = vi.spyOn(WebAssembly, "instantiate");
     await Promise.all([w.ensureCryptoReady(), w.ensureCryptoReady()]);
     await w.ensureCryptoReady();
-    expect(instantiate).toHaveBeenCalledTimes(1);
+    expect(instantiationsOf(instantiate, "./krypta_core_wasm_bg.js")).toBe(1);
     expect(w.ensureCryptoReady()).toBe(w.ensureCryptoReady());
     const key = w.generateSymmetricKey();
     expect(w.decryptWithKey(w.encryptWithKey("x", key), key)).toBe("x");

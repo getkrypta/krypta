@@ -68,8 +68,11 @@ pub fn serve(handler: impl Fn(&str) -> String + Send + 'static) -> (String, Requ
             let Ok(mut stream) = stream else { break };
             let request = read_request(&mut stream);
             let response = handler(&request);
-            let _ = stream.write_all(response.as_bytes());
+            // Logged before replying: once the reply is written the command
+            // can finish and the test read the log, so logging after it
+            // raced the assertion.
             log.lock().unwrap().push(request);
+            let _ = stream.write_all(response.as_bytes());
         }
     });
     (origin, seen)

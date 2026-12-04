@@ -1,5 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// Counts instantiations of one wasm-bindgen module only, recognised by the
+// import namespace its glue passes. Anything else in the process that
+// compiles wasm (such as libsodium in the reference, which may still be
+// loading on a slow runner) must not count against it.
+function instantiationsOf(spy: { mock: { calls: unknown[][] } }, namespace: string): number {
+  return spy.mock.calls.filter(
+    ([, imports]) => typeof imports === "object" && imports !== null && namespace in imports,
+  ).length;
+}
+
 // Each test imports the forms entry point afresh, so readiness never leaks.
 async function freshForms() {
   vi.resetModules();
@@ -29,7 +39,7 @@ describe("forms readiness", () => {
     const instantiate = vi.spyOn(WebAssembly, "instantiate");
     await Promise.all([f.ensureFormsReady(), f.ensureFormsReady()]);
     await f.ensureFormsReady();
-    expect(instantiate).toHaveBeenCalledTimes(1);
+    expect(instantiationsOf(instantiate, "./krypta_core_forms_wasm_bg.js")).toBe(1);
     expect(f.ensureFormsReady()).toBe(f.ensureFormsReady());
     const result = f.parseFormMarkdown("# Hi\n\n## Name\n", {
       fonts: null,
