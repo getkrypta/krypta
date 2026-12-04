@@ -20,7 +20,7 @@ js-sys = "=0.3.107"
 # The text unseal is composed here from the core's byte unseal and unpad, so the
 # padding failure can be named separately. These two are the same crates the
 # core already uses, for decoding the base64 and wiping the opened bytes.
-base64 = "0.22"
+base64 = "0.23"
 zeroize = "1"
 
 # krypta-core and its dependencies draw randomness through three different
