@@ -222,6 +222,13 @@ What it keeps, and who can use it:
   in again as the same address presents the old session with the request, so
   the server ends it as it signs in, and a sign-in that fails after the server
   has issued a session asks the server to end that one too.
+- `krypta update` is the one command that talks to anything but your
+  server. It asks GitHub which release is newest, and only if that is newer
+  than the installed one does it fetch the installer from
+  `https://getkrypta.com/install` and run it, which downloads the binary from
+  GitHub and refuses it unless it matches the release's published SHA-256
+  checksum. Neither request carries your session, your account or anything
+  about your forms. `krypta update --check` only asks.
 - Plain HTTP is accepted only for a loopback address (`localhost`,
   `127.0.0.0/8` or `::1`). Any other server must
   be `https`, because the verifier and the session token travel on those

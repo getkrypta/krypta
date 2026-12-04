@@ -1,8 +1,8 @@
 # apps/cli
 
-Rust binary `krypta`, built on the client core in `packages/core`, with four
-commands: `login`, `logout`, `forms list` and `import <file>`. Guidance here covers **working
-in this directory**. The core's own rules, and the Cargo workspace this
+Rust binary `krypta`, built on the client core in `packages/core`, with five
+commands: `login`, `logout`, `forms list`, `import <file>` and `update`.
+Guidance here covers **working in this directory**. The core's own rules, and the Cargo workspace this
 directory is the root of, are in `packages/core/CLAUDE.md`; the design both
 rest on is in the root `CLAUDE.md`.
 
@@ -60,6 +60,9 @@ decode.
   may exist while the variable changes. `tests/import_no_time_zone.rs` is
   another, setting `TZ` to a zone that does not exist. Every other zone test
   passes an explicit zone to `local_to_utc_in`.
+- `tests/update.rs` drives `update` against a local server standing in for
+  GitHub and the installer's address, with an installer that records what it
+  would run, plus one test of the real runner handing bash its environment.
 - `tests/api_client.rs` covers the API client on its own.
 - `KeychainStore`, the real keychain, has **no automated test**, and must not
   gain one that touches the real keychain: a test run would read, overwrite or
@@ -82,6 +85,36 @@ cannot stay signed in." (`StoreError` in `src/store.rs`).
 sign-in and gone after sign-out). The automated tests never touch a keychain.
 The Linux and Windows builds are untested. Do not describe a platform as
 supported until someone has run the manual check below on it.
+
+**Releases ship a binary per platform** (`cli` in
+`.github/workflows/release.yml`): `krypta-linux-x64` and `krypta-linux-arm64`
+(static, musl), `krypta-darwin-arm64`, `krypta-darwin-x64` and
+`krypta-windows-x64.exe`, with `SHA256SUMS` and a provenance attestation,
+attached to the tag's draft release. The web app serves the scripts that
+install them, `apps/web/public/install` and `install.ps1`, at `/install` and
+`/install.ps1`; both download by those exact names, verify the checksum and
+install into `~/.krypta/bin`, so renaming an asset means changing the scripts
+in the same commit. Each build runs `--version` where it was built (all but
+the cross-compiled Intel Mac), which proves it starts, not that the keychain
+works there. The shell script has been run end to end on macOS against a
+local copy of a release, including a refused tampered binary; the
+PowerShell script has not been run.
+
+**`krypta update` runs that same installer rather than updating itself**
+(`src/commands/update.rs`), so asset names, the checksum check and the
+install folder live in one place. It reads the newest release from the
+redirect GitHub answers `/releases/latest` with, never following it and
+never calling GitHub's rate-limited API, and accepts the tag only as a plain
+`vX.Y.Z`, because it goes into the installer's `KRYPTA_VERSION`. A release
+no newer than this binary installs nothing (never a downgrade), and
+`--check` only reports. Otherwise it fetches the installer from
+`getkrypta.com` and runs it pinned to that tag, with `KRYPTA_INSTALL` set to
+the folder holding this binary's `bin`. It refuses a binary the installer did
+not place (anything not at `<root>/bin/krypta`, and `~/.cargo/bin`), since
+updating `~/.krypta` would leave the copy on the PATH unchanged. On Windows,
+which will not overwrite a running program, the binary renames itself to
+`krypta.exe.old` first and is put back if the installer fails; that path has
+not been run.
 
 The entry's service name is `krypta` and its account string is
 `"<email> <server>"`, both built in `src/store.rs`. Its value is JSON holding

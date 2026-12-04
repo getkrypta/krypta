@@ -68,6 +68,18 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // The CLI install scripts, piped into a shell. By extension Next
+        // would send application/x-install-instructions and
+        // application/octet-stream, and PowerShell's irm reads a body by its
+        // type, so both are declared as plain text. No caching, so a fixed
+        // script reaches the next install at once.
+        source: "/:script(install|install.ps1)",
+        headers: [
+          { key: "Content-Type", value: "text/plain; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache" },
+        ],
+      },
+      {
         source: "/(.*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },

@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Installs the krypta command-line client on macOS or Linux:
+#
+#   curl -fsSL https://getkrypta.com/install | bash
+#
+# It downloads the binary for this machine from the project's GitHub releases,
+# checks it against the release's SHA256SUMS, and puts it in ~/.krypta/bin.
+# Nothing else is downloaded or run, and nothing is sent anywhere but GitHub.
+#
+#   KRYPTA_VERSION   a release tag such as v0.2.0 (default: the latest release)
+#   KRYPTA_INSTALL   where to install (default: ~/.krypta)
+#
+# The whole script is one function called on the last line, so a download cut
+# off part way runs nothing.
+
+set -euo pipefail
+
+main() {
+  local repo="snsnf/krypta"
+  local version="${KRYPTA_VERSION:-latest}"
+  local install_dir="${KRYPTA_INSTALL:-$HOME/.krypta}"
+  local bin_dir="$install_dir/bin"
+
+  local os arch
+  case "$(uname -s)" in
+    Darwin) os="darwin" ;;
+    Linux) os="linux" ;;
+    *) fail "This installer is for macOS and Linux. On Windows, run: powershell -c \"irm https://getkrypta.com/install.ps1 | iex\"" ;;
+  esac
+  case "$(uname -m)" in
+    x86_64 | amd64) arch="x64" ;;
+    arm64 | aarch64) arch="arm64" ;;
+    *) fail "There is no krypta build for $(uname -m)." ;;
+  esac
+  # A shell running under Rosetta reports x86_64 on Apple silicon.
+  if [ "$os" = "darwin" ] && [ "$arch" = "x64" ] &&
+    [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = "1" ]; then
+    arch="arm64"
+  fi
+
+  local asset="krypta-$os-$arch"
+  local base
+  if [ "$version" = "latest" ]; then
+    base="https://github.com/$repo/releases/latest/download"
+  else
+    base="https://github.com/$repo/releases/download/$version"
+  fi
+
+  command -v curl >/dev/null || fail "curl is required."
+  local tmp
+  tmp="$(mktemp -d)"
+  # Expanded now, not when it fires: by then main has returned and $tmp is
+  # gone, which under set -u turned every successful install into exit 1.
+  # shellcheck disable=SC2064
+  trap "rm -rf -- '$tmp'" EXIT
+
+  say "Downloading $asset ($version)"
+  curl -fsSL --proto '=https' --tlsv1.2 -o "$tmp/$asset" "$base/$asset" ||
+    fail "Could not download $base/$asset"
+  curl -fsSL --proto '=https' --tlsv1.2 -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" ||
+    fail "Could not download $base/SHA256SUMS"
+
+  local expected actual
+  expected="$(awk -v f="$asset" '$2 == f || $2 == "*" f { print $1 }' "$tmp/SHA256SUMS")"
+  [ -n "$expected" ] || fail "SHA256SUMS has no entry for $asset."
+  if command -v sha256sum >/dev/null; then
+    actual="$(sha256sum "$tmp/$asset" | awk '{ print $1 }')"
+  else
+    actual="$(shasum -a 256 "$tmp/$asset" | awk '{ print $1 }')"
+  fi
+  [ "$actual" = "$expected" ] || fail "Checksum mismatch for $asset; nothing was installed."
+
+  mkdir -p "$bin_dir"
+  chmod +x "$tmp/$asset"
+  mv "$tmp/$asset" "$bin_dir/krypta"
+  say "Installed $("$bin_dir/krypta" --version 2>/dev/null || echo krypta) to $bin_dir/krypta"
+
+  case ":$PATH:" in
+    *":$bin_dir:"*) say "Run: krypta login" ;;
+    *) add_to_path "$bin_dir" ;;
+  esac
+}
+
+add_to_path() {
+  local bin_dir="$1" rc line
+  case "$(basename "${SHELL:-}")" in
+    zsh) rc="${ZDOTDIR:-$HOME}/.zshrc"; line="export PATH=\"$bin_dir:\$PATH\"" ;;
+    bash)
+      if [ "$(uname -s)" = "Darwin" ]; then rc="$HOME/.bash_profile"; else rc="$HOME/.bashrc"; fi
+      line="export PATH=\"$bin_dir:\$PATH\""
+      ;;
+    fish) rc="$HOME/.config/fish/config.fish"; line="fish_add_path \"$bin_dir\"" ;;
+    *)
+      say "Add $bin_dir to your PATH, then run: krypta login"
+      return
+      ;;
+  esac
+  if [ -f "$rc" ] && grep -qF "$bin_dir" "$rc"; then
+    say "Open a new terminal, then run: krypta login"
+    return
+  fi
+  mkdir -p "$(dirname "$rc")"
+  printf '\n# krypta\n%s\n' "$line" >>"$rc"
+  say "Added $bin_dir to your PATH in $rc."
+  say "Open a new terminal, then run: krypta login"
+}
+
+say() { printf '%s\n' "$*"; }
+fail() {
+  printf 'error: %s\n' "$*" >&2
+  exit 1
+}
+
+main "$@"

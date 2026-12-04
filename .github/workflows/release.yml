@@ -218,17 +218,83 @@ jobs:
           subject-digest: ${{ steps.manifest.outputs.digest }}
           push-to-registry: true
 
-  # A draft for the tag, opened only after both images have published. It is
-  # never published from here: the commit list has to be rewritten into plain
+  # The command-line client, one binary per platform. Linux builds are static
+  # (musl), so one file runs on any distribution; macOS has a binary per
+  # architecture; Windows on Arm runs the x64 build through its emulation.
+  # The install scripts the web app serves (apps/web/public/install and
+  # install.ps1) download these by exactly these names, so a rename here is
+  # a rename there.
+  cli:
+    name: CLI for ${{ matrix.asset }}
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { asset: krypta-linux-x64, target: x86_64-unknown-linux-musl, runner: ubuntu-24.04 }
+          - { asset: krypta-linux-arm64, target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm }
+          - { asset: krypta-darwin-arm64, target: aarch64-apple-darwin, runner: macos-15 }
+          - { asset: krypta-darwin-x64, target: x86_64-apple-darwin, runner: macos-15 }
+          - { asset: krypta-windows-x64.exe, target: x86_64-pc-windows-msvc, runner: windows-2025 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          targets: ${{ matrix.target }}
+      # ring's C code is the only native part; musl-gcc compiles it for the
+      # static Linux builds.
+      - name: Install the musl toolchain
+        if: contains(matrix.target, 'musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build
+        working-directory: apps/cli
+        shell: bash
+        run: cargo build --release --locked --bin krypta --target "${{ matrix.target }}"
+      - name: Name the binary for the release
+        shell: bash
+        env:
+          ASSET: ${{ matrix.asset }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          mkdir dist
+          src="apps/cli/target/$TARGET/release/krypta"
+          [ -f "$src.exe" ] && src="$src.exe"
+          cp "$src" "dist/$ASSET"
+      # Every build but the cross-compiled Intel Mac one runs where it was
+      # built, so a binary that cannot start fails here rather than on a
+      # user's machine.
+      - name: Run it
+        if: matrix.target != 'x86_64-apple-darwin'
+        shell: bash
+        run: "./dist/${{ matrix.asset }} --version"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          retention-days: 1
+          if-no-files-found: error
+
+  # A draft for the tag, opened only after both images have published and
+  # every CLI binary has built, with the binaries attached. It is never
+  # published from here: the commit list has to be rewritten into plain
   # sentences, and anything an operator must do outside krypta added by hand,
-  # before anyone reads it.
+  # before anyone reads it. Until it is published, the install scripts'
+  # "latest" still resolves to the previous release.
   notes:
     name: Draft release notes
-    needs: [publish]
+    needs: [publish, cli]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -248,3 +314,25 @@ jobs:
           ./scripts/release-notes.sh "$TAG" > "$RUNNER_TEMP/notes.md"
           gh release create "$TAG" --draft --verify-tag \
             --title "krypta ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cli-*
+          merge-multiple: true
+          path: dist
+      - name: Checksum the binaries
+        working-directory: dist
+        run: sha256sum krypta-* > SHA256SUMS && cat SHA256SUMS
+      # Lets anyone check a downloaded binary was built here from this tag:
+      # gh attestation verify krypta-linux-x64 --repo <owner>/krypta
+      - name: Record what produced the binaries
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/krypta-*
+      # Never --clobber: a published binary is replaced only by a person,
+      # deliberately, so a re-run fails here instead of swapping files under
+      # a checksum someone may already have recorded.
+      - name: Attach the binaries
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/krypta-* dist/SHA256SUMS

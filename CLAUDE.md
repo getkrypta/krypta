@@ -78,7 +78,7 @@ Three-tier, zero-knowledge design:
 - **`apps/api`** (Rust, Axum): handles auth, storage, rate limiting, encrypted-file-attachment storage, ciphertext-only form membership/invitation authorization, Stripe billing (inert on instances without Stripe configuration), and per-member response notifications. It stores and moves ciphertext only and never decrypts anything.
 - **`packages/crypto`** (TypeScript over WebAssembly): the crypto API `apps/web` consumes (key derivation, key wrap/unwrap, account sharing-key creation, hybrid sealing helpers, see "Sealing to a public key", and opening member grants), with each function a call into `krypta-core-wasm` (`packages/crypto/wasm/`), the WebAssembly build of `packages/core`. A second entry point, `@krypta/crypto/forms`, calls a second WebAssembly build of the core, `krypta-core-forms-wasm` (`packages/crypto/wasm-forms/`): the markdown form reader and form creation, kept out of the module every page loads so that only a form creator's pages load it. The TypeScript implementation that preceded it, over libsodium-wrappers-sumo and `@noble/post-quantum`, lives on in `packages/crypto/reference/` as a test-only, independent implementation the core is checked against, and never reaches a browser.
 - **`packages/core`** (Rust crate `krypta-core`): the client cryptography in Rust, byte-compatible with the reference, and the markdown form format (`packages/core/form-format.json`), its reader and the request that creates a form. It has no network, filesystem, async code, clock or time zone data, and logs nothing: question ids and the conversion of a local close date to UTC come from its caller. The browser runs it as WebAssembly through `packages/crypto`, and the CLI links it natively.
-- **`apps/cli`** (Rust binary `krypta`): a command-line client built on `packages/core`, with `login`, `logout`, `forms list` and `import <file>`, which creates a form from a markdown form file read and encrypted on the user's own machine. It decrypts on the user's own machine, as the browser does, and keeps its session in the operating system's keychain.
+- **`apps/cli`** (Rust binary `krypta`): a command-line client built on `packages/core`, with `login`, `logout`, `forms list`, `update` (which reruns the installer for a newer release) and `import <file>`, which creates a form from a markdown form file read and encrypted on the user's own machine. It decrypts on the user's own machine, as the browser does, and keeps its session in the operating system's keychain.
 - **Data layer**: PostgreSQL (ciphertext + metadata), Redis (sessions,
   rate-limiting, and short-lived pending-signup/verification receipts), and
   an S3-compatible object store for encrypted file attachments. The API
@@ -674,7 +674,10 @@ each one, polling the API's health route and the web app's root; the workflow
 runs it as its own job on pushes to `main` and on every pull request.
 `.github/workflows/release.yml` builds both again on a `v*` tag and publishes
 them to GHCR for amd64 and arm64, writing the tags only after every build
-succeeds. Building is necessary and not sufficient for a published image:
+succeeds. The same run builds the CLI for five platforms and attaches the
+binaries, `SHA256SUMS` and their provenance to the tag's draft release, which
+`/install` and `/install.ps1` (`apps/cli/CLAUDE.md`) download from once it is
+published. Building is necessary and not sufficient for a published image:
 the `RUST_LOG` silence recorded in `apps/api/CLAUDE.md` survived a build and
 needed a boot to catch, which is why the check boots what it builds.
 

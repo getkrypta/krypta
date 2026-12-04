@@ -260,7 +260,27 @@ open Mailpit at **http://localhost:8025** and read it there.
 
 `krypta` signs in to an instance, lists your forms and creates forms from
 markdown files from a terminal, encrypting and decrypting on your own
-machine. Build it from source:
+machine. Install it on macOS or Linux with:
+
+```bash
+curl -fsSL https://getkrypta.com/install | bash
+```
+
+and on Windows, in PowerShell, with:
+
+```powershell
+powershell -c "irm https://getkrypta.com/install.ps1 | iex"
+```
+
+Each script downloads the binary for your machine from this repository's
+GitHub releases, refuses it unless it matches the release's `SHA256SUMS`, and
+puts it in `~/.krypta/bin` (`%USERPROFILE%\.krypta\bin` on Windows), adding
+that to your PATH. Read either one first at the same address without the
+pipe. Set `KRYPTA_VERSION=v0.2.0` for a particular release. Every binary also
+carries a build provenance attestation, so
+`gh attestation verify krypta-linux-x64 --repo snsnf/krypta` confirms it was
+built by this repository's release workflow from the tagged source. Or build
+it yourself:
 
 ```bash
 cd apps/cli
@@ -272,7 +292,13 @@ krypta login          # asks for your address, password and any 2FA code
 krypta forms list     # the forms you own or collaborate on
 krypta import form.md # creates a form from a markdown form file
 krypta logout         # ends the session and forgets it
+krypta update         # installs the newest release, if there is one (--check only reports)
 ```
+
+`krypta update` works for a copy the install command put in place: it
+installs the newest release over it, or says it is already current. A copy
+you built yourself, or installed with `cargo install`, is left alone; update
+it the way you got it (pull and rebuild), or switch to the install command.
 
 `krypta login` signs in to `https://getkrypta.com` unless told otherwise. For
 your own instance, pass `--server https://your-instance` once; it is
