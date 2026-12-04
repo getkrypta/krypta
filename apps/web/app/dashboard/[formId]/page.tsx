@@ -750,6 +750,10 @@ export default function FormDetailPage() {
         onReloadLatest={() => window.location.reload()}
       />
       <Tabs value={tab} onValueChange={(value) => setTab(value as string)}>
+        {/* A fixed-height shell whose tab panels are the scroll boxes. Each
+            panel is overscroll-none: otherwise scrolling past a panel's end
+            chains to the page, and the whole page, header included, bounces
+            on a trackpad. */}
         <div className="flex h-svh flex-col overflow-hidden">
           <div className="shrink-0">
             <AppHeader
@@ -880,7 +884,7 @@ export default function FormDetailPage() {
           )}
           <TabsContent
             value="questions"
-            className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-none"
           >
             {canEdit ? (
               <FormBuilder
@@ -944,7 +948,7 @@ export default function FormDetailPage() {
           </TabsContent>
           <TabsContent
             value="responses"
-            className="min-h-0 flex-1 overflow-y-auto"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-none"
           >
             <div className="mx-auto w-full max-w-3xl flex-1 p-4">
               <h2
@@ -1370,7 +1374,7 @@ export default function FormDetailPage() {
           </TabsContent>
           <TabsContent
             value="settings"
-            className="min-h-0 flex-1 overflow-y-auto"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-none"
           >
             <FormSettingsPanel
               settings={settings}
