@@ -48,7 +48,7 @@ anyhow = "1"
 dotenvy = "0.15"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-rust-s3 = { version = "0.38", default-features = false, features = ["tokio-rustls-tls", "fail-on-err"] }
+rust-s3 = { version = "0.39", default-features = false, features = ["tokio-rustls-tls", "fail-on-err"] }
 
 # SMTP client. The provider is deployment configuration, not a code
 # dependency: an operator points SMTP_HOST at Postmark, SES, or their own MTA.
