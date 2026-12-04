@@ -194,6 +194,7 @@
    */
   button:not(:disabled),
   [role="button"]:not(:disabled),
+  [role="switch"]:not([data-disabled]),
   select:not(:disabled),
   summary,
   input[type="checkbox"]:not(:disabled),

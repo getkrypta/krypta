@@ -83,7 +83,7 @@ export function RatingSettingsEditor({
         </div>
         {range.style === "stars" ? (
           <span className="flex items-center gap-2">
-            {t("builder.stars")}
+            {t("builder.outOf")}
             <NumberSelect
               label={t("builder.numberOfStars")}
               value={range.max}

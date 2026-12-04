@@ -101,7 +101,11 @@ export function FontPicker({ value, onChange, ariaLabel }: FontPickerProps) {
         aria-expanded={open}
         className={cn(
           buttonVariants({ variant: "outline" }),
-          "w-full justify-between font-normal"
+          // bg-card, not the outline's bg-background: inside a form surface
+          // the background is the creator's page colour, and a black page
+          // made this black under the card's dark text. bg-card also puts
+          // the trigger in the surface's card colour scope (globals.css).
+          "w-full justify-between bg-card font-normal dark:bg-card"
         )}
       >
         <span className="truncate">{value}</span>

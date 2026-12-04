@@ -367,7 +367,7 @@ test("a light-only form stays light inside a dark app shell", async ({
   await page.getByRole("button", { name: "Add question" }).click()
   await page.getByLabel("Question label").nth(1).fill("Choose an option")
   await choose(
-    page.getByRole("combobox", { name: "Question type" }).nth(1),
+    page.getByRole("combobox", { name: "Question type" }),
     "Checkboxes"
   )
   await page.locator('input[aria-label="Option 1"]').fill("Selected choice")

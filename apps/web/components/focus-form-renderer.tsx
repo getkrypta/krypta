@@ -104,7 +104,11 @@ export function FocusFormRenderer({
   useIsomorphicLayoutEffect(() => {
     const element = questionRef.current
     if (!element) return
-    const sync = () => setCardHeight(element.getBoundingClientRect().height)
+    // offsetHeight, not getBoundingClientRect: the preview opens in a dialog
+    // that scales in, and a rect read during that scale came back short by
+    // the scale. A transform never resizes the element, so the observer
+    // never corrected it, and the card stayed too short for its question.
+    const sync = () => setCardHeight(element.offsetHeight)
     sync()
     const observer = new ResizeObserver(sync)
     observer.observe(element)
@@ -296,9 +300,17 @@ export function FocusFormRenderer({
            * through it: with an empty question label the field's top margin
            * did exactly that, the measurement came up 24px short, and the
            * overflow cut the bottom off the field.
+           *
+           * overflow-clip, not overflow-hidden: a hidden box still scrolls
+           * when something inside it takes focus. Moving to a taller question
+           * focuses its field while the height is still growing from the
+           * last one, the browser scrolled this box to bring the field into
+           * view, and the scroll stayed once the height caught up, cutting
+           * the first lines of the question off the top. A clipped box
+           * cannot scroll at all.
            */}
           <div
-            className="-mx-2 overflow-hidden px-2 transition-[height] duration-[280ms] ease-in-out motion-reduce:transition-none"
+            className="-mx-2 overflow-clip px-2 transition-[height] duration-[280ms] ease-in-out motion-reduce:transition-none"
             style={cardHeight === null ? undefined : { height: cardHeight }}
           >
             <div ref={questionRef} className="flow-root pb-1.5">

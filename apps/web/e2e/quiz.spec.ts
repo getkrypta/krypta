@@ -49,7 +49,7 @@ test("a quiz is scored for members and its answers never reach a respondent", as
   await page.getByRole("button", { name: "Add question" }).click()
   await page.getByLabel("Question label").nth(1).fill("Why is it the capital")
   await choose(
-    page.getByRole("combobox", { name: "Question type" }).nth(1),
+    page.getByRole("combobox", { name: "Question type" }),
     "Long answer"
   )
 

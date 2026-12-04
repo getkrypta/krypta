@@ -161,7 +161,8 @@ sharedAccountTest(
 
   await page.getByRole("button", { name: "Add question" }).click()
   const labels = page.getByRole("textbox", { name: "Question label" })
-  await choose(page.getByRole("combobox", { name: "Question type" }).nth(1), "Checkboxes")
+  // A new question is the selected one, so its type picker is the only one showing.
+  await choose(page.getByRole("combobox", { name: "Question type" }), "Checkboxes")
   await labels.nth(1).fill("Pick your favorites")
   const options = page.locator('input[placeholder^="Option "]')
   await options.nth(0).fill("Red")
@@ -169,10 +170,10 @@ sharedAccountTest(
   await options.nth(1).fill("Blue")
 
   await page.getByRole("button", { name: "Add question" }).click()
-  await choose(page.getByRole("combobox", { name: "Question type" }).nth(2), "Email")
+  await choose(page.getByRole("combobox", { name: "Question type" }), "Email")
   await labels.nth(2).fill("Your email")
   // Mark the email question required through the interactive switch, not its hidden checkbox.
-  await page.getByRole("switch", { name: "Required" }).nth(2).click()
+  await page.getByRole("switch", { name: "Required" }).click()
 
   await page.click('button:has-text("Publish form")')
   await page.waitForURL(/\/dashboard\/.+\?created=1/)
@@ -425,7 +426,7 @@ sharedAccountTest(
     const questionLabels = page.getByRole("textbox", { name: "Question label" })
     await questionLabels.nth(1).fill("Address")
 
-    await page.click('button:has-text("+ Only show this if…")')
+    await page.getByRole("button", { name: "Logic", exact: true }).click()
     await choose(page.getByLabel("Condition question"), "Delivery?")
     await choose(page.getByLabel("Condition operator"), "is")
     await choose(page.getByLabel("Condition value"), "Yes")
@@ -522,13 +523,13 @@ sharedAccountTest(
     let questionLabels = page.getByRole("textbox", { name: "Question label" })
     await questionLabels.nth(1).fill("Address")
 
-    await page.click('button:has-text("+ Only show this if…")')
+    await page.getByRole("button", { name: "Logic", exact: true }).click()
     await choose(page.getByLabel("Condition question"), "Delivery?")
     await choose(page.getByLabel("Condition operator"), "is")
     await choose(page.getByLabel("Condition value"), "Yes")
 
     // Add the unconditional final question only after the condition is wired up,
-    // so there is exactly one "+ Only show this if…" button to click above.
+    // so there is exactly one "Logic" button to click above.
     await page.getByRole("button", { name: "Add question" }).click()
     questionLabels = page.getByRole("textbox", { name: "Question label" })
     await questionLabels.nth(2).fill("Comments")
@@ -664,8 +665,10 @@ sharedAccountTest(
       expect(await questionLabelValues(page)).toEqual(["Charlie", "Alpha", "Bravo"])
     }).toPass()
 
-    // Duplicate: the Duplicate control on the (now second) "Alpha" card.
-    await page.getByRole("button", { name: "Duplicate question" }).nth(1).click()
+    // Duplicate: select the (now second) "Alpha" card, whose tools then
+    // include the one Duplicate control on the page.
+    await questionLabels.nth(1).click()
+    await page.getByRole("button", { name: "Duplicate question" }).click()
     await expect(questionLabels).toHaveCount(4)
     expect(await questionLabelValues(page)).toEqual(["Charlie", "Alpha", "Alpha", "Bravo"])
 
@@ -723,8 +726,8 @@ sharedAccountTest(
     await questionLabels.nth(1).fill("Address")
 
     // Only the second question has an earlier choice question to point at, so
-    // there is exactly one "+ Only show this if…" trigger on the page.
-    await page.click('button:has-text("+ Only show this if…")')
+    // there is exactly one "Logic" trigger on the page.
+    await page.getByRole("button", { name: "Logic", exact: true }).click()
     await choose(page.getByLabel("Condition question"), "Delivery?")
     await choose(page.getByLabel("Condition operator"), "is")
     await choose(page.getByLabel("Condition value"), "Yes")

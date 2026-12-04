@@ -37,7 +37,7 @@ test("a star rating reveals its follow-up at two stars and is summarised", async
   await choose(page.getByRole("combobox", { name: "Question type" }), "Rating")
   await page.getByRole("button", { name: "Add question" }).click()
   await page.getByLabel("Question label").nth(1).fill("What went wrong?")
-  await page.getByRole("button", { name: /only show this if/i }).click()
+  await page.getByRole("button", { name: "Logic", exact: true }).click()
   await choose(
     page.getByRole("combobox", { name: "Condition operator" }),
     "is at most"

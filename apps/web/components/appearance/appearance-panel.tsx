@@ -219,7 +219,7 @@ export function AppearancePanel({
 
       <div className="space-y-2">
         <p className="text-sm font-medium">{t("appearance.presets")}</p>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="flex flex-wrap gap-2">
           {(
             Object.entries(FORM_THEME_PRESETS) as [
               Exclude<FormThemePreset, "custom">,
@@ -229,27 +229,42 @@ export function AppearancePanel({
             <button
               key={preset}
               type="button"
+              title={presetName(preset)}
               aria-label={t("appearance.themeAria", {
                 name: presetName(preset),
               })}
               aria-pressed={value.preset === preset}
               onClick={() => selectPreset(preset)}
+              // The page colour behind the accent, so each swatch shows the
+              // pair a respondent will see rather than the accent alone.
+              style={
+                {
+                  backgroundColor: colors.backgroundColor,
+                  "--swatch": colors.accentColor,
+                } as React.CSSProperties
+              }
               className={cn(
-                "flex items-center gap-2 rounded-lg border px-2 py-2 text-start text-xs transition-colors",
+                "grid size-9 place-items-center rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.08)] transition-[box-shadow,transform] duration-150 ease-out active:scale-95 motion-reduce:active:scale-100",
+                // Ringed in its own accent with a gap, so the chosen swatch
+                // stands out without a heavy black outline.
                 value.preset === preset
-                  ? "border-foreground bg-muted"
-                  : "border-border hover:bg-muted"
+                  ? "ring-2 ring-[var(--swatch)] ring-offset-2 ring-offset-card"
+                  : "[@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[inset_0_0_0_1px_rgb(0_0_0/0.18)]"
               )}
             >
               <span
                 aria-hidden="true"
-                className="size-4 shrink-0 rounded-full border border-black/10"
+                className="size-3.5 rounded-full"
                 style={{ backgroundColor: colors.accentColor }}
               />
-              {presetName(preset)}
             </button>
           ))}
         </div>
+        {value.preset !== "custom" && value.preset !== undefined && (
+          <p className="text-xs text-muted-foreground">
+            {presetName(value.preset)}
+          </p>
+        )}
       </div>
 
       <Separator />

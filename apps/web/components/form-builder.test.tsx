@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from "vitest"
 
 vi.mock("@/components/ui/select", async () => vi.importActual("./ui/select"))
 vi.mock("@/lib/form-i18n", async () => vi.importActual("../lib/form-i18n"))
-vi.mock("@/lib/text-direction", async () => vi.importActual("../lib/text-direction"))
+vi.mock("@/lib/text-direction", async () =>
+  vi.importActual("../lib/text-direction")
+)
 vi.mock("@/lib/app-i18n", async () => vi.importActual("../lib/app-i18n"))
 vi.mock("@/lib/question-options", async () =>
   vi.importActual("../lib/question-options")
@@ -74,15 +76,53 @@ vi.mock("@/lib/form-visibility", async () =>
 vi.mock("@/lib/question-rating", async () =>
   vi.importActual("../lib/question-rating")
 )
-vi.mock("@/components/rating-field", async () => vi.importActual("./rating-field"))
+vi.mock("@/components/rating-field", async () =>
+  vi.importActual("./rating-field")
+)
 vi.mock("@/components/rating-settings", async () =>
   vi.importActual("./rating-settings")
 )
 
+vi.mock("@/components/form-builder-question", async () =>
+  vi.importActual("./form-builder-question")
+)
+
 import { FormBuilder, QUESTION_TYPES } from "./form-builder"
+import { FormBuilderQuestion } from "./form-builder-question"
 import { conditionOperators } from "../lib/form-visibility"
 import { DEFAULT_FORM_THEME } from "../lib/form-theme"
 import type { Question } from "@krypta/crypto"
+
+/**
+ * The last question's card, selected: the condition editor is one of the
+ * tools only the selected question shows.
+ */
+function renderLastSelected(questionList: Question[]): string {
+  const index = questionList.length - 1
+  return renderToStaticMarkup(
+    <FormBuilderQuestion
+      question={questionList[index]}
+      index={index}
+      questions={questionList}
+      active
+      onActivate={() => undefined}
+      removing={false}
+      dragging={false}
+      highlighted={false}
+      updateQuestion={() => undefined}
+      changeQuestionType={() => undefined}
+      removeOption={() => undefined}
+      moveQuestionTo={() => undefined}
+      onHandlePointerDown={() => undefined}
+      onDuplicate={() => undefined}
+      onDelete={() => undefined}
+      answerKey={null}
+      quizOn={false}
+      keyEditorOpen={false}
+      onToggleKeyEditor={() => undefined}
+    />
+  )
+}
 
 const questions: Question[] = [
   { id: "a", type: "short_text", label: "First" },
@@ -210,44 +250,22 @@ describe("FormBuilder conditions", () => {
         onThemeChange={() => undefined}
       />
     )
-    expect(markup).not.toContain("Only show this if")
+    expect(markup).not.toContain(">Logic<")
   })
 
   it("offers a condition control once an earlier choice-like question exists", () => {
-    const markup = renderToStaticMarkup(
-      <FormBuilder
-        eyebrowLabel="Editing form"
-        title="A form"
-        onTitleChange={() => undefined}
-        onDescriptionChange={() => undefined}
-        questions={choiceQuestions}
-        onQuestionsChange={() => undefined}
-        theme={DEFAULT_FORM_THEME}
-        onThemeChange={() => undefined}
-      />
-    )
-    expect(markup).toContain("Only show this if")
+    const markup = renderLastSelected(choiceQuestions)
+    expect(markup).toContain(">Logic<")
   })
 
   it("renders the condition editor with the saved question, operator and value", () => {
-    const markup = renderToStaticMarkup(
-      <FormBuilder
-        eyebrowLabel="Editing form"
-        title="A form"
-        onTitleChange={() => undefined}
-        onDescriptionChange={() => undefined}
-        questions={[
-          choiceQuestions[0],
-          {
-            ...choiceQuestions[1],
-            condition: { questionId: "a", operator: "is", value: "Yes" },
-          },
-        ]}
-        onQuestionsChange={() => undefined}
-        theme={DEFAULT_FORM_THEME}
-        onThemeChange={() => undefined}
-      />
-    )
+    const markup = renderLastSelected([
+      choiceQuestions[0],
+      {
+        ...choiceQuestions[1],
+        condition: { questionId: "a", operator: "is", value: "Yes" },
+      },
+    ])
     expect(markup).toContain("Condition question")
     expect(markup).toContain("Condition operator")
     expect(markup).toContain("Condition value")
@@ -256,24 +274,13 @@ describe("FormBuilder conditions", () => {
   })
 
   it("warns without deleting when the condition points at a removed question", () => {
-    const markup = renderToStaticMarkup(
-      <FormBuilder
-        eyebrowLabel="Editing form"
-        title="A form"
-        onTitleChange={() => undefined}
-        onDescriptionChange={() => undefined}
-        questions={[
-          choiceQuestions[0],
-          {
-            ...choiceQuestions[1],
-            condition: { questionId: "missing", operator: "is", value: "Yes" },
-          },
-        ]}
-        onQuestionsChange={() => undefined}
-        theme={DEFAULT_FORM_THEME}
-        onThemeChange={() => undefined}
-      />
-    )
+    const markup = renderLastSelected([
+      choiceQuestions[0],
+      {
+        ...choiceQuestions[1],
+        condition: { questionId: "missing", operator: "is", value: "Yes" },
+      },
+    ])
     expect(markup).toContain("(unavailable question)")
     expect(markup).toContain(
       "This condition points at a question that is no longer a usable source"
@@ -310,30 +317,19 @@ describe("FormBuilder conditions", () => {
   })
 
   it("reports a source whose type is no longer choice-like as dangling", () => {
-    const markup = renderToStaticMarkup(
-      <FormBuilder
-        eyebrowLabel="Editing form"
-        title="A form"
-        onTitleChange={() => undefined}
-        onDescriptionChange={() => undefined}
-        questions={[
-          { id: "a", type: "short_text", label: "Do you have a pet?" },
-          {
-            id: "c",
-            type: "multiple_choice",
-            label: "Colour",
-            options: ["Red"],
-          },
-          {
-            ...choiceQuestions[1],
-            condition: { questionId: "a", operator: "is", value: "Yes" },
-          },
-        ]}
-        onQuestionsChange={() => undefined}
-        theme={DEFAULT_FORM_THEME}
-        onThemeChange={() => undefined}
-      />
-    )
+    const markup = renderLastSelected([
+      { id: "a", type: "short_text", label: "Do you have a pet?" },
+      {
+        id: "c",
+        type: "multiple_choice",
+        label: "Colour",
+        options: ["Red"],
+      },
+      {
+        ...choiceQuestions[1],
+        condition: { questionId: "a", operator: "is", value: "Yes" },
+      },
+    ])
     expect(markup).toContain("(unavailable question)")
     expect(markup).toContain(
       "This condition points at a question that is no longer a usable source"
@@ -341,24 +337,13 @@ describe("FormBuilder conditions", () => {
   })
 
   it("warns without deleting when the condition's value option was removed", () => {
-    const markup = renderToStaticMarkup(
-      <FormBuilder
-        eyebrowLabel="Editing form"
-        title="A form"
-        onTitleChange={() => undefined}
-        onDescriptionChange={() => undefined}
-        questions={[
-          choiceQuestions[0],
-          {
-            ...choiceQuestions[1],
-            condition: { questionId: "a", operator: "is", value: "Maybe" },
-          },
-        ]}
-        onQuestionsChange={() => undefined}
-        theme={DEFAULT_FORM_THEME}
-        onThemeChange={() => undefined}
-      />
-    )
+    const markup = renderLastSelected([
+      choiceQuestions[0],
+      {
+        ...choiceQuestions[1],
+        condition: { questionId: "a", operator: "is", value: "Maybe" },
+      },
+    ])
     expect(markup).toContain("Maybe (removed)")
     expect(markup).toContain(
       "This condition points at an option that no longer exists, so the question stays hidden."
@@ -367,7 +352,7 @@ describe("FormBuilder conditions", () => {
 })
 
 describe("FormBuilder question actions", () => {
-  it("renders a reorder handle and a duplicate control per question", () => {
+  it("gives every question a reorder handle and only the selected one its tools", () => {
     const markup = renderToStaticMarkup(
       <FormBuilder
         eyebrowLabel="Editing form"
@@ -382,7 +367,36 @@ describe("FormBuilder question actions", () => {
     )
     expect(markup).toContain('aria-label="Reorder question 1"')
     expect(markup).toContain('aria-label="Reorder question 2"')
-    expect(markup).toContain('aria-label="Duplicate question"')
+    // The first question starts selected; the second reads as the form does.
+    expect(markup.match(/aria-label="Duplicate question"/g)).toHaveLength(1)
+    expect(markup.match(/aria-label="Question type"/g)).toHaveLength(1)
+  })
+
+  it("keeps a broken condition's warning on a question that is not selected", () => {
+    const markup = renderBuilder([
+      { id: "a", type: "multiple_choice", label: "Pick", options: ["Yes"] },
+      {
+        id: "b",
+        type: "long_text",
+        label: "Why?",
+        condition: { questionId: "a", operator: "is", value: "Maybe" },
+      },
+    ])
+    expect(markup).not.toContain("Condition question")
+    expect(markup).toContain("This condition never matches")
+  })
+
+  it("sums up a working condition on a question that is not selected", () => {
+    const markup = renderBuilder([
+      { id: "a", type: "multiple_choice", label: "Pick", options: ["Yes"] },
+      {
+        id: "b",
+        type: "long_text",
+        label: "Why?",
+        condition: { questionId: "a", operator: "is", value: "Yes" },
+      },
+    ])
+    expect(markup).toContain("Only shown if “Pick” is Yes")
   })
 })
 
@@ -412,7 +426,7 @@ describe("FormBuilder rating questions", () => {
   it("offers Rating in the question type menu", () => {
     expect(QUESTION_TYPES).toContain("rating")
     const markup = renderBuilder([fiveStars])
-    expect(markup).toMatch(/aria-label="Question type"[^>]*><span[^>]*>Rating</)
+    expect(markup).toMatch(/aria-label="Question type"[^>]*>[\s\S]*?>Rating</)
   })
 
   it("shows star settings and a preview for a rating question", () => {
@@ -438,7 +452,7 @@ describe("FormBuilder rating questions", () => {
   })
 
   it("offers at most and at least only when the source is a rating", () => {
-    const markup = renderBuilder([
+    const markup = renderLastSelected([
       fiveStars,
       {
         id: "b",
@@ -472,7 +486,12 @@ describe("FormBuilder rating questions", () => {
 
   it("warns about a range operator left on a choice source", () => {
     const markup = renderBuilder([
-      { id: "a", type: "multiple_choice", label: "Pick", options: ["Yes", "No"] },
+      {
+        id: "a",
+        type: "multiple_choice",
+        label: "Pick",
+        options: ["Yes", "No"],
+      },
       {
         id: "b",
         type: "long_text",
@@ -494,8 +513,13 @@ describe("FormBuilder rating questions", () => {
   })
 
   it("shows a stranded range rule as it is, so choosing is fires a change", () => {
-    const markup = renderBuilder([
-      { id: "a", type: "multiple_choice", label: "Pick", options: ["Yes", "No"] },
+    const markup = renderLastSelected([
+      {
+        id: "a",
+        type: "multiple_choice",
+        label: "Pick",
+        options: ["Yes", "No"],
+      },
       {
         id: "b",
         type: "long_text",
@@ -517,14 +541,23 @@ describe("FormBuilder text direction", () => {
         onTitleChange={() => undefined}
         onDescriptionChange={() => undefined}
         questions={[
-          { id: "a", type: "multiple_choice", label: "ما اسمك؟", options: ["نعم"] },
+          {
+            id: "a",
+            type: "multiple_choice",
+            label: "ما اسمك؟",
+            options: ["نعم"],
+          },
         ]}
         onQuestionsChange={() => undefined}
         theme={DEFAULT_FORM_THEME}
         onThemeChange={() => undefined}
       />
     )
-    expect(markup).toMatch(/aria-label="Question label"[^>]*dir="auto"|dir="auto"[^>]*aria-label="Question label"/)
-    expect(markup).toMatch(/aria-label="Option 1"[^>]*dir="auto"|dir="auto"[^>]*aria-label="Option 1"/)
+    expect(markup).toMatch(
+      /aria-label="Question label"[^>]*dir="auto"|dir="auto"[^>]*aria-label="Question label"/
+    )
+    expect(markup).toMatch(
+      /aria-label="Option 1"[^>]*dir="auto"|dir="auto"[^>]*aria-label="Option 1"/
+    )
   })
 })

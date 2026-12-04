@@ -72,8 +72,9 @@ function prefersReducedMotion(): boolean {
 }
 
 interface FormQuestions {
-  addQuestion: () => void
-  duplicateQuestionById: (id: string) => void
+  /** Both return the new question's id, so the builder can select it. */
+  addQuestion: () => string
+  duplicateQuestionById: (id: string) => string
   updateQuestion: (id: string, patch: Partial<Question>) => void
   changeQuestionType: (id: string, type: Question["type"]) => void
   toggleSectionBreak: (id: string) => void
@@ -126,10 +127,9 @@ export function useFormQuestions(
   }, [questions])
 
   function addQuestion() {
-    onQuestionsChange([
-      ...questions,
-      { id: crypto.randomUUID(), type: "short_text", label: "" },
-    ])
+    const id = crypto.randomUUID()
+    onQuestionsChange([...questions, { id, type: "short_text", label: "" }])
+    return id
   }
 
   function applyReorder(next: Question[]) {
@@ -207,7 +207,9 @@ export function useFormQuestions(
   )
 
   function duplicateQuestionById(id: string) {
-    onQuestionsChange(duplicateQuestion(questions, id, crypto.randomUUID()))
+    const copyId = crypto.randomUUID()
+    onQuestionsChange(duplicateQuestion(questions, id, copyId))
+    return copyId
   }
 
   function updateQuestion(id: string, patch: Partial<Question>) {

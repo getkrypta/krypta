@@ -34,7 +34,7 @@ test("duplicating a form copies its questions, rule and header image to a new li
   await options.nth(1).fill("No")
   await page.getByRole("button", { name: "Add question" }).click()
   await page.getByLabel("Question label").nth(1).fill("Bringing anyone?")
-  await page.getByRole("button", { name: /only show this if/i }).click()
+  await page.getByRole("button", { name: "Logic", exact: true }).click()
 
   await page.getByRole("button", { name: /publish form/i }).click()
   await page.waitForURL(/\/dashboard\/[^/]+\?created=1/)
