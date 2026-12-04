@@ -6,7 +6,9 @@
 
 use std::cell::RefCell;
 
-use krypta_core::{FORM_MARKDOWN_MAX_BYTES, FontCatalogEntry, ParseContext, parse_form_markdown};
+use krypta_forms_core::{
+    FORM_MARKDOWN_MAX_BYTES, FontCatalogEntry, ParseContext, parse_form_markdown,
+};
 use serde_json::Value;
 
 const FIXTURES: &str = include_str!("markdown/fixtures.json");

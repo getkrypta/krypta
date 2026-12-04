@@ -2,7 +2,8 @@ use std::path::Path;
 
 use krypta_cli::commands::import;
 use krypta_cli::store::{MemoryStore, SecretStore};
-use krypta_core::{FORM_MARKDOWN_MAX_BYTES, SecretKey, decrypt_with_key, unwrap_key};
+use krypta_core::{SecretKey, decrypt_with_key, unwrap_key};
+use krypta_forms_core::FORM_MARKDOWN_MAX_BYTES;
 use serde_json::{Value, json};
 
 mod common;

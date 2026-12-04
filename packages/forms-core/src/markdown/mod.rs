@@ -378,7 +378,7 @@ fn shape_of(text: &str) -> LineShape {
     let rest = text.trim_start_matches('#');
     let hashes = text.len() - rest.len();
     if hashes > 0 && dot_all(rest) {
-        if !rest.is_empty() && !rest.starts_with(crate::encoding::is_js_whitespace) {
+        if !rest.is_empty() && !rest.starts_with(krypta_core::is_js_whitespace) {
             return LineShape::HeadingSpace;
         }
         if hashes > 2 {
@@ -463,7 +463,7 @@ fn is_list_marker(text: &str) -> bool {
             _ => return false,
         }
     };
-    rest.is_empty() || rest.starts_with(crate::encoding::is_js_whitespace)
+    rest.is_empty() || rest.starts_with(krypta_core::is_js_whitespace)
 }
 
 #[derive(PartialEq)]
@@ -677,9 +677,9 @@ fn read_structure(lines: &[String], problems: &mut Problems) -> Result<FileStruc
 
 fn start_question(line: usize, heading: &str, page_break: Option<PageBreak>) -> QuestionDraft {
     // A trailing ` *` marks the question required; `\*` is a literal star.
-    let required = heading.strip_suffix('*').is_some_and(|before| {
-        before.is_empty() || before.ends_with(crate::encoding::is_js_whitespace)
-    });
+    let required = heading
+        .strip_suffix('*')
+        .is_some_and(|before| before.is_empty() || before.ends_with(krypta_core::is_js_whitespace));
     let label = if required {
         trim_end(&heading[..heading.len() - 1])
     } else {
@@ -858,7 +858,7 @@ fn setting_rules() -> KeyRules<'static> {
 fn type_from_name(name: &str) -> Option<String> {
     let lower = name.to_lowercase();
     let normal = lower
-        .split(|c: char| crate::encoding::is_js_whitespace(c) || c == '_' || c == '-')
+        .split(|c: char| krypta_core::is_js_whitespace(c) || c == '_' || c == '-')
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" ");

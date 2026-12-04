@@ -66,6 +66,7 @@ set_version apps/api/Cargo.toml '^version = "'
 # The client core is a second Cargo workspace with its own lockfile.
 set_version apps/cli/Cargo.toml '^version = "'
 set_version packages/core/Cargo.toml '^version = "'
+set_version packages/forms-core/Cargo.toml '^version = "'
 set_version packages/crypto/wasm/Cargo.toml '^version = "'
 set_version packages/crypto/wasm-forms/Cargo.toml '^version = "'
 (cd apps/cli && cargo update --workspace --offline --quiet)

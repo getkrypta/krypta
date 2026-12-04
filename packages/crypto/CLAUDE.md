@@ -219,8 +219,8 @@ All of these run in `ci:static`:
 | Check | Test | Step |
 |---|---|---|
 | The reference reproduces and opens the vectors | `test/vectors.test.ts` | `crypto: tests` |
-| Rust reproduces and opens them | `packages/core/tests/vectors_*.rs` | `core: tests` |
-| The reference opens what native Rust writes from the vectors' inputs | `test/core-output.test.ts`, on the file `packages/core/examples/emit_vectors.rs` writes | `core: vectors open in typescript` |
+| Rust reproduces and opens them | `packages/core/tests/vectors_*.rs` and `packages/forms-core/tests/vectors_*.rs` | `core: tests` |
+| The reference opens what native Rust writes from the vectors' inputs | `test/core-output.test.ts`, on the file `packages/forms-core/examples/emit_vectors.rs` writes | `core: vectors open in typescript` |
 | The wrapper, so the wasm the browser runs, reproduces and opens the vectors | `test/wrapper-vectors.test.ts` | `crypto: tests` |
 | The wrapper and the reference each open what the other writes, with fresh randomness | `test/wrapper-cross.test.ts` | `crypto: tests` |
 

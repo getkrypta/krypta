@@ -3,7 +3,7 @@
 
 use serde_json::{Number, Value};
 
-use crate::encoding::is_js_whitespace;
+use krypta_core::is_js_whitespace;
 
 /// JavaScript's `trim()`.
 pub(crate) fn trim(text: &str) -> &str {

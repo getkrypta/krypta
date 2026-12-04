@@ -1,6 +1,7 @@
 # apps/cli
 
-Rust binary `krypta`, built on the client core in `packages/core`, with five
+Rust binary `krypta`, built on the client core in `packages/core` and
+`packages/forms-core`, with five
 commands: `login`, `logout`, `forms list`, `import <file>` and `update`.
 Guidance here covers **working in this directory**. The core's own rules, and the Cargo workspace this
 directory is the root of, are in `packages/core/CLAUDE.md`; the design both

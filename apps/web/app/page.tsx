@@ -78,7 +78,7 @@ const PLANS = [
 
 /*
  * Answers verified against the code, not written to sound reassuring. The
- * quantum answer describes packages/core/src/seal.ts and nothing more, and
+ * quantum answer describes packages/core/src/seal.rs and nothing more, and
  * claims no absolute: "quantum-proof" would be false, not least because the
  * KEM's crates are not independently audited.
  */

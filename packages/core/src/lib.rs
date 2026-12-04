@@ -1,20 +1,16 @@
 //! Rust port of the client-side crypto in `packages/crypto/reference/`.
 //! Byte-identical with that TypeScript: it opens what the TypeScript wrote and
 //! vice versa.
-//! It also reads markdown form files (`markdown`) and builds the request that
-//! creates a form (`new_form`), for the web app and the CLI.
+//! It holds what any krypta product needs: the account key and its unlocking,
+//! sealing, padding, and the sharing keys and grants. The forms product's own
+//! logic is in krypta-forms-core, built on this.
 //! No network, filesystem or async code lives here, and nothing is logged.
 
 mod account_key;
-mod answer_key;
 mod base32;
 mod encoding;
 mod error;
-mod form_format;
-mod grants;
 mod keys;
-mod markdown;
-mod new_form;
 mod pad;
 mod passkey;
 mod recovery;
@@ -29,19 +25,13 @@ pub use account_key::{
     derive_unlock_key, derive_vault_salt, generate_account_key, unwrap_account_key,
     wrap_account_key,
 };
-pub use answer_key::reconcile_answer_key;
 pub use base32::{encode_base32, normalize_base32};
+pub use encoding::is_js_whitespace;
 pub use error::{Error, Result};
-pub use form_format::{FORM_MARKDOWN_MAX_BYTES, form_format_json};
-pub use grants::{MemberGrant, open_member_grant};
 pub use keys::{
-    SealKeyPair, derive_quiz_key, form_key_commitment, form_key_fingerprint, form_key_pin,
-    generate_seal_key_pair, generate_symmetric_key, matches_form_key_commitment,
-    matches_form_key_pin, matches_member_approval_tag, member_approval_tag,
-    seal_public_key_from_private,
+    SealKeyPair, derive_subkey, domain_digest, generate_seal_key_pair, generate_symmetric_key,
+    keyed_tag, seal_public_key_from_private, tags_match,
 };
-pub use markdown::{FontCatalogEntry, ParseContext, parse_form_markdown};
-pub use new_form::{NewFormRequest, new_form_request};
 pub use pad::{pad, padded_length, unpad};
 pub use passkey::{
     derive_passkey_unlock_key, passkey_prf_salt, unwrap_account_key_for_passkey,

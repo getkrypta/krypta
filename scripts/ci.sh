@@ -16,7 +16,8 @@
 #
 # `static` needs `prepare` to have run: its unit tests open real Postgres,
 # Redis and S3 connections, and the S3 credentials live in apps/api/.env. Its
-# Rust client core checks (apps/cli and packages/core) need only a toolchain,
+# Rust client core checks (apps/cli, packages/core and packages/forms-core)
+# need only a toolchain,
 # plus the wasm32-unknown-unknown target and wasm-bindgen 0.2.130 for the
 # browser's build of the core, which the web steps need too.
 # `integration` needs `prepare` to have run and ports 8090 and 3010 free: it
@@ -262,9 +263,9 @@ recorded_versions() {
     "$(grep -m1 '^version = "' "$API/Cargo.toml" | cut -d'"' -f2)"
   printf 'apps/api/Cargo.lock %s\n' \
     "$(awk '/^name = "api"$/ { getline; print; exit }' "$API/Cargo.lock" | cut -d'"' -f2)"
-  # The client core's workspace root and its three members (the core and its
-  # two browser modules) share the release number, and their one lockfile
-  # records all four.
+  # The client core's workspace root and its four members (the core, the forms
+  # core and the two browser modules) share the release number, and their one
+  # lockfile records all of them.
   printf 'apps/cli/Cargo.toml %s\n' \
     "$(grep -m1 '^version = "' "$CLI/Cargo.toml" | cut -d'"' -f2)"
   printf 'packages/core/Cargo.toml %s\n' \
@@ -273,6 +274,10 @@ recorded_versions() {
     "$(awk '/^name = "krypta-cli"$/ { getline; print; exit }' "$CLI/Cargo.lock" | cut -d'"' -f2)"
   printf 'apps/cli/Cargo.lock(krypta-core) %s\n' \
     "$(awk '/^name = "krypta-core"$/ { getline; print; exit }' "$CLI/Cargo.lock" | cut -d'"' -f2)"
+  printf 'packages/forms-core/Cargo.toml %s\n' \
+    "$(grep -m1 '^version = "' "$ROOT/packages/forms-core/Cargo.toml" | cut -d'"' -f2)"
+  printf 'apps/cli/Cargo.lock(krypta-forms-core) %s\n' \
+    "$(awk '/^name = "krypta-forms-core"$/ { getline; print; exit }' "$CLI/Cargo.lock" | cut -d'"' -f2)"
   printf 'packages/crypto/wasm/Cargo.toml %s\n' \
     "$(grep -m1 '^version = "' "$ROOT/packages/crypto/wasm/Cargo.toml" | cut -d'"' -f2)"
   printf 'apps/cli/Cargo.lock(krypta-core-wasm) %s\n' \
@@ -331,7 +336,7 @@ prepare_stack() {
 core_output_opens_in_typescript() {
   local out
   out="$(mktemp)" || return 1
-  if (cd "$CLI" && cargo run -q -p krypta-core --example emit_vectors -- \
+  if (cd "$CLI" && cargo run -q -p krypta-forms-core --example emit_vectors -- \
     "$ROOT/packages/crypto/vectors/v1.json" "$out") &&
     (cd "$ROOT/packages/crypto" && KRYPTA_CORE_OUTPUT="$out" bun run test core-output); then
     rm -f "$out"
@@ -345,13 +350,14 @@ core_output_opens_in_typescript() {
 # client core opens keys and grants, so it may not appear anywhere in the API's
 # dependency tree, direct or transitive. Checked on the resolved tree rather
 # than by grepping the manifest, so an indirect dependency is caught too. The
-# prefix match covers the browser builds, krypta-core-wasm and
-# krypta-core-forms-wasm, as well.
+# krypta-core prefix covers the browser builds, krypta-core-wasm and
+# krypta-core-forms-wasm, as well; krypta-forms-core is named on its own,
+# because it opens member grants and does not share the prefix.
 api_does_not_link_core() {
   local tree
   tree="$(cd "$API" && cargo tree --all-features --target all --prefix none)" || return 1
-  if grep -q '^krypta-core' <<<"$tree"; then
-    printf '\033[31mapps/api depends on krypta-core or one of its browser builds, which open keys the server must never hold\033[0m\n'
+  if grep -qE '^krypta-(core|forms-core)\b' <<<"$tree"; then
+    printf '\033[31mapps/api depends on krypta-core, krypta-forms-core or a browser build of them, which open keys the server must never hold\033[0m\n'
     return 1
   fi
 }
@@ -385,7 +391,8 @@ static_checks() {
     run "rust: unit tests" bash -c "cd '$API' && cargo test --bin api -- --test-threads=1"
   fi
 
-  # The browser's copy of the core, compiled from packages/core. The web
+  # The browser's copy of the core, compiled from packages/core and
+  # packages/forms-core. The web
   # steps and the crypto tests import it, and their own pre-scripts would
   # build it anyway; built once here so a missing Rust target or wasm-bindgen
   # fails as one named step, with the build script's sentence saying what to

@@ -1,4 +1,4 @@
-//! The markdown form format's vocabulary: `packages/core/form-format.json`,
+//! The markdown form format's vocabulary: `packages/forms-core/form-format.json`,
 //! embedded at build time and parsed once. The web app reads the same file,
 //! so the keys, type names, operators and defaults are written down once.
 

@@ -17,7 +17,8 @@
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use js_sys::{Object, Reflect};
-use krypta_core::{AccountSharingKeyRecord, Error, FormKeys, MemberGrant, SecretKey};
+use krypta_core::{AccountSharingKeyRecord, Error, FormKeys, SecretKey};
+use krypta_forms_core::MemberGrant;
 use wasm_bindgen::prelude::*;
 use zeroize::Zeroizing;
 
@@ -160,26 +161,28 @@ pub fn seal_public_key_from_private(private_key_b64: &str) -> Result<String, JsE
 
 #[wasm_bindgen(js_name = formKeyCommitment)]
 pub fn form_key_commitment(public_key_b64: &str) -> Result<String, JsError> {
-    krypta_core::form_key_commitment(public_key_b64).map_err(generic)
+    krypta_forms_core::form_key_commitment(public_key_b64).map_err(generic)
 }
 
 #[wasm_bindgen(js_name = matchesFormKeyCommitment)]
 pub fn matches_form_key_commitment(public_key_b64: &str, commitment: &str) -> bool {
-    krypta_core::matches_form_key_commitment(public_key_b64, commitment)
+    krypta_forms_core::matches_form_key_commitment(public_key_b64, commitment)
 }
 
 #[wasm_bindgen(js_name = formKeyFingerprint)]
 pub fn form_key_fingerprint(form_private_key_b64: &str) -> Result<String, JsError> {
-    Ok(krypta_core::form_key_fingerprint(&key(
+    Ok(krypta_forms_core::form_key_fingerprint(&key(
         form_private_key_b64,
     )?))
 }
 
 #[wasm_bindgen(js_name = deriveQuizKey)]
 pub fn derive_quiz_key(form_private_key_b64: &str) -> Result<String, JsError> {
-    Ok(krypta_core::derive_quiz_key(&key(form_private_key_b64)?)
-        .to_base64()
-        .to_string())
+    Ok(
+        krypta_forms_core::derive_quiz_key(&key(form_private_key_b64)?)
+            .to_base64()
+            .to_string(),
+    )
 }
 
 #[wasm_bindgen(js_name = memberApprovalTag)]
@@ -188,7 +191,7 @@ pub fn member_approval_tag(
     form_id: &str,
     email: &str,
 ) -> Result<String, JsError> {
-    Ok(krypta_core::member_approval_tag(
+    Ok(krypta_forms_core::member_approval_tag(
         &key(form_private_key_b64)?,
         form_id,
         email,
@@ -204,7 +207,7 @@ pub fn matches_member_approval_tag(
 ) -> bool {
     // An unreadable key can match nothing, as in the TypeScript.
     key(form_private_key_b64)
-        .map(|k| krypta_core::matches_member_approval_tag(tag, &k, form_id, email))
+        .map(|k| krypta_forms_core::matches_member_approval_tag(tag, &k, form_id, email))
         .unwrap_or(false)
 }
 
@@ -214,7 +217,7 @@ pub fn form_key_pin(
     form_id: &str,
     key_fingerprint: &str,
 ) -> Result<String, JsError> {
-    Ok(krypta_core::form_key_pin(
+    Ok(krypta_forms_core::form_key_pin(
         &key(account_key_b64)?,
         form_id,
         key_fingerprint,
@@ -229,7 +232,7 @@ pub fn matches_form_key_pin(
     key_fingerprint: &str,
 ) -> bool {
     key(account_key_b64)
-        .map(|k| krypta_core::matches_form_key_pin(pin, &k, form_id, key_fingerprint))
+        .map(|k| krypta_forms_core::matches_form_key_pin(pin, &k, form_id, key_fingerprint))
         .unwrap_or(false)
 }
 
@@ -426,7 +429,8 @@ pub fn open_member_grant(
         encrypted_form_private_key: enc_private_key,
         key_pin: pin,
     };
-    let keys = krypta_core::open_member_grant(&grant, &account_key, sharing.as_ref(), form_id)
-        .map_err(kind)?;
+    let keys =
+        krypta_forms_core::open_member_grant(&grant, &account_key, sharing.as_ref(), form_id)
+            .map_err(kind)?;
     Ok(form_keys_object(&keys))
 }

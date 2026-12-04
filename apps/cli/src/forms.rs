@@ -1,7 +1,8 @@
 //! Turning the forms listing into rows a person can read. The row rules mirror
 //! `decryptFormList` in `apps/web/lib/dashboard-forms.ts`.
 
-use krypta_core::{SecretKey, decrypt_with_key, open_member_grant};
+use krypta_core::{SecretKey, decrypt_with_key};
+use krypta_forms_core::open_member_grant;
 
 use crate::api::FormListItem;
 
@@ -109,10 +110,11 @@ pub fn render(rows: &[Row]) -> String {
 #[cfg(test)]
 mod tests {
     use krypta_core::{
-        MemberGrant, SecretKey, create_account_sharing_key, encrypt_with_key, form_key_fingerprint,
-        form_key_pin, generate_account_key, generate_seal_key_pair, generate_symmetric_key,
-        open_sharing_private_key, seal_form_grant, wrap_key,
+        SecretKey, create_account_sharing_key, encrypt_with_key, generate_account_key,
+        generate_seal_key_pair, generate_symmetric_key, open_sharing_private_key, seal_form_grant,
+        wrap_key,
     };
+    use krypta_forms_core::{MemberGrant, form_key_fingerprint, form_key_pin};
 
     use super::*;
     use crate::api::FormListItem;

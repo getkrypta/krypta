@@ -137,7 +137,8 @@ apps/web         Next.js client. All encryption and decryption happens here.
 apps/api         Rust and Axum service. Stores and moves ciphertext only.
 apps/cli         The krypta command-line client. Decrypts on your machine.
 packages/crypto  The web app's crypto API, over packages/core compiled to WebAssembly.
-packages/core    The client cryptography and markdown form reader in Rust, for the browser and the command-line client.
+packages/core    The client cryptography in Rust, shared by every krypta product, for the browser and the command-line client.
+packages/forms-core  The forms half of the client core: form keys, the markdown form reader and form creation.
 infra/docker     Dev, smoke and production stacks, plus the backup script.
 scripts/ci.sh    The single definition of what passing means.
 ```

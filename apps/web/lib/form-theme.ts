@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react"
-import format from "../../../packages/core/form-format.json"
+import format from "../../../packages/forms-core/form-format.json"
 import type { FormTheme, FormThemePreset, FormTypography } from "@krypta/crypto"
 import { normalizeFormLanguage } from "./form-language"
 import { translateKey, type AppTranslator } from "./app-translator"

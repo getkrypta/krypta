@@ -4,15 +4,13 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::answer_key::reconcile_answer_key;
-use crate::encoding::is_js_whitespace;
-use crate::error::{Error, Result};
-use crate::keys::{
-    derive_quiz_key, form_key_commitment, generate_seal_key_pair, generate_symmetric_key,
+use krypta_core::{
+    Error, Result, SecretKey, encrypt_with_key, generate_seal_key_pair, generate_symmetric_key,
+    is_js_whitespace, wrap_key,
 };
-use crate::secret::SecretKey;
-use crate::symmetric::encrypt_with_key;
-use crate::wrap::wrap_key;
+
+use crate::answer_key::reconcile_answer_key;
+use crate::keys::{derive_quiz_key, form_key_commitment};
 
 /// The body of `POST /forms`, and the form data key its title and schema are
 /// encrypted under, which the caller needs for the form's links.

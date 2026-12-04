@@ -17,7 +17,7 @@ import {
 } from "../reference";
 
 // The reverse of vectors.test.ts: the Rust core writes a file (see
-// packages/core/examples/emit_vectors.rs) and this opens it with the
+// packages/forms-core/examples/emit_vectors.rs) and this opens it with the
 // TypeScript. Skipped unless KRYPTA_CORE_OUTPUT names that file, so a plain
 // `bun run test` needs no Rust toolchain; scripts/ci.sh sets it.
 const path = process.env.KRYPTA_CORE_OUTPUT;

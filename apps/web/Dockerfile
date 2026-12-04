@@ -22,11 +22,12 @@ RUN cargo install wasm-bindgen-cli --version =0.2.130 --locked
 COPY --from=bun-host /usr/local/bin/bun /usr/local/bin/bun
 
 # apps/cli is the Cargo workspace root, and packages/core,
-# packages/crypto/wasm and packages/crypto/wasm-forms are its members, so cargo
-# needs all four to resolve the workspace even though only the two wasm
-# crates are built.
+# packages/forms-core, packages/crypto/wasm and packages/crypto/wasm-forms are
+# its members, so cargo needs all five to resolve the workspace even though
+# only the two wasm crates are built.
 COPY apps/cli ./apps/cli
 COPY packages/core ./packages/core
+COPY packages/forms-core ./packages/forms-core
 COPY packages/crypto/wasm ./packages/crypto/wasm
 COPY packages/crypto/wasm-forms ./packages/crypto/wasm-forms
 COPY packages/crypto/scripts ./packages/crypto/scripts
@@ -46,7 +47,7 @@ COPY packages/crypto ./packages/crypto
 # The one file of the core the web app reads as source: the form format's
 # shared data (question types, layouts, limits), which several modules in
 # apps/web/lib import so the browser and the core cannot disagree on it.
-COPY packages/core/form-format.json ./packages/core/form-format.json
+COPY packages/forms-core/form-format.json ./packages/forms-core/form-format.json
 # The core the stage above built. The web app's prebuild would build it again,
 # with no Rust toolchain in this stage; this setting makes it check that the
 # copied files are present instead.

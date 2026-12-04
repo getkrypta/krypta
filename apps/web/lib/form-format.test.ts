@@ -1,6 +1,6 @@
 import type { Question, QuestionCondition } from "@krypta/crypto"
 import { describe, expect, it } from "vitest"
-import format from "../../../packages/core/form-format.json"
+import format from "../../../packages/forms-core/form-format.json"
 import ar from "../messages/ar.json"
 import en from "../messages/en.json"
 import { FORM_DESCRIPTION_MAX_LENGTH } from "./form-description"

@@ -1,7 +1,7 @@
 // Records the core's parser; regenerate only when the format deliberately
 // changes, and review the diff.
 //
-// The fixtures in packages/core/tests/markdown/fixtures.json were first
+// The fixtures in packages/forms-core/tests/markdown/fixtures.json were first
 // recorded from the TypeScript parser, which the Rust port was written
 // against and then replaced. parseFormMarkdown in lib/form-markdown.ts now
 // calls the core, so a run records the core reading its own behaviour back:
@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url"
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const out = path.resolve(
   webRoot,
-  "../../packages/core/tests/markdown/fixtures.json"
+  "../../packages/forms-core/tests/markdown/fixtures.json"
 )
 const dir = mkdtempSync(path.join(tmpdir(), "markdown-fixtures-"))
 const raw = path.join(dir, "raw.json")

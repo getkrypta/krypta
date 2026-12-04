@@ -2,6 +2,7 @@ mod common;
 
 use common::vectors;
 use krypta_core::*;
+use krypta_forms_core::*;
 
 fn key(v: &serde_json::Value) -> SecretKey {
     SecretKey::from_base64(v.as_str().unwrap()).unwrap()

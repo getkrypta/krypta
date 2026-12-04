@@ -15,7 +15,8 @@
 use std::cell::Cell;
 
 use js_sys::{Function, Object, Reflect};
-use krypta_core::{Error, FontCatalogEntry, ParseContext, SecretKey};
+use krypta_core::{Error, SecretKey};
+use krypta_forms_core::{FontCatalogEntry, ParseContext};
 use wasm_bindgen::prelude::*;
 
 // getrandom backends: see Cargo.toml. They are linked for their features only.
@@ -87,7 +88,7 @@ pub fn parse_form_markdown(
             None
         }
     };
-    let result = krypta_core::parse_form_markdown(
+    let result = krypta_forms_core::parse_form_markdown(
         source,
         ParseContext {
             fonts: fonts.as_deref(),
@@ -110,7 +111,8 @@ pub fn new_form_request(form_start_json: &str, account_key_b64: &str) -> Result<
     let account_key = SecretKey::from_base64(account_key_b64).map_err(generic)?;
     let form_start: serde_json::Value =
         serde_json::from_str(form_start_json).map_err(|_| generic(Error::Malformed))?;
-    let request = krypta_core::new_form_request(&form_start, &account_key).map_err(generic)?;
+    let request =
+        krypta_forms_core::new_form_request(&form_start, &account_key).map_err(generic)?;
     let body = serde_json::to_string(&request.body).map_err(|_| generic(Error::Malformed))?;
     let out = Object::new();
     // Setting a property on a fresh plain object cannot fail.
@@ -126,5 +128,5 @@ pub fn new_form_request(form_start_json: &str, account_key_b64: &str) -> Result<
 /// The markdown format's shared vocabulary and limits, as the core holds them.
 #[wasm_bindgen(js_name = formFormatJson)]
 pub fn form_format_json() -> String {
-    krypta_core::form_format_json().to_owned()
+    krypta_forms_core::form_format_json().to_owned()
 }

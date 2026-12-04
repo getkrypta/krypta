@@ -9,6 +9,7 @@
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use krypta_core::*;
+use krypta_forms_core::*;
 use serde_json::{Value, json};
 use std::process::ExitCode;
 

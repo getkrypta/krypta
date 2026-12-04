@@ -580,13 +580,13 @@ New form page already holds (`components/import-form-dialog.tsx` on that
 screen, the format guide at `app/docs/markdown/page.tsx`, public and in the
 `/security` chrome). Nothing is
 created until Publish, and `createForm` stays the one place a form is born.
-The reading itself is the Rust core's (`packages/core/src/markdown/`), the
+The reading itself is the Rust core's (`packages/forms-core/src/markdown/`), the
 same reader `krypta import` runs, called through `@krypta/crypto/forms`;
 `lib/form-markdown.ts` supplies only what the core leaves to its caller,
 question ids and the creator's time zone. `readFormMarkdownFile` awaits
 `ensureFormsReady()` before it parses. The format's vocabulary (keys, type
 names, `show-if` operators, problem codes, limits and defaults) is one data
-file, `packages/core/form-format.json`, which the core embeds and
+file, `packages/forms-core/form-format.json`, which the core embeds and
 `lib/form-markdown-format.ts` and `lib/form-markdown-settings.ts` read.
 
 Seven things a future edit would break by accident:
@@ -604,7 +604,7 @@ Seven things a future edit would break by accident:
   corrected: that would leave the creator with a form they did not write.
 - **The reader and the builder must agree on a valid form**, and they no
   longer share the code: the Rust reader carries its own copies of the
-  builder's checks (listed in `packages/core/CLAUDE.md`, with the plan that
+  builder's checks (listed in `packages/forms-core/CLAUDE.md`, with the plan that
   removes them). The normal-form tests in `lib/form-markdown.test.ts`
   (`normalizeFormTheme` and `reconcileAnswerKey` return the reader's result
   unchanged) are what keep the two from drifting apart, so do not weaken them
@@ -614,10 +614,10 @@ Seven things a future edit would break by accident:
   read from `form-format.json`, the list the reader itself accepts, so the
   guide cannot list a key the reader does not, and a test makes
   `public/form-example.md` use every key. A new key is an entry in
-  `form-format.json`, a reader branch in `packages/core/src/markdown/`
+  `form-format.json`, a reader branch in `packages/forms-core/src/markdown/`
   (settings in `settings.rs`), a line in the example, its messages in both
   languages, and a deliberate regeneration of the core's fixtures (how, in
-  `packages/core/CLAUDE.md`). The guide's messages are under
+  `packages/forms-core/CLAUDE.md`). The guide's messages are under
   `formImport.guidePage`. `krypta import` prints the English problem
   messages straight from `messages/en.json`, so a code's message there serves
   both clients.

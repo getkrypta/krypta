@@ -47,9 +47,11 @@ rather than being mirrored:
   tests, the shadcn MCP gotcha, web commands, then the design of drafts,
   fonts and "Other" answers.
 - `packages/core/CLAUDE.md`: the Rust client core: the Cargo arrangement it
-  shares with the CLI, its tests, which Rust module ports which
-  TypeScript file, and the markdown reader's fixtures and the validation
-  rules it holds twice.
+  shares with the CLI, its tests and vectors, and which Rust module ports which
+  TypeScript file.
+- `packages/forms-core/CLAUDE.md`: the forms half of the client core: the form
+  keys and member grants, which module ports which file, and the markdown
+  reader's fixtures and the validation rules it holds twice.
 - `packages/crypto/CLAUDE.md`: the TypeScript API over the core: its two
   WebAssembly modules, building them and their toolchain, readiness, the
   test-only reference, and
@@ -77,7 +79,8 @@ Three-tier, zero-knowledge design:
 - **`apps/web`** (Next.js + React + TypeScript): all encryption/decryption happens client-side, through `packages/crypto`, which runs the Rust client core compiled to WebAssembly. The server must never see plaintext. The account key is normally held in memory only, but can be persisted across restarts by wrapping it with a non-extractable, per-device WebCrypto key stored in IndexedDB (`apps/web/lib/device-key.ts`): this is a device-local convenience, not a change to the zero-knowledge boundary.
 - **`apps/api`** (Rust, Axum): handles auth, storage, rate limiting, encrypted-file-attachment storage, ciphertext-only form membership/invitation authorization, Stripe billing (inert on instances without Stripe configuration), and per-member response notifications. It stores and moves ciphertext only and never decrypts anything.
 - **`packages/crypto`** (TypeScript over WebAssembly): the crypto API `apps/web` consumes (key derivation, key wrap/unwrap, account sharing-key creation, hybrid sealing helpers, see "Sealing to a public key", and opening member grants), with each function a call into `krypta-core-wasm` (`packages/crypto/wasm/`), the WebAssembly build of `packages/core`. A second entry point, `@krypta/crypto/forms`, calls a second WebAssembly build of the core, `krypta-core-forms-wasm` (`packages/crypto/wasm-forms/`): the markdown form reader and form creation, kept out of the module every page loads so that only a form creator's pages load it. The TypeScript implementation that preceded it, over libsodium-wrappers-sumo and `@noble/post-quantum`, lives on in `packages/crypto/reference/` as a test-only, independent implementation the core is checked against, and never reaches a browser.
-- **`packages/core`** (Rust crate `krypta-core`): the client cryptography in Rust, byte-compatible with the reference, and the markdown form format (`packages/core/form-format.json`), its reader and the request that creates a form. It has no network, filesystem, async code, clock or time zone data, and logs nothing: question ids and the conversion of a local close date to UTC come from its caller. The browser runs it as WebAssembly through `packages/crypto`, and the CLI links it natively.
+- **`packages/core`** (Rust crate `krypta-core`): the client cryptography in Rust, byte-compatible with the reference: what any krypta product needs (the account key and its unlocking, sealing, padding, and the sharing keys and grants), with no product logic in it. It has no network, filesystem, async code, clock or time zone data, and logs nothing.
+- **`packages/forms-core`** (Rust crate `krypta-forms-core`): the forms half of the client core, built on `krypta-core` and holding no crypto crate of its own: the form keys and member grants, quiz answer keys, the markdown form format (`packages/forms-core/form-format.json`), its reader and the request that creates a form. Question ids and the conversion of a local close date to UTC come from its caller. The browser runs it as WebAssembly through `packages/crypto`, and the CLI links it natively.
 - **`apps/cli`** (Rust binary `krypta`): a command-line client built on `packages/core`, with `login`, `logout`, `forms list`, `update` (which reruns the installer for a newer release) and `import <file>`, which creates a form from a markdown form file read and encrypted on the user's own machine. It decrypts on the user's own machine, as the browser does, and keeps its session in the operating system's keychain.
 - **Data layer**: PostgreSQL (ciphertext + metadata), Redis (sessions,
   rate-limiting, and short-lived pending-signup/verification receipts), and
@@ -92,14 +95,14 @@ Three-tier, zero-knowledge design:
 Current monorepo layout:
 ```
 apps/{web,api,cli}
-packages/{crypto,core}
+packages/{crypto,core,forms-core}
 infra/docker/{README.md, docker-compose.dev.yml, docker-compose.yml, docker-compose.smoke.yml, docker-compose.dokploy.yml, traefik/traefik.yml, backup.sh, garage.toml.example, .env.example}
 ```
-(`packages/crypto` and `packages/core` are the only shared packages, and no
-others are planned: `packages/crypto` wraps `packages/core`, `apps/web` is the
-one consumer of the TypeScript package, the Rust crate's consumers are
+(`packages/crypto`, `packages/core` and `packages/forms-core` are the only
+shared packages. `packages/crypto` wraps the two Rust crates, `apps/web` is the
+one consumer of the TypeScript package, the Rust crates' consumers are
 `apps/cli` natively and `apps/web` through that package, and the API may link
-neither, so a shared UI, types or SDK package would have nothing to share
+none of them, so a shared UI, types or SDK package would have nothing to share
 with. There is no
 `infra/nginx` and there will not be: Traefik alone fronts the stack, and nginx
 would add a second certificate pipeline for nothing.)
@@ -233,7 +236,7 @@ Six things to preserve:
 - **The form public key is committed to inside the encrypted schema.**
   `forms.form_public_key` is plaintext and served to respondents, so the
   schema carries `publicKeyCommitment`, `formKeyCommitment` of that key
-  (BLAKE2b-256 under a frozen domain string in `packages/core/src/keys.rs`
+  (BLAKE2b-256 under a frozen domain string in `packages/forms-core/src/keys.rs`
   and the reference's `keys.ts`), and
   `loadPublicForm` refuses a served key that does not match. The schema is
   authenticated by the fragment key the server never sees, which is what makes
@@ -328,8 +331,8 @@ Six things to preserve:
   The CLI is held to the same rule: it decapsulates only on the user's own
   machine, with the user's own key. The API cannot gain that path by linking
   the core: the `api: cannot link the client core` step in `scripts/ci.sh`
-  fails `ci:static` if `krypta-core` or either of its browser builds
-  (`krypta-core-wasm`, `krypta-core-forms-wasm`) appears anywhere in
+  fails `ci:static` if `krypta-core`, `krypta-forms-core` or either browser
+  build (`krypta-core-wasm`, `krypta-core-forms-wasm`) appears anywhere in
   `apps/api`'s resolved dependency tree, direct or transitive.
 
 ## Ciphertext length is padded, and files are not

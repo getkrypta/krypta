@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn every_problem_code_has_an_english_message() {
-        let format: Value = serde_json::from_str(krypta_core::form_format_json()).unwrap();
+        let format: Value = serde_json::from_str(krypta_forms_core::form_format_json()).unwrap();
         let codes = format["importProblemCodes"].as_array().unwrap();
         assert!(!codes.is_empty());
         for code in codes {

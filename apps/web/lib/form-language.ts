@@ -1,4 +1,4 @@
-import format from "../../../packages/core/form-format.json"
+import format from "../../../packages/forms-core/form-format.json"
 
 /*
  * Pure helpers with no React and no messages, so the theme normaliser (and any

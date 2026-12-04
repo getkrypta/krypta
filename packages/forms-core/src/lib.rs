@@ -1,0 +1,24 @@
+//! The client side of krypta's forms, on top of krypta-core: the keys that
+//! bind a form to its schema, link and members (`keys`), opening a member's
+//! grant (`grants`), quiz answer keys (`answer_key`), the markdown form format
+//! and its reader (`form_format`, `markdown`), and the request that creates a
+//! form (`new_form`). Like krypta-core it has no network, filesystem, async
+//! code, clock or time zone data, and logs nothing.
+
+mod answer_key;
+mod form_format;
+mod grants;
+mod keys;
+mod markdown;
+mod new_form;
+
+pub use answer_key::reconcile_answer_key;
+pub use form_format::{FORM_MARKDOWN_MAX_BYTES, form_format_json};
+pub use grants::{MemberGrant, open_member_grant};
+pub use keys::{
+    derive_quiz_key, form_key_commitment, form_key_fingerprint, form_key_pin,
+    matches_form_key_commitment, matches_form_key_pin, matches_member_approval_tag,
+    member_approval_tag,
+};
+pub use markdown::{FontCatalogEntry, ParseContext, parse_form_markdown};
+pub use new_form::{NewFormRequest, new_form_request};

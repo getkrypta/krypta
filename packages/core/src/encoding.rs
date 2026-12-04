@@ -15,7 +15,7 @@ pub(crate) fn unb64(s: &str) -> Result<Vec<u8>> {
 /// the regex class `\s` strip. Rust's `char::is_whitespace` differs (it also
 /// matches U+0085 and misses U+FEFF), so every place that must agree with the
 /// TypeScript uses this instead.
-pub(crate) fn is_js_whitespace(c: char) -> bool {
+pub fn is_js_whitespace(c: char) -> bool {
     matches!(
         c,
         '\u{0009}'..='\u{000D}'

@@ -176,7 +176,8 @@ Sealing to a form's public key uses X-Wing, the hybrid of ML-KEM-768 and
 X25519, with the payload under XSalsa20-Poly1305. The hybrid is deliberate: a
 total break of ML-KEM leaves the seal exactly as safe as the X25519 it
 replaced. The web app and the command-line client run the same code for all
-of this: a Rust implementation (`packages/core`) built on pure Rust crates
+of this: a Rust implementation (`packages/core`, with the forms logic in
+`packages/forms-core` calling into it) built on pure Rust crates
 from the RustCrypto and dalek-cryptography projects, which the web app runs
 compiled to WebAssembly. Its cryptographic crates are pinned to exact versions
 and the committed lockfile fixes every other dependency. The crates' own
@@ -198,7 +199,8 @@ holds: its title, description, questions, theme, quiz answer key and other
 settings (such as the confirmation message) encrypted, and its close date,
 response limit and whether it accepts responses, allows editing and notifies
 on each response, as the plaintext settings the server holds for every form.
-It runs the same Rust cryptography as the web app (`packages/core`, described
+It runs the same Rust cryptography as the web app (`packages/core` and
+`packages/forms-core`, described
 above), linked directly rather than compiled to WebAssembly. That code is
 checked against shared test vectors and against an independent TypeScript
 implementation, kept only for testing, so that each opens what the other

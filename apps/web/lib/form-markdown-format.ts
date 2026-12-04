@@ -1,4 +1,4 @@
-import format from "../../../packages/core/form-format.json"
+import format from "../../../packages/forms-core/form-format.json"
 import { SETTINGS_KEYS } from "./form-markdown-settings"
 
 /**

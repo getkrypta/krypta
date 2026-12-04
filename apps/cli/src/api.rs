@@ -5,7 +5,8 @@
 
 use std::time::Duration;
 
-use krypta_core::{AccountSharingKeyRecord, FontCatalogEntry, MemberGrant};
+use krypta_core::AccountSharingKeyRecord;
+use krypta_forms_core::{FontCatalogEntry, MemberGrant};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;

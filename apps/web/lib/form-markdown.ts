@@ -7,7 +7,7 @@ import { localDateTimeToUtcIso, utcIsoToLocalDateTime } from "./form-close-date"
  * Reads a form written in krypta's own markdown structure into the state the
  * New form page holds, or lists every problem in the file by line.
  *
- * The reading itself is the Rust core's (`packages/core/src/markdown/`), the
+ * The reading itself is the Rust core's (`packages/forms-core/src/markdown/`), the
  * same reader the command-line client runs, called here through the crypto
  * package's forms module (`@krypta/crypto/forms`, a second WebAssembly module
  * only a form creator's pages load). This module supplies what the core

@@ -1,5 +1,5 @@
 import type { FormSettings } from "@krypta/crypto"
-import format from "../../../packages/core/form-format.json"
+import format from "../../../packages/forms-core/form-format.json"
 
 export const DEFAULT_FORM_SETTINGS: FormSettings = format.defaultFormSettings
 

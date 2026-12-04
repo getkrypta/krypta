@@ -1,5 +1,5 @@
 [workspace]
-members = ["../../packages/core", "../../packages/crypto/wasm", "../../packages/crypto/wasm-forms"]
+members = ["../../packages/core", "../../packages/forms-core", "../../packages/crypto/wasm", "../../packages/crypto/wasm-forms"]
 resolver = "3"
 
 [package]
@@ -24,6 +24,7 @@ getrandom = "0.3"
 jiff = "=1.0.3"
 keyring = "4"
 krypta-core = { path = "../../packages/core" }
+krypta-forms-core = { path = "../../packages/forms-core" }
 rpassword = "7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

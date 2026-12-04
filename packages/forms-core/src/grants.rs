@@ -1,11 +1,11 @@
 //! Opening a member's grant for a form, ported from `openMemberGrant` in
 //! `apps/web/lib/form-grants.ts`.
 
-use crate::error::{Error, Result};
+use krypta_core::{
+    EncryptedFormGrant, Error, FormKeys, Result, SecretKey, open_sealed_form_grant, unwrap_key,
+};
+
 use crate::keys::{form_key_fingerprint, matches_form_key_pin};
-use crate::secret::SecretKey;
-use crate::sharing::{EncryptedFormGrant, FormKeys, open_sealed_form_grant};
-use crate::wrap::unwrap_key;
 
 /// A member's grant as the API serves it. `key_pin` is this member's pin of the
 /// form's key, made when they accepted.

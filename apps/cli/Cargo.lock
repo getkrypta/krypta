@@ -1200,6 +1200,7 @@ dependencies = [
  "jiff",
  "keyring",
  "krypta-core",
+ "krypta-forms-core",
  "rpassword",
  "serde",
  "serde_json",
@@ -1219,7 +1220,6 @@ dependencies = [
  "crypto_secretbox",
  "getrandom 0.3.4",
  "kem",
- "serde",
  "serde_json",
  "subtle",
  "x-wing",
@@ -1235,6 +1235,7 @@ dependencies = [
  "getrandom 0.4.3",
  "js-sys",
  "krypta-core",
+ "krypta-forms-core",
  "serde_json",
  "wasm-bindgen",
 ]
@@ -1249,7 +1250,19 @@ dependencies = [
  "getrandom 0.4.3",
  "js-sys",
  "krypta-core",
+ "krypta-forms-core",
  "wasm-bindgen",
+ "zeroize",
+]
+
+[[package]]
+name = "krypta-forms-core"
+version = "0.2.0"
+dependencies = [
+ "base64 0.22.1",
+ "krypta-core",
+ "serde",
+ "serde_json",
  "zeroize",
 ]
 

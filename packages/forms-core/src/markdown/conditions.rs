@@ -10,8 +10,8 @@ use serde::Serialize;
 use super::js::{dot_all, length};
 use super::rating::rating_values;
 use super::{BuiltQuestion, Problems, Question, text};
-use crate::encoding::is_js_whitespace;
 use crate::form_format::FORMAT;
+use krypta_core::is_js_whitespace;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

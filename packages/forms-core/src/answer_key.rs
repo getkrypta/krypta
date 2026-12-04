@@ -8,7 +8,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::error::{Error, Result};
+use krypta_core::{Error, Result};
 
 const SINGLE_CHOICE_TYPES: [&str; 2] = ["multiple_choice", "dropdown"];
 
