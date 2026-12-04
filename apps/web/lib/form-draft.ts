@@ -28,7 +28,7 @@ import { isAnswerValue, type AnswerValue } from "./form-answers"
  * form is opened on this profile.
  *
  * The API reclaims an upload no response has referenced one day after this
- * (`UNCLAIMED_ATTACHMENT_TTL_SECONDS` in `apps/api/src/attachments/cleanup.rs`),
+ * (`UNCLAIMED_ATTACHMENT_TTL_SECONDS` in `apps/api/src/forms/attachments/cleanup.rs`),
  * so a restored draft never names a file that has already been removed.
  * Lengthening this means lengthening that.
  */

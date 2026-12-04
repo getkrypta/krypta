@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO responses (id, form_id, ciphertext)\n                 VALUES ($1, $2, 'answers')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9a9b31662b01b4df67d5fbc1334a786cf520bc418d4570af4419e8be63eae2aa"
+}

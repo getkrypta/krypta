@@ -12,9 +12,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
-    auth::extractor::SessionUser,
+    accounts::auth::extractor::SessionUser,
     error::{ApiError, ApiJson, ApiPath, ApiResponse, ApiResult},
-    form_access::FormAccess,
+    forms::access::FormAccess,
     state::AppState,
 };
 

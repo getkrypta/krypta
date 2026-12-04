@@ -14,11 +14,11 @@ use axum::extract::State;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
-use crate::sharing::access::lock_and_require_owner_for_deletion;
+use crate::forms::sharing::access::lock_and_require_owner_for_deletion;
 use crate::{
-    auth::extractor::SessionUser,
+    accounts::auth::extractor::SessionUser,
     error::{ApiError, ApiJson, ApiPath, ApiResponse, ApiResult},
-    sharing::models::TransferOwnershipBody,
+    forms::sharing::models::TransferOwnershipBody,
     state::AppState,
 };
 
@@ -96,7 +96,7 @@ pub(crate) async fn apply_ownership_transfer(
     prepared: PreparedOwnershipTransfer,
     billing_enabled: bool,
 ) -> Result<(Uuid, Uuid), ApiError> {
-    crate::admin::settings::transfer_form_usage(
+    crate::accounts::admin::settings::transfer_form_usage(
         transaction,
         prepared.current_owner_user_id,
         prepared.target_user_id,
@@ -281,8 +281,11 @@ pub(crate) async fn delete_owned_form(
             if deleted.rows_affected() != 1 {
                 return Err(ApiError::NotFound);
             }
-            crate::admin::settings::release_form_slot(&mut lifecycle_transaction, owner_user_id)
-                .await?;
+            crate::accounts::admin::settings::release_form_slot(
+                &mut lifecycle_transaction,
+                owner_user_id,
+            )
+            .await?;
             lifecycle_transaction
                 .commit()
                 .await
@@ -295,7 +298,7 @@ pub(crate) async fn delete_owned_form(
             .map_err(|error| ApiError::Internal(error.into()))?;
 
         for attachment_id in attachment_ids {
-            crate::attachments::cleanup::cleanup_attachment(
+            crate::forms::attachments::cleanup::cleanup_attachment(
                 &state.db,
                 &state.storage,
                 form_id,
@@ -319,7 +322,7 @@ pub async fn delete_form(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sharing::access::test_support::insert_owner_form;
+    use crate::forms::sharing::access::test_support::insert_owner_form;
 
     async fn test_state(mailer: crate::mail::Mailer) -> AppState {
         AppState::for_tests(mailer).await
@@ -328,7 +331,7 @@ mod tests {
     #[tokio::test]
     async fn delete_form_storage_failure_keeps_a_closed_form_for_retry() {
         let mut state = test_state(crate::mail::Mailer::capture()).await;
-        state.storage = crate::attachments::storage::Storage::new(
+        state.storage = crate::forms::attachments::storage::Storage::new(
             "http://127.0.0.1:1".to_string(),
             "garage".to_string(),
             "unreachable-access-key".to_string(),

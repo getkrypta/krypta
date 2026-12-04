@@ -3,7 +3,7 @@ use serde::Serialize;
 use time::format_description::well_known::Rfc3339;
 
 use crate::{
-    admin::guard::InstanceAdmin,
+    accounts::admin::guard::InstanceAdmin,
     error::{ApiError, ApiResponse, ApiResult},
     health::probes::{self, Probe},
     state::AppState,
@@ -87,13 +87,13 @@ pub async fn handler(
     )
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
-    let attachments = crate::attachments::cleanup::backlog(
+    let attachments = crate::forms::attachments::cleanup::backlog(
         &state.db,
         state.config.attachment_upload_stale_seconds,
     )
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
-    let invitations = crate::sharing::invitations::delivery_backlog(&state.db)
+    let invitations = crate::forms::sharing::invitations::delivery_backlog(&state.db)
         .await
         .map_err(|error| ApiError::Internal(error.into()))?;
 

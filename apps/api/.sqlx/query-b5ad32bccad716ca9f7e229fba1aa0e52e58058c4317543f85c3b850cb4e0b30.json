@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO forms (\n                id, title_ciphertext, schema_ciphertext, form_public_key,\n                accepting_responses, closes_at, max_responses\n             ) VALUES ($1, 'title', 'schema', 'key', $2, $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Timestamptz",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b5ad32bccad716ca9f7e229fba1aa0e52e58058c4317543f85c3b850cb4e0b30"
+}

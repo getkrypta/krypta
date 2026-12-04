@@ -5,10 +5,10 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::{
-    auth::extractor::SessionUser,
+    accounts::auth::extractor::SessionUser,
     client_ip::ClientIp,
     error::{ApiError, ApiJson, ApiPath, ApiResponse, ApiResult},
-    form_access::FormAccess,
+    forms::access::FormAccess,
     state::AppState,
 };
 
@@ -168,7 +168,7 @@ pub async fn create_form(
         .await
         .map_err(|e| ApiError::Internal(e.into()))?;
 
-    crate::admin::settings::reserve_form_slot(
+    crate::accounts::admin::settings::reserve_form_slot(
         &mut transaction,
         user.user_id,
         state.billing_enabled(),
@@ -500,7 +500,7 @@ pub async fn update_form(
             .await
             .map_err(|error| ApiError::Internal(error.into()))?
             .ok_or(ApiError::NotFound)?;
-            crate::admin::settings::check_reopen_allowed(
+            crate::accounts::admin::settings::check_reopen_allowed(
                 &mut transaction,
                 owner_id,
                 state.billing_enabled(),
@@ -589,12 +589,16 @@ pub async fn update_form(
         && row.header_attachment_id != current.header_attachment_id
     {
         if let Some(previous) = current.header_attachment_id {
-            crate::attachments::cleanup::mark_deleted_by_owner(&mut transaction, id, previous)
-                .await
-                .map_err(ApiError::Internal)?;
+            crate::forms::attachments::cleanup::mark_deleted_by_owner(
+                &mut transaction,
+                id,
+                previous,
+            )
+            .await
+            .map_err(ApiError::Internal)?;
         }
         if let Some(header_id) = row.header_attachment_id {
-            crate::attachments::cleanup::claim_attachments(
+            crate::forms::attachments::cleanup::claim_attachments(
                 &mut transaction,
                 id,
                 None,
@@ -687,9 +691,12 @@ pub async fn get_form_public(
                     .begin()
                     .await
                     .map_err(|e| ApiError::Internal(e.into()))?;
-                let used =
-                    crate::billing::quota::responses_used(&mut transaction, owner_user_id).await?;
-                let allowance = crate::admin::settings::max_responses_for_user(
+                let used = crate::accounts::billing::quota::responses_used(
+                    &mut transaction,
+                    owner_user_id,
+                )
+                .await?;
+                let allowance = crate::accounts::admin::settings::max_responses_for_user(
                     &mut transaction,
                     owner_user_id,
                     state.billing_enabled(),
@@ -699,7 +706,7 @@ pub async fn get_form_public(
                     .commit()
                     .await
                     .map_err(|e| ApiError::Internal(e.into()))?;
-                !crate::admin::settings::response_allowance_exhausted(used, allowance)
+                !crate::accounts::admin::settings::response_allowance_exhausted(used, allowance)
             }
             None => false,
         };
@@ -957,14 +964,16 @@ pub async fn submit_response(
     // cap above would keep working. The error is the same `FormClosed` an
     // ordinary closed form produces, so a respondent cannot tell a billing
     // limit from any other reason a form stopped accepting responses.
-    let used = crate::billing::quota::responses_used(&mut transaction, form.owner_user_id).await?;
-    let allowance = crate::admin::settings::max_responses_for_user(
+    let used =
+        crate::accounts::billing::quota::responses_used(&mut transaction, form.owner_user_id)
+            .await?;
+    let allowance = crate::accounts::admin::settings::max_responses_for_user(
         &mut transaction,
         form.owner_user_id,
         state.billing_enabled(),
     )
     .await?;
-    if crate::admin::settings::response_allowance_exhausted(used, allowance) {
+    if crate::accounts::admin::settings::response_allowance_exhausted(used, allowance) {
         return Err(ApiError::FormClosed);
     }
 
@@ -993,7 +1002,7 @@ pub async fn submit_response(
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
 
-    crate::attachments::cleanup::claim_attachments(
+    crate::forms::attachments::cleanup::claim_attachments(
         &mut transaction,
         form_id,
         Some(response_id),
@@ -1004,7 +1013,7 @@ pub async fn submit_response(
 
     // In the same transaction as the insert above: a rolled-back submission
     // must not burn allowance, and a committed one must always count.
-    crate::billing::quota::record_response(&mut transaction, form.owner_user_id).await?;
+    crate::accounts::billing::quota::record_response(&mut transaction, form.owner_user_id).await?;
 
     // `used` was read before this response was recorded, so the count after
     // the insert above is `used + 1`. Claiming inside the same transaction as
@@ -1017,9 +1026,12 @@ pub async fn submit_response(
     // sends this mail at all.
     let warned_allowance = match allowance.map(i64::from) {
         Some(allowance) if allowance > 0 && new_used * 5 >= allowance * 4 => {
-            crate::billing::quota::claim_allowance_warning(&mut transaction, form.owner_user_id)
-                .await?
-                .then_some(allowance)
+            crate::accounts::billing::quota::claim_allowance_warning(
+                &mut transaction,
+                form.owner_user_id,
+            )
+            .await?
+            .then_some(allowance)
         }
         _ => None,
     };
@@ -1210,7 +1222,7 @@ pub async fn delete_response(
     // Before the delete, whose ON DELETE SET NULL would otherwise detach the
     // files from the response. Rolled back with everything else if the
     // response turns out not to exist.
-    crate::attachments::cleanup::release_response_attachments(
+    crate::forms::attachments::cleanup::release_response_attachments(
         &mut transaction,
         form_id,
         response_id,
@@ -1241,7 +1253,7 @@ pub async fn delete_response(
     // no member could ever delete. Form-scoped all the same, so a skipped id
     // can never reach another form's file.
     for attachment_id in body.attachment_ids {
-        crate::attachments::cleanup::mark_deleted_by_owner(
+        crate::forms::attachments::cleanup::mark_deleted_by_owner(
             &mut transaction,
             form_id,
             attachment_id,
@@ -1365,7 +1377,7 @@ pub async fn update_response(
     // The list is the edited response's complete set of files, so a file of
     // this response missing from it was replaced or removed, and is released
     // rather than holding the form's slot until the response is deleted.
-    crate::attachments::cleanup::release_response_attachments(
+    crate::forms::attachments::cleanup::release_response_attachments(
         &mut transaction,
         form_id,
         response_id,
@@ -1373,7 +1385,7 @@ pub async fn update_response(
     )
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
-    crate::attachments::cleanup::claim_attachments(
+    crate::forms::attachments::cleanup::claim_attachments(
         &mut transaction,
         form_id,
         Some(response_id),

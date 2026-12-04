@@ -1,28 +1,16 @@
-mod admin;
-mod attachments;
-mod auth;
-mod billing;
+mod accounts;
 mod client_ip;
 mod config;
-mod email_verify;
 mod error;
-mod form_access;
 mod forms;
 mod health;
 mod healthcheck;
-mod known_device;
 mod mail;
-mod passkey;
-mod password;
 mod rate_limit;
-mod recovery;
 mod security_headers;
-mod session;
-mod sharing;
 mod state;
 #[cfg(test)]
 mod test_db;
-mod totp;
 
 use anyhow::Context;
 use axum::{
@@ -91,7 +79,7 @@ async fn main() -> anyhow::Result<()> {
 
     let redis = state::connect_redis(&config.redis_url).await?;
 
-    let storage = attachments::storage::Storage::new(
+    let storage = forms::attachments::storage::Storage::new(
         config.s3_endpoint.clone(),
         config.s3_region.clone(),
         config.s3_access_key.clone(),
@@ -100,8 +88,8 @@ async fn main() -> anyhow::Result<()> {
         config.s3_operation_timeout_seconds,
     )?;
     let mailer = mail::Mailer::from_config(&config)?;
-    sharing::cleanup::spawn(db.clone());
-    attachments::cleanup::spawn(
+    forms::sharing::cleanup::spawn(db.clone());
+    forms::attachments::cleanup::spawn(
         db.clone(),
         storage.clone(),
         config.attachment_upload_stale_seconds,
@@ -114,7 +102,7 @@ async fn main() -> anyhow::Result<()> {
         config.response_notify_cooldown_seconds,
         config.response_notify_sweep_interval_seconds,
     );
-    let webauthn = passkey::build(&config.webauthn_rp_id, &config.webauthn_origin)
+    let webauthn = accounts::passkey::build(&config.webauthn_rp_id, &config.webauthn_origin)
         .context("WEBAUTHN_RP_ID and WEBAUTHN_ORIGIN must describe the same site")?;
     let stripe_settings: [(&str, &Option<String>); 5] = [
         ("STRIPE_SECRET_KEY", &config.stripe_secret_key),
@@ -145,7 +133,7 @@ async fn main() -> anyhow::Result<()> {
             Some(price_yearly),
         ) => {
             tracing::info!("billing enabled: Stripe is configured");
-            Some(billing::stripe::StripeContext::new(
+            Some(accounts::billing::stripe::StripeContext::new(
                 secret_key,
                 webhook_secret.clone(),
                 portal_return_url.clone(),
@@ -231,78 +219,82 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/v1/health", get(health::readiness::handler))
         .route(
             "/api/v1/auth/register",
-            axum::routing::post(auth::routes::register),
+            axum::routing::post(accounts::auth::routes::register),
         )
         .route(
             "/api/v1/auth/verify-email",
-            axum::routing::post(auth::routes::verify_email),
+            axum::routing::post(accounts::auth::routes::verify_email),
         )
         .route(
             "/api/v1/auth/resend",
-            axum::routing::post(auth::routes::resend_verification),
+            axum::routing::post(accounts::auth::routes::resend_verification),
         )
         .route(
             "/api/v1/auth/login",
-            axum::routing::post(auth::routes::login),
+            axum::routing::post(accounts::auth::routes::login),
         )
         .route(
             "/api/v1/auth/reauthenticate",
-            axum::routing::post(auth::routes::reauthenticate),
+            axum::routing::post(accounts::auth::routes::reauthenticate),
         )
-        .route("/api/v1/auth/me", axum::routing::get(auth::routes::me))
+        .route(
+            "/api/v1/auth/me",
+            axum::routing::get(accounts::auth::routes::me),
+        )
         .route(
             "/api/v1/auth/logout",
-            axum::routing::post(auth::routes::logout),
+            axum::routing::post(accounts::auth::routes::logout),
         )
         .route(
             "/api/v1/auth/language",
-            axum::routing::patch(auth::routes::set_language),
+            axum::routing::patch(accounts::auth::routes::set_language),
         )
         .route(
             "/api/v1/auth/logout-all",
-            axum::routing::post(auth::routes::logout_all),
+            axum::routing::post(accounts::auth::routes::logout_all),
         )
         .route(
             "/api/v1/auth/recover/start",
-            axum::routing::post(auth::recovery_routes::recover_start),
+            axum::routing::post(accounts::auth::recovery_routes::recover_start),
         )
         .route(
             "/api/v1/auth/recover/verify",
-            axum::routing::post(auth::recovery_routes::recover_verify),
+            axum::routing::post(accounts::auth::recovery_routes::recover_verify),
         )
         .route(
             "/api/v1/auth/recover/complete",
-            axum::routing::post(auth::recovery_routes::recover_complete),
+            axum::routing::post(accounts::auth::recovery_routes::recover_complete),
         )
         .route(
             "/api/v1/account/sharing-key",
-            axum::routing::get(sharing::keys::get_sharing_key).put(sharing::keys::put_sharing_key),
+            axum::routing::get(accounts::sharing_key::get_sharing_key)
+                .put(accounts::sharing_key::put_sharing_key),
         )
         .route(
             "/api/v1/account/recovery-code",
-            axum::routing::post(auth::recovery_routes::regenerate_recovery_code),
+            axum::routing::post(accounts::auth::recovery_routes::regenerate_recovery_code),
         )
         .route(
             "/api/v1/sharing/provisioning",
-            axum::routing::get(sharing::membership::provisioning),
+            axum::routing::get(forms::sharing::membership::provisioning),
         )
         .route(
             "/api/v1/forms/{id}/collaboration",
-            axum::routing::get(sharing::membership::collaboration),
+            axum::routing::get(forms::sharing::membership::collaboration),
         )
         .route(
             "/api/v1/forms/{id}/members/me",
-            axum::routing::delete(sharing::membership::leave_form)
-                .patch(sharing::membership::set_notification_preference),
+            axum::routing::delete(forms::sharing::membership::leave_form)
+                .patch(forms::sharing::membership::set_notification_preference),
         )
         .route(
             "/api/v1/forms/{id}/members/{member_id}",
-            axum::routing::patch(sharing::membership::update_member_role)
-                .delete(sharing::membership::remove_member),
+            axum::routing::patch(forms::sharing::membership::update_member_role)
+                .delete(forms::sharing::membership::remove_member),
         )
         .route(
             "/api/v1/forms/{id}/members/{member_id}/key-grant",
-            axum::routing::put(sharing::membership::put_member_grant),
+            axum::routing::put(forms::sharing::membership::put_member_grant),
         )
         .route(
             "/api/v1/forms/{id}/transfer-ownership",
@@ -310,107 +302,108 @@ async fn main() -> anyhow::Result<()> {
         )
         .route(
             "/api/v1/forms/{id}/invitations/recipient-key",
-            axum::routing::post(sharing::invitations::recipient_key),
+            axum::routing::post(forms::sharing::invitations::recipient_key),
         )
         .route(
             "/api/v1/forms/{id}/invitations",
-            axum::routing::post(sharing::invitations::create_invitation),
+            axum::routing::post(forms::sharing::invitations::create_invitation),
         )
         .route(
             "/api/v1/forms/{id}/invitations/{invitation_id}/resend",
-            axum::routing::post(sharing::invitations::resend_invitation),
+            axum::routing::post(forms::sharing::invitations::resend_invitation),
         )
         .route(
             "/api/v1/forms/{id}/invitations/{invitation_id}",
-            axum::routing::delete(sharing::invitations::revoke_invitation),
+            axum::routing::delete(forms::sharing::invitations::revoke_invitation),
         )
         .route(
             "/api/v1/invitations/continue",
-            axum::routing::post(sharing::invitations::continue_invitation),
+            axum::routing::post(forms::sharing::invitations::continue_invitation),
         )
         .route(
             "/api/v1/invitations/current",
-            axum::routing::get(sharing::invitations::current_invitation),
+            axum::routing::get(forms::sharing::invitations::current_invitation),
         )
         .route(
             "/api/v1/invitations/current/accept",
-            axum::routing::post(sharing::invitations::accept_invitation),
+            axum::routing::post(forms::sharing::invitations::accept_invitation),
         )
         .route(
             "/api/v1/invitations/current/decline",
-            axum::routing::post(sharing::invitations::decline_invitation),
+            axum::routing::post(forms::sharing::invitations::decline_invitation),
         )
         .route(
             "/api/v1/auth/2fa/setup",
-            axum::routing::post(auth::routes::totp_setup),
+            axum::routing::post(accounts::auth::routes::totp_setup),
         )
         .route(
             "/api/v1/auth/2fa/enable",
-            axum::routing::post(auth::routes::totp_enable),
+            axum::routing::post(accounts::auth::routes::totp_enable),
         )
         .route(
             "/api/v1/auth/2fa/disable",
-            axum::routing::post(auth::routes::totp_disable),
+            axum::routing::post(accounts::auth::routes::totp_disable),
         )
         .route(
             "/api/v1/auth/2fa/verify",
-            axum::routing::post(auth::routes::totp_verify),
+            axum::routing::post(accounts::auth::routes::totp_verify),
         )
         .route(
             "/api/v1/auth/passkeys/register/start",
-            axum::routing::post(auth::passkey_routes::register_start),
+            axum::routing::post(accounts::auth::passkey_routes::register_start),
         )
         .route(
             "/api/v1/auth/passkeys/register/finish",
-            axum::routing::post(auth::passkey_routes::register_finish),
+            axum::routing::post(accounts::auth::passkey_routes::register_finish),
         )
         .route(
             "/api/v1/auth/passkeys/login/start",
-            axum::routing::post(auth::passkey_routes::login_start),
+            axum::routing::post(accounts::auth::passkey_routes::login_start),
         )
         .route(
             "/api/v1/auth/passkeys/login/finish",
-            axum::routing::post(auth::passkey_routes::login_finish),
+            axum::routing::post(accounts::auth::passkey_routes::login_finish),
         )
         .route(
             "/api/v1/auth/passkeys",
-            axum::routing::get(auth::passkey_routes::list),
+            axum::routing::get(accounts::auth::passkey_routes::list),
         )
         .route(
             "/api/v1/auth/passkeys/{id}",
-            axum::routing::delete(auth::passkey_routes::delete),
+            axum::routing::delete(accounts::auth::passkey_routes::delete),
         )
         .route(
             "/api/v1/admin/accounts",
-            axum::routing::get(admin::routes::list_accounts),
+            axum::routing::get(accounts::admin::routes::list_accounts),
         )
         .route(
             "/api/v1/admin/settings",
-            axum::routing::get(admin::routes::get_settings).patch(admin::routes::patch_settings),
+            axum::routing::get(accounts::admin::routes::get_settings)
+                .patch(accounts::admin::routes::patch_settings),
         )
         .route(
             "/api/v1/admin/audit",
-            axum::routing::get(admin::routes::list_audit),
+            axum::routing::get(accounts::admin::routes::list_audit),
         )
         .route(
             "/api/v1/admin/accounts/{id}/suspend",
-            axum::routing::post(admin::account_lifecycle::suspend_account),
+            axum::routing::post(accounts::admin::account_lifecycle::suspend_account),
         )
         .route(
             "/api/v1/admin/accounts/{id}/reactivate",
-            axum::routing::post(admin::account_lifecycle::reactivate_account),
+            axum::routing::post(accounts::admin::account_lifecycle::reactivate_account),
         )
         .route(
             "/api/v1/admin/accounts/{id}/eligible-transfers",
-            axum::routing::get(admin::routes::list_eligible_ownership_transfers),
+            axum::routing::get(accounts::admin::routes::list_eligible_ownership_transfers),
         )
         .route(
             "/api/v1/admin/accounts/{id}",
-            axum::routing::delete(admin::account_lifecycle::delete_account),
+            axum::routing::delete(accounts::admin::account_lifecycle::delete_account),
         )
         .route(
             "/api/v1/admin/forms/{form_id}/transfer",
-            axum::routing::post(admin::account_lifecycle::transfer_form),
+            axum::routing::post(accounts::admin::account_lifecycle::transfer_form),
         )
         .route(
             "/api/v1/admin/health",
@@ -454,25 +447,25 @@ async fn main() -> anyhow::Result<()> {
         )
         .route(
             "/api/v1/forms/{id}/attachments",
-            axum::routing::post(attachments::routes::upload_attachment)
+            axum::routing::post(forms::attachments::routes::upload_attachment)
                 .layer(DefaultBodyLimit::max(11 * 1024 * 1024)),
         )
         .route(
             "/api/v1/forms/{id}/attachments/{attachment_id}",
-            axum::routing::get(attachments::routes::download_attachment),
+            axum::routing::get(forms::attachments::routes::download_attachment),
         )
         // Public on purpose: a respondent sees the header before they have any
         // reason to hold a session, and the bytes are ciphertext either way.
         .route(
             "/api/v1/forms/{id}/header-image",
-            axum::routing::get(attachments::routes::download_header_image),
+            axum::routing::get(forms::attachments::routes::download_header_image),
         );
 
     // Merged in only when Stripe is configured, so a self-hosted instance
     // with no billing settings has no billing routes at all rather than
     // ones that error on every call.
     let app = if billing_enabled {
-        app.merge(billing::routes::router())
+        app.merge(accounts::billing::routes::router())
     } else {
         app
     };

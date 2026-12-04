@@ -196,7 +196,7 @@ opt-level = 3
 Do not remove it, and do not "simplify" it into a whole-profile setting.
 
 Argon2id runs on both sides of every registration and login: the API hashes
-the verifier (19 MiB, two passes, pinned in `src/password.rs`), and the suites
+the verifier (19 MiB, two passes, pinned in `src/accounts/password.rs`), and the suites
 derive the verifier per fresh address the way the browser does, at 256 MiB and
 three passes (`auth_verifier` in `tests/common/mod.rs`). At `opt-level = 0` that cost is
 paid roughly ten times over. Measured on this suite, single-threaded:
@@ -408,7 +408,7 @@ storage, and 250 responses per month. Pro is $12/month or $120/year, 5 GB of
 storage, and 1,000 open forms and 100,000 responses per month as fair-use
 ceilings rather than product limits: nobody in this market meters form count
 on a paid plan, so the number exists only to bound abuse, not to be reached
-honestly. `apps/api/src/billing/{quota,routes,stripe}.rs` is the
+honestly. `apps/api/src/accounts/billing/{quota,routes,stripe}.rs` is the
 implementation; `async-stripe` and `async-stripe-webhook` are pinned at
 `=1.0.0-rc.8` (no caret, same reasoning as the ML-KEM pin in root rule 2: a crate this
 close to the payment surface must not float). The 0.4x line looks more stable
@@ -457,7 +457,7 @@ fallthrough only reaches its next layer when the layer above it can be null.
 
 **Limit resolution gained a third layer, in the middle.**
 `max_forms_for_user`, `max_attachment_bytes_for_user`, and
-`max_responses_for_user` in `apps/api/src/admin/settings.rs` resolve
+`max_responses_for_user` in `apps/api/src/accounts/admin/settings.rs` resolve
 `COALESCE(account_quotas.X, plans.X, instance_settings.default_X)`, with the
 `plans` join gated on `billing_enabled`. The admin
 override wins first so an account can be comped or restricted regardless of
@@ -535,7 +535,7 @@ that necessarily restates `form_is_open`'s logic, even though `form_is_open`
 is named elsewhere in this file as the single definition of "open": it is
 the one place that genuinely cannot call it, because `form_is_open` is Rust
 taking a per-form response count and this has to be one query across every
-form an owner has. The agreement test in `apps/api/src/billing/quota.rs`,
+form an owner has. The agreement test in `apps/api/src/accounts/billing/quota.rs`,
 `the_sql_count_agrees_with_form_is_open_in_every_state`, builds a form in
 each of the four states (accepting, manually closed, past `closes_at`, at
 `max_responses`) and asserts the SQL count matches how many `form_is_open`
@@ -710,14 +710,42 @@ only where this instance bills: a row left from an earlier Stripe
 configuration must not make an account undeletable forever. The account
 holder cancels from the billing portal; no admin path cancels on their behalf.
 
+## How `src` is laid out: accounts, products, and the shared plumbing
+
+`src/accounts/` is everything about a person rather than a product: sign-up
+and sign-in, sessions, known devices, passkeys, two-factor, recovery, email
+verification, the account sharing keypair (`sharing_key.rs`), instance
+administration and billing. `src/forms/` is the forms product, holding its
+routes, lifecycle, grades and notifications, plus `sharing/` (invitations and
+membership), `attachments/` and `access.rs` (form authorization). What both
+use, and the wiring, stays at the root: `config`, `error`, `mail`,
+`rate_limit`, `client_ip`, `security_headers`, `state`, `health` and
+`main.rs`.
+
+**A product may import accounts; accounts never imports a product.** That is
+what lets a second product sit beside forms on the same sign-in, sessions and
+billing, and the `api: accounts never import a product` step in
+`scripts/ci.sh` fails `ci:static` on any `crate::forms` under `src/accounts`.
+Billing's agreement test (its SQL count of open forms against
+`form_is_open`) needs both, so it lives in `forms/quota_agreement.rs`.
+
+One crossing remains, in content rather than imports: the forms quota rules
+(form slots, the response allowance, reopening) are functions in
+`accounts/admin/settings.rs` and `accounts/billing/quota.rs` that query the
+`forms` and `responses` tables. They are a product's quota held in accounts.
+Moving them is a design question about how quotas work per product, best
+answered when a second product shows what its quotas need, not before.
+
 ## Where the sharing handlers live
 
 `sharing/routes.rs` was 2096 lines holding five groups that shared a file
 rather than an interface: they had no types, error modes or invariants in
-common, only a helper and a base64 constant. It is now:
+common, only a helper and a base64 constant. It is now, under
+`src/forms/sharing/`:
 
-- `sharing/keys.rs`: the account sharing keypair. Not form sharing at all,
-  routed under `/api/v1/account/sharing-key`, touching only `users`.
+- the account sharing keypair, which was `sharing/keys.rs`, is
+  `src/accounts/sharing_key.rs`: not form sharing at all, routed under
+  `/api/v1/account/sharing-key` and touching only `users`.
 - `sharing/invitations.rs`: the invitation lifecycle and the recipient's side
   of accepting one. Two actors, kept together because they share the
   `form_invitations` state machine.
@@ -736,7 +764,7 @@ common, only a helper and a base64 constant. It is now:
 
 ## Two kinds of form authorization, and why they are not one
 
-`FormAccess` in `apps/api/src/form_access.rs` answers "may this caller touch
+`FormAccess` in `apps/api/src/forms/access.rs` answers "may this caller touch
 this form, and at what role". It always returns `NotFound` rather than
 `Forbidden`, so no handler can accidentally leak that a form exists, and it
 loads the caller's key material at the same time, so a handler that has
@@ -785,7 +813,7 @@ has to handle both shapes; `apps/web/app/login/page.tsx` keeps the
 password-derived unlock key in state across the two steps, because the account
 key cannot be unwrapped until the second one returns the wrapper.
 
-Three properties to preserve when touching `apps/api/src/totp.rs`:
+Three properties to preserve when touching `apps/api/src/accounts/totp.rs`:
 
 - **Replay.** `check_current` returns the timestep, and that step is claimed
   with `SET NX`, so an observed code is dead for the rest of its 30 seconds.
@@ -800,7 +828,7 @@ Three properties to preserve when touching `apps/api/src/totp.rs`:
   any attempt: a wrong code forces the password step again rather than allowing
   repeated guesses, and verify is rate limited by IP on top. Every code check
   is also capped per account, ten a minute under `totp_attempts:<user_id>`,
-  by `check_totp_attempt_rate_limit` in `apps/api/src/auth/routes.rs`. The
+  by `check_totp_attempt_rate_limit` in `apps/api/src/accounts/auth/routes.rs`. The
   per-IP limit alone was not enough: disabling 2FA from a stolen session and
   the TOTP step of vault recovery both accepted unmetered guesses from a caller
   rotating addresses, and a six-digit code with a skew of one falls to that in
@@ -810,7 +838,7 @@ Three properties to preserve when touching `apps/api/src/totp.rs`:
   bypasses that function and calls the limiter itself.
 - **Enrolment takes the password, not only a session.** `totp_enable` consumes
   a reauthentication receipt from `/auth/reauthenticate`
-  (`require_reauthentication` in `apps/api/src/admin/account_lifecycle.rs`).
+  (`require_reauthentication` in `apps/api/src/accounts/admin/account_lifecycle.rs`).
   From a stolen session alone, enrolling a factor would lock the real owner out
   at their next login. Setup stays session-only because it stores an inactive
   secret; the gate sits where the factor takes effect.
@@ -867,7 +895,7 @@ also why the session flag that gates `/admin` was renamed from
 "totp_verified")]` so sessions already in Redis keep deserializing): a passkey
 login satisfies the second-factor requirement, and leaving the field named
 `totp_verified` would make it lie in the one place a misread grants
-instance-admin access. The `/admin` guard (`apps/api/src/admin/guard.rs`)
+instance-admin access. The `/admin` guard (`apps/api/src/accounts/admin/guard.rs`)
 still also requires TOTP to be enrolled on the account, so an admin needs TOTP
 set up even if they sign in with a passkey.
 
@@ -908,8 +936,8 @@ on change; skipping this freezes the signature counter and silently disables
 the crate's cloned-authenticator detection.
 
 **Five traps in `webauthn-rs` 0.5.5 itself, each of which cost real debugging.**
-Read these before changing anything in `apps/api/src/passkey.rs`,
-`apps/api/src/auth/passkey_routes.rs`, or `apps/web/lib/passkey.ts`.
+Read these before changing anything in `apps/api/src/accounts/passkey.rs`,
+`apps/api/src/accounts/auth/passkey_routes.rs`, or `apps/web/lib/passkey.ts`.
 
 - **`conditional-ui` is the feature that gates discoverable authentication**,
   not `resident-key-support`. `start_discoverable_authentication`,
@@ -1043,13 +1071,13 @@ and nothing else, and lives 15 minutes (`RECOVERY_SESSION_TTL_SECS`). Its TTL
 is fixed at mint time and **deliberately not renewed on read**, unlike a `Full`
 session's idle timeout: renewing would promote a 15-minute handle to the 30-day
 idle timeout on its first use, including a use that was then rejected for being
-out of scope. `get_session` in `apps/api/src/session.rs` guards the `expire`
+out of scope. `get_session` in `apps/api/src/accounts/session.rs` guards the `expire`
 call on the scope for exactly that reason.
 
 ## Password reset exists, and it requires the recovery code
 
 `/auth/recover/start`, `/verify`, `/complete` in
-`apps/api/src/auth/recovery_routes.rs`, driven by `apps/web/app/recover/`.
+`apps/api/src/accounts/auth/recovery_routes.rs`, driven by `apps/web/app/recover/`.
 Read this section before describing recovery to anyone.
 
 **What it requires.** Three things, and TOTP makes it four: an emailed six-digit
@@ -1088,7 +1116,7 @@ tables, and swapping them in a sentence turns a true statement into a false one.
 
 **A lost vault recovery code is recoverable now, from an unlocked session.**
 `POST /api/v1/account/recovery-code` (`regenerate_recovery_code` in
-`apps/api/src/auth/recovery_routes.rs`), surfaced by
+`apps/api/src/accounts/auth/recovery_routes.rs`), surfaced by
 `components/settings/recovery-code-panel.tsx`.
 
 It mints a replacement the same way `recover_complete` rotates the code, minus
@@ -1132,7 +1160,7 @@ The hourly one exists because the per-source limit gave one account a fresh
 budget on every source. Which hourly budget an attempt spends is
 `hourly_login_budget_key`: the address's shared one, unless the browser
 carries a marker from an earlier sign-in to that same account
-(`apps/api/src/known_device.rs`), which earns it a budget of its own. That is
+(`apps/api/src/accounts/known_device.rs`), which earns it a budget of its own. That is
 what stops a stranger who spends an address's hour from locking the owner
 out of their own browsers. Four things to keep:
 

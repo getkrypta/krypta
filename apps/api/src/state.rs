@@ -5,8 +5,8 @@ use redis::aio::ConnectionManager;
 use sqlx::PgPool;
 use webauthn_rs::Webauthn;
 
-use crate::attachments::storage::Storage;
 use crate::config::Config;
+use crate::forms::attachments::storage::Storage;
 use crate::mail::Mailer;
 
 /// What every handler is handed: the live connections, and the configuration
@@ -34,7 +34,7 @@ pub struct AppState {
     /// Present only when every Stripe setting is configured. `None` means
     /// billing does not exist for this instance: the `/api/v1/billing/*`
     /// routes are never mounted, and quota resolution skips the plan layer.
-    pub stripe: Option<Arc<crate::billing::stripe::StripeContext>>,
+    pub stripe: Option<Arc<crate::accounts::billing::stripe::StripeContext>>,
     pub config: Arc<Config>,
     /// The cached answer for `/api/v1/health`, the public readiness probe.
     pub readiness: crate::health::readiness::ReadinessCache,
@@ -109,7 +109,8 @@ impl AppState {
             redis,
             storage,
             mailer,
-            webauthn: crate::passkey::build("localhost", "http://localhost:3000").unwrap(),
+            webauthn: crate::accounts::passkey::build("localhost", "http://localhost:3000")
+                .unwrap(),
             stripe: None,
             config: Arc::new(Config::for_tests()),
             readiness: crate::health::readiness::ReadinessCache::new(),

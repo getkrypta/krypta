@@ -8,7 +8,7 @@ use sha2::Sha256;
 const PASSWORD: &str = "correct horse battery staple";
 
 /// Reproduces the `Stripe-Signature` header Stripe itself computes, the same
-/// way `apps/api/src/billing/stripe.rs`'s own unit tests do, so this suite
+/// way `apps/api/src/accounts/billing/stripe.rs`'s own unit tests do, so this suite
 /// needs no real Stripe account: only the `STRIPE_WEBHOOK_SECRET` the server
 /// was started with.
 fn sign_webhook_payload(payload: &str, secret: &str, timestamp: i64) -> String {
@@ -253,7 +253,7 @@ async fn a_replayed_webhook_event_is_processed_at_most_once() {
     // mode, payment_method_types, payment_status, shipping_options) are the
     // ones `CheckoutSession` requires beyond identifiers; every other field
     // on it is `Option<T>`, which the parser treats as absent when missing.
-    // See the identical comment on `payload()` in `src/billing/stripe.rs`.
+    // See the identical comment on `payload()` in `src/accounts/billing/stripe.rs`.
     let payload = json!({
         "id": event_id,
         "object": "event",

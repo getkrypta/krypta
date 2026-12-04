@@ -353,6 +353,21 @@ core_output_opens_in_typescript() {
 # krypta-core prefix covers the browser builds, krypta-core-wasm and
 # krypta-core-forms-wasm, as well; krypta-forms-core is named on its own,
 # because it opens member grants and does not share the prefix.
+# apps/api/src/accounts is everything about a person rather than a product
+# (sign-in, sessions, passkeys, recovery, admin, billing), and a product
+# module such as apps/api/src/forms may import it but never the reverse, so a
+# second product can sit beside forms on the same accounts. Billing's check
+# that its SQL count of open forms agrees with form_is_open lives in
+# forms/quota_agreement.rs for that reason.
+accounts_do_not_import_products() {
+  local found
+  found="$(grep -rln 'crate::forms' "$API/src/accounts" || true)"
+  if [[ -n "$found" ]]; then
+    printf '\033[31mapps/api/src/accounts imports a product module:\033[0m\n%s\n' "$found"
+    return 1
+  fi
+}
+
 api_does_not_link_core() {
   local tree
   tree="$(cd "$API" && cargo tree --all-features --target all --prefix none)" || return 1
@@ -411,6 +426,7 @@ static_checks() {
   run "core: tests"      bash -c "cd '$CLI' && cargo test --workspace"
   run "core: vectors open in typescript" core_output_opens_in_typescript
   run "api: cannot link the client core" api_does_not_link_core
+  run "api: accounts never import a product" accounts_do_not_import_products
   run "web: build"       bash -c "cd '$WEB' && bun run build"
   # The browser runs the core as WebAssembly now, so libsodium and noble must
   # be gone from what it downloads, not merely unused.

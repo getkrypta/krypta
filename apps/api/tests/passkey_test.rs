@@ -15,7 +15,7 @@ async fn test_db() -> PgPool {
         .unwrap()
 }
 
-/// Mirrors `ceremony_key` in `src/passkey.rs` exactly: `passkey_{prefix}:` plus
+/// Mirrors `ceremony_key` in `src/accounts/passkey.rs` exactly: `passkey_{prefix}:` plus
 /// the lowercase hex SHA-256 of the handle. Kept in sync deliberately rather
 /// than exposed from the crate, so this test fails if the two ever drift.
 fn ceremony_redis_key(prefix: &str, token: &str) -> String {

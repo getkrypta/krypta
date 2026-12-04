@@ -11,7 +11,7 @@ import {
   choose,
 } from "./fixtures"
 
-// Registration is capped at 5/hour/IP server-side (apps/api/src/auth/routes.rs). Tests that
+// Registration is capped at 5/hour/IP server-side (apps/api/src/accounts/auth/routes.rs). Tests that
 // exercise the signup/logout/IndexedDB-persistence mechanisms themselves need their own fresh
 // account and use `freshAccountTest` (4 of them, below). Tests that just need to be logged in
 // as *some* user reuse a single worker-scoped account via `sharedAccountTest` (./fixtures.ts),

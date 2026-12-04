@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 // Hybrid ML-KEM-768 + X25519 sharing public keys are 1216 bytes, matching
-// `SHARING_PUBLIC_KEY_BYTES` in `apps/api/src/sharing/routes.rs`.
+// `SHARING_PUBLIC_KEY_BYTES` in `apps/api/src/forms/sharing/routes.rs`.
 const SHARING_PUBLIC_KEY_BYTES: usize = 1216;
 
 /// What a browser sends to accept: its pin of the form's key. The server only
