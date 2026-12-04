@@ -312,7 +312,7 @@ workflow calls it rather than listing its own steps, so the two cannot drift.
 ```bash
 bun run ci:static       # formatting, clippy, types, lint, unit tests, build, needs the stack up
 bun run ci:audit        # dependency audits, needs nothing running
-bun run ci:integration  # API integration suites and Playwright, needs the stack up
+bun run ci:integration  # API integration suites and Playwright, on test servers it starts itself (ports 8090 and 3010)
 bun run ci:images       # build both Docker images and boot each one, needs Docker
 bun run ci              # static, audit and integration
 ```

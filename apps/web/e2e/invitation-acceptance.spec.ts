@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test"
 
-function apiHeaders(origin = "http://localhost:3000") {
+function apiHeaders(
+  origin = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000"
+) {
   return {
     "access-control-allow-origin": origin,
     "access-control-allow-credentials": "true",

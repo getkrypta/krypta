@@ -6,8 +6,10 @@
 #   scripts/ci.sh prepare       start the dev stack, bootstrap Garage, write apps/api/.env
 #   scripts/ci.sh static        fmt, lint, types, unit tests, build, the Rust client core
 #   scripts/ci.sh audit         dependency audits, Rust and npm
-#   scripts/ci.sh integration   every API integration suite and Playwright e2e
-#   scripts/ci.sh integration-api / integration-e2e   either half on its own
+#   scripts/ci.sh integration   every API integration suite and Playwright e2e,
+#                               against test servers it starts and stops itself
+#   scripts/ci.sh integration-api / integration-e2e   either half on its own,
+#                               against servers already running on 8080 and 3000
 #   scripts/ci.sh images        build both Docker images and boot each one
 #   scripts/ci.sh version vX.Y.Z  every manifest and lockfile names that release
 #   scripts/ci.sh               static, audit and integration
@@ -17,8 +19,13 @@
 # Rust client core checks (apps/cli and packages/core) need only a toolchain,
 # plus the wasm32-unknown-unknown target and wasm-bindgen 0.2.130 for the
 # browser's build of the core, which the web steps need too.
-# `integration` needs `prepare` to have run, plus the API and web dev servers
-# (the API half needs only the API);
+# `integration` needs `prepare` to have run and ports 8090 and 3010 free: it
+# writes apps/api/.env.test, starts an API and a production web build of its
+# own on those ports against a separate database (krypta_test), and stops
+# them when done, so the developer's servers, .env and data are untouched.
+# `integration-api` and `integration-e2e` are what the GitHub workflow calls
+# after starting its own servers on 8080 and 3000 with apps/api/.env; locally
+# they need the dev servers up (the API half needs only the API).
 # `images` needs Docker and the dev stack's Postgres and
 # Redis; it is not part of the default run because a Rust image build takes
 # minutes, so it is its own job in the workflow and its own command locally.
@@ -34,6 +41,18 @@ API="$ROOT/apps/api"
 CLI="$ROOT/apps/cli"
 WEB="$ROOT/apps/web"
 COMPOSE="$ROOT/infra/docker/docker-compose.dev.yml"
+
+# What the integration suites run against. These defaults are the dev
+# servers on 8080 and 3000 with apps/api/.env, which is what the GitHub
+# workflow starts before calling integration-api and integration-e2e. A
+# local `integration` or `all` switches them to servers of its own (see
+# start_test_servers), so it never touches the developer's.
+ENV_FILE="$API/.env"
+API_URL="http://localhost:8080"
+WEB_URL="http://localhost:3000"
+API_RUN_DIR="$API"
+TEST_API_PORT=8090
+TEST_WEB_PORT=3010
 
 # RustSec advisories with no available fix, reviewed and accepted, for the API's
 # lockfile. Anything not listed here fails the build, so a new advisory is not silently absorbed.
@@ -125,16 +144,17 @@ cargo_audit() {
 # from this process. Without it such a test panics on a clean shell and the
 # suite reports a failure that is nothing to do with the code.
 export_database_url() {
-  if [ -z "${DATABASE_URL:-}" ] && [ -f "$API/.env" ]; then
+  if [ -z "${DATABASE_URL:-}" ] && [ -f "$ENV_FILE" ]; then
     DATABASE_URL="$(dotenv_value DATABASE_URL)"
     export DATABASE_URL
   fi
 }
 
-# One unquoted value from apps/api/.env, for a test process cargo starts
-# without reading that file.
+# One unquoted value from the settings the suites run against (ENV_FILE), for
+# a test process cargo starts without reading that file. The second argument
+# names another file.
 dotenv_value() {
-  grep -m1 "^$1=" "$API/.env" 2>/dev/null | cut -d= -f2-
+  grep -m1 "^$1=" "${2:-$ENV_FILE}" 2>/dev/null | cut -d= -f2-
 }
 
 # A refused connection has to be caught here: the Redis client's connection
@@ -209,11 +229,11 @@ bootstrap_garage() {
       "$env_file" && rm -f "$env_file.bak"
   else
     local key_id secret
-    key_id="$(dotenv_value S3_ACCESS_KEY)"
+    key_id="$(dotenv_value S3_ACCESS_KEY "$env_file")"
     # key info prints the secret, so its output is discarded; only the exit
     # status is read, and it is nonzero for a key Garage does not have.
     if ! garage_cli key info "$key_id" >/dev/null 2>&1; then
-      secret="$(dotenv_value S3_SECRET_KEY)"
+      secret="$(dotenv_value S3_SECRET_KEY "$env_file")"
       printf 'Garage has no key %s; importing the pair from apps/api/.env\n' "$key_id"
       # stdout carries the secret; stderr carries the reason an import failed.
       # Garage refuses an id it has ever held, even one since deleted, so this
@@ -427,19 +447,20 @@ require_service() {
 # before those moved there is the likeliest local cause of a failure that
 # looks like a product bug, so it is named before anything runs.
 require_suite_env() {
-  if ! grep -q '^KRYPTA_ATTACHMENT_TEST_HOOKS=1' "$API/.env" 2>/dev/null; then
-    printf '\033[31m✗ apps/api/.env is missing the suite settings\033[0m\n'
+  local name="${ENV_FILE#"$ROOT"/}"
+  if ! grep -q '^KRYPTA_ATTACHMENT_TEST_HOOKS=1' "$ENV_FILE" 2>/dev/null; then
+    printf '\033[31m✗ %s is missing the suite settings\033[0m\n' "$name"
     printf '  Compare it with apps/api/.env.example, then restart the API.\n'
-    FAILED+=("apps/api/.env out of date")
+    FAILED+=("$name out of date")
     return 1
   fi
   # billing_test gets its own server on 8081; the shared 8080 server this gate
   # runs the e2e suite against must have Stripe off, or the free plan's
   # ten-open-forms limit caps the Playwright account and fails full-flow.
-  if grep -q '^STRIPE_SECRET_KEY=.' "$API/.env" 2>/dev/null; then
-    printf '\033[31m✗ apps/api/.env has Stripe configured\033[0m\n'
-    printf '  Comment out the STRIPE lines in apps/api/.env for this gate, then restart the API.\n'
-    FAILED+=("apps/api/.env has billing enabled")
+  if grep -q '^STRIPE_SECRET_KEY=.' "$ENV_FILE" 2>/dev/null; then
+    printf '\033[31m✗ %s has Stripe configured\033[0m\n' "$name"
+    printf '  Comment out the STRIPE lines in %s for this gate, then restart the API.\n' "$name"
+    FAILED+=("$name has billing enabled")
     return 1
   fi
 }
@@ -447,9 +468,11 @@ require_suite_env() {
 # admin_test claims the bootstrap admin and resets the claim when it is done,
 # so on a database with a real admin it would silently unclaim that account.
 require_no_instance_admin() {
-  local admins
+  local admins database
+  database="$(dotenv_value DATABASE_URL)"
+  database="${database##*/}"
   admins="$(docker compose -f "$COMPOSE" exec -T postgres \
-    psql -U krypta -d krypta -tAc 'SELECT count(*) FROM users WHERE instance_admin')"
+    psql -U krypta -d "${database:-krypta}" -tAc 'SELECT count(*) FROM users WHERE instance_admin')"
   if [ "$admins" != "0" ]; then
     printf '\033[31m✗ admin_test needs a database with no instance admin; this one has %s\033[0m\n' "$admins"
     printf '  The suite needs a database with no instance admin, and no test run leaves one behind,\n'
@@ -471,7 +494,7 @@ BILLING_WEBHOOK_SECRET="whsec_ci_integration_only"
 billing_suite() {
   (cd "$API" && cargo build --bin api) || return 1
   (
-    cd "$API" &&
+    cd "$API_RUN_DIR" &&
       PORT=8081 \
       STRIPE_SECRET_KEY=sk_test_ci \
       STRIPE_WEBHOOK_SECRET="$BILLING_WEBHOOK_SECRET" \
@@ -480,7 +503,7 @@ billing_suite() {
       STRIPE_PRICE_YEARLY=price_ci_yearly \
       ATTACHMENT_CLEANUP_INTERVAL_SECONDS=3600 \
       RESPONSE_NOTIFY_SWEEP_INTERVAL_SECONDS=3600 \
-      exec ./target/debug/api
+      exec "$API/target/debug/api"
   ) >/tmp/krypta-billing-api.log 2>&1 &
   local pid=$!
   local i ready=1
@@ -507,7 +530,7 @@ billing_suite() {
 # The two halves share nothing but the stack, so CI runs them as parallel jobs
 # on separate runners; `integration` runs both, one after the other.
 api_integration_checks() {
-  require_service "http://localhost:8080/health" "api" || return
+  require_service "$API_URL/health" "api" || return
   require_service "http://localhost:8025/api/v1/messages" "mailpit" || return
   require_suite_env || return
 
@@ -560,8 +583,8 @@ api_integration_checks() {
 }
 
 e2e_checks() {
-  require_service "http://localhost:8080/health" "api" || return
-  require_service "http://localhost:3000/" "web" || return
+  require_service "$API_URL/health" "api" || return
+  require_service "$WEB_URL/" "web" || return
   require_service "http://localhost:8025/api/v1/messages" "mailpit" || return
   require_suite_env || return
 
@@ -653,6 +676,125 @@ image_checks() {
   run "image: web boots" web_image_boots
 }
 
+# A local `integration` runs against servers of its own rather than the
+# developer's: an API on $TEST_API_PORT and a production build of the web app
+# on $TEST_WEB_PORT, both reading apps/api/.env.test, which points at its own
+# database (krypta_test). The dev stack's Redis, Garage and Mailpit are
+# shared; the suites use unique accounts and object names, and clearing the
+# rate limits between suites resets the developer's counters too, which is
+# harmless. The file is written fresh on every run from .env.example, so it
+# never drifts, with only the S3 key pair taken from apps/api/.env.
+write_test_env() {
+  local key secret
+  key="$(dotenv_value S3_ACCESS_KEY "$API/.env")"
+  secret="$(dotenv_value S3_SECRET_KEY "$API/.env")"
+  if [ -z "$key" ] || [ -z "$secret" ]; then
+    printf 'apps/api/.env has no S3 key pair; run ./scripts/ci.sh prepare first\n'
+    return 1
+  fi
+  {
+    printf '# Written by scripts/ci.sh for local integration runs; edits are lost.\n'
+    printf '# Change apps/api/.env.example instead.\n\n'
+    sed -e "s#^PORT=.*#PORT=$TEST_API_PORT#" \
+      -e 's#^\(DATABASE_URL=.*\)/krypta$#\1/krypta_test#' \
+      -e "s#^WEB_BASE_URL=.*#WEB_BASE_URL=http://localhost:$TEST_WEB_PORT#" \
+      -e "s#^WEBAUTHN_ORIGIN=.*#WEBAUTHN_ORIGIN=http://localhost:$TEST_WEB_PORT#" \
+      -e "s#^S3_ACCESS_KEY=.*#S3_ACCESS_KEY=$key#" \
+      -e "s#^S3_SECRET_KEY=.*#S3_SECRET_KEY=$secret#" \
+      "$API/.env.example"
+  } >"$API/.env.test"
+  grep -q '/krypta_test$' "$API/.env.test" || {
+    printf 'could not point .env.test at krypta_test; check DATABASE_URL in .env.example\n'
+    return 1
+  }
+}
+
+create_test_database() {
+  local exists
+  exists="$(docker compose -f "$COMPOSE" exec -T postgres \
+    psql -U krypta -d krypta -tAc "SELECT 1 FROM pg_database WHERE datname = 'krypta_test'")" || return 1
+  [ "$exists" = "1" ] && return 0
+  docker compose -f "$COMPOSE" exec -T postgres psql -U krypta -d krypta -qc 'CREATE DATABASE krypta_test'
+}
+
+wait_for() {
+  local url="$1" pid="$2" log="$3" i
+  for i in $(seq 1 90); do
+    curl -sf -o /dev/null "$url" && return 0
+    if ! kill -0 "$pid" 2>/dev/null; then
+      printf '%s exited before answering; last lines of %s:\n' "$url" "$log"
+      tail -n 20 "$log"
+      return 1
+    fi
+    sleep 1
+  done
+  printf '%s did not answer within 90s\n' "$url"
+  return 1
+}
+
+TEST_API_PID=""
+TEST_WEB_PID=""
+stop_test_servers() {
+  [ -n "$TEST_WEB_PID" ] && kill "$TEST_WEB_PID" 2>/dev/null && wait "$TEST_WEB_PID" 2>/dev/null
+  [ -n "$TEST_API_PID" ] && kill "$TEST_API_PID" 2>/dev/null && wait "$TEST_API_PID" 2>/dev/null
+  [ "$API_RUN_DIR" != "$API" ] && rm -rf "$API_RUN_DIR"
+  TEST_API_PID=""
+  TEST_WEB_PID=""
+  return 0
+}
+
+start_test_servers() {
+  require_port localhost 5433 postgres && require_port localhost 6379 redis || return 1
+  local port
+  for port in "$TEST_API_PORT" "$TEST_WEB_PORT"; do
+    if (exec 3<>"/dev/tcp/localhost/$port") 2>/dev/null; then
+      printf 'port %s is in use; the test servers need it free\n' "$port"
+      return 1
+    fi
+  done
+  write_test_env && create_test_database || return 1
+  (cd "$API" && cargo build --bin api) || return 1
+
+  # The API reads .env from its working directory and lets nothing in that
+  # file override the process environment. Run from apps/api it would read
+  # the developer's .env, Stripe keys included, so it runs from a directory
+  # whose only .env is the test one.
+  API_RUN_DIR="$(mktemp -d)"
+  ln -s "$API/.env.test" "$API_RUN_DIR/.env"
+  trap stop_test_servers EXIT
+  (cd "$API_RUN_DIR" && exec "$API/target/debug/api") >/tmp/krypta-test-api.log 2>&1 &
+  TEST_API_PID=$!
+  wait_for "http://localhost:$TEST_API_PORT/health" "$TEST_API_PID" /tmp/krypta-test-api.log || return 1
+
+  # NEXT_PUBLIC_API_BASE is compiled into the client bundle, so the web app
+  # is built for this API rather than reusing a build made for 8080.
+  local api_base="http://localhost:$TEST_API_PORT/api/v1"
+  (cd "$WEB" && NEXT_PUBLIC_API_BASE="$api_base" bun run build) || return 1
+  (cd "$WEB" && NEXT_PUBLIC_API_BASE="$api_base" exec bunx next start -p "$TEST_WEB_PORT") \
+    >/tmp/krypta-test-web.log 2>&1 &
+  TEST_WEB_PID=$!
+  wait_for "http://localhost:$TEST_WEB_PORT/" "$TEST_WEB_PID" /tmp/krypta-test-web.log || return 1
+
+  ENV_FILE="$API/.env.test"
+  API_URL="http://localhost:$TEST_API_PORT"
+  WEB_URL="http://localhost:$TEST_WEB_PORT"
+  export TEST_API_BASE="$API_URL"
+  export PLAYWRIGHT_BASE_URL="$WEB_URL"
+  export PLAYWRIGHT_API_BASE="$api_base"
+}
+
+# Both suites, against the test servers, which stop afterwards however the
+# suites end.
+local_integration() {
+  if ! run "integration: test servers up" start_test_servers; then
+    stop_test_servers
+    return
+  fi
+  api_integration_checks
+  e2e_checks
+  stop_test_servers
+}
+
 audit_checks() {
   run "rust: audit" cargo_audit "$API" "${CARGO_AUDIT_IGNORE[@]}"
   run "cli: audit"  cargo_audit "$CLI" ${CLI_AUDIT_IGNORE[@]+"${CLI_AUDIT_IGNORE[@]}"}
@@ -663,12 +805,12 @@ case "${1:-all}" in
   prepare) prepare_stack ;;
   static) static_checks ;;
   audit) audit_checks ;;
-  integration) api_integration_checks; e2e_checks ;;
+  integration) local_integration ;;
   integration-api) api_integration_checks ;;
   integration-e2e) e2e_checks ;;
   images) image_checks ;;
   version) run "versions: every manifest records ${2:-the same version}" check_versions "${2:-}" ;;
-  all) static_checks; audit_checks; api_integration_checks; e2e_checks ;;
+  all) static_checks; audit_checks; local_integration ;;
   *) echo "usage: $0 [prepare|static|audit|integration|integration-api|integration-e2e|images|version [vX.Y.Z]|all]" >&2; exit 2 ;;
 esac
 

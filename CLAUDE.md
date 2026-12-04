@@ -542,6 +542,31 @@ First time only, `bun run ci:prepare` (or `./scripts/ci.sh prepare`) writes
 `garage.toml`, starts the stack, creates the Garage bucket and key, and writes
 `apps/api/.env`; it changes nothing on a machine already set up.
 
+### Which stack and settings file is for what
+
+Four compose files and three settings files, each with one job. Running two
+that bind the same ports at once is the usual cause of a confusing failure.
+
+| What | Runs | Host ports | Reads | For |
+|---|---|---|---|---|
+| `docker-compose.dev.yml` | Postgres, Redis, Garage, Mailpit | 5433, 6379, 3900, 1025, 8025 | `garage.toml` | Daily work, and the services every check uses |
+| `apps/api/.env` | your `cargo run` API (8080) and `bun run dev` (3000) | | | Your development settings, yours to edit (Stripe keys included); `ci:prepare` writes it once from `.env.example` |
+| `apps/api/.env.test` | the API (8090) and a production web build (3010) that `ci:integration` starts and stops | 8090, 3010 | the dev stack, database `krypta_test` | Local integration runs; written fresh from `.env.example` on every run with only the S3 key pair copied, so never edit it |
+| `docker-compose.smoke.yml` | the whole stack from locally built images, own volumes | the dev ports plus 8080 and 3000 | `apps/api/.env` via `--env-file` | Checking the images work together; never alongside the dev stack or native servers, and never for production |
+| `docker-compose.yml` | production: Traefik, API, web, Postgres, Redis | 80, 443 | `infra/docker/.env` | A plain server |
+| `docker-compose.dokploy.yml` | the same stack without Traefik | none | `infra/docker/.env` | A Dokploy server, whose own proxy fronts it |
+
+GitHub's integration job is the one place `apps/api/.env` is the test
+configuration: it runs `ci:prepare` on a fresh runner, starts its own API on
+8080 and web build on 3000, then calls `ci.sh integration-api` and
+`integration-e2e`. Locally `ci:integration` (and plain `ci`) use the
+`.env.test` servers instead, so your dev servers, your `.env` and your data
+are left alone while it runs. It shares the dev stack's Redis, Garage and
+Mailpit: clearing the test rate limits resets yours too, and it empties
+Mailpit between suites. After a run, `apps/web/.next` holds the build made
+for the test API, so run `bun run build` again before a `next start` of your
+own.
+
 ### Running the checks
 
 `scripts/ci.sh` is the single definition of what passing means, and
@@ -551,7 +576,7 @@ and local runs cannot drift. Add a check to the script, not the workflow.
 ```bash
 bun run ci:static       # fmt, clippy, types, lint, unit tests, build; needs `bun run ci:prepare` to have run, because the unit tests open Postgres, Redis and the bucket
 bun run ci:audit        # cargo audit for each Cargo lockfile, and bun audit; needs nothing running, so run it before every push
-bun run ci:integration  # API integration + Playwright; needs `bun run ci:prepare` to have run, plus the API and web dev servers up
+bun run ci:integration  # API integration + Playwright, against test servers it starts on 8090 and 3010 (see below); needs `bun run ci:prepare` to have run
 bun run ci:images       # build both Docker images and boot each; needs Docker, Postgres and Redis
 bun run ci               # static, audit and integration
 ```
