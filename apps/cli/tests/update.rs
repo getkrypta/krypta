@@ -33,7 +33,7 @@ fn github(latest: &'static str) -> (String, common::Requests) {
     serve(move |request| {
         if request.starts_with("GET /releases/latest ") {
             let location =
-                format!("Location: https://github.com/snsnf/krypta/releases/tag/{latest}\r\n");
+                format!("Location: https://github.com/getkrypta/krypta/releases/tag/{latest}\r\n");
             http("302 Found", &location, "")
         } else if request.starts_with("GET /install ") {
             http("200 OK", "", SCRIPT)
@@ -189,7 +189,7 @@ fn a_tag_that_is_not_a_plain_version_is_refused() {
     ] {
         let (origin, _) = serve(move |_| {
             let location =
-                format!("Location: https://github.com/snsnf/krypta/releases/tag/{tag}\r\n");
+                format!("Location: https://github.com/getkrypta/krypta/releases/tag/{tag}\r\n");
             http("302 Found", &location, "")
         });
         let mut installer = Recording {

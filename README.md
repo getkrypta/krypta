@@ -278,7 +278,7 @@ puts it in `~/.krypta/bin` (`%USERPROFILE%\.krypta\bin` on Windows), adding
 that to your PATH. Read either one first at the same address without the
 pipe. Set `KRYPTA_VERSION=v0.2.0` for a particular release. Every binary also
 carries a build provenance attestation, so
-`gh attestation verify krypta-linux-x64 --repo snsnf/krypta` confirms it was
+`gh attestation verify krypta-linux-x64 --repo getkrypta/krypta` confirms it was
 built by this repository's release workflow from the tagged source. Or build
 it yourself:
 

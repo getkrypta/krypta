@@ -16,7 +16,7 @@
 set -euo pipefail
 
 main() {
-  local repo="snsnf/krypta"
+  local repo="getkrypta/krypta"
   local version="${KRYPTA_VERSION:-latest}"
   local install_dir="${KRYPTA_INSTALL:-$HOME/.krypta}"
   local bin_dir="$install_dir/bin"

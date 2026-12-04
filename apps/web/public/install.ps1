@@ -18,7 +18,7 @@ function Install-Krypta {
   $ProgressPreference = 'SilentlyContinue'
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-  $repo = 'snsnf/krypta'
+  $repo = 'getkrypta/krypta'
   $version = if ($env:KRYPTA_VERSION) { $env:KRYPTA_VERSION } else { 'latest' }
   $installDir = if ($env:KRYPTA_INSTALL) { $env:KRYPTA_INSTALL } else { Join-Path $env:USERPROFILE '.krypta' }
   $binDir = Join-Path $installDir 'bin'

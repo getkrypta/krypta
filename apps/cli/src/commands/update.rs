@@ -18,7 +18,7 @@ use ureq::Agent;
 
 use crate::server::use_environment_proxy;
 
-pub const RELEASES: &str = "https://github.com/snsnf/krypta/releases";
+pub const RELEASES: &str = "https://github.com/getkrypta/krypta/releases";
 #[cfg(not(windows))]
 pub const INSTALLER: &str = "https://getkrypta.com/install";
 #[cfg(windows)]
