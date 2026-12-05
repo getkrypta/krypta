@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { RatingField } from "@/components/rating-field"
+import { FormDateField } from "@/components/form-date-field"
+import { FormDropdownField } from "@/components/form-dropdown-field"
 import type { AnswerValue, FileAnswer } from "@/hooks/use-public-form-answers"
 import {
   decodeOtherAnswer,
@@ -27,12 +29,9 @@ import { autoDir } from "@/lib/text-direction"
 const TEXTAREA_CLASSES =
   "w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1.5 transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
 
-const SELECT_CLASSES =
-  "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
-
 /* An empty bordered box gives a respondent nothing to act on, so text fields
-   carry the `yourAnswer` placeholder. Date is the one exception: the browser
-   already renders its own dd/mm/yyyy hint. */
+   carry the `yourAnswer` placeholder, and the date and dropdown fields their
+   own (`pickDate`, `selectOption`). */
 
 /* A number question looked exactly like a text question. `type="number"` only
    shows its spinners on desktop, on hover, and never on a phone, so the field
@@ -221,26 +220,28 @@ export function FormQuestionField({
     )
   }
 
-  if (
-    question.type === "number" ||
-    question.type === "email" ||
-    question.type === "date"
-  ) {
+  if (question.type === "date") {
+    return (
+      <FormDateField
+        question={question}
+        value={typeof value === "string" ? value : undefined}
+        onChange={onChange}
+      />
+    )
+  }
+
+  if (question.type === "number" || question.type === "email") {
     return (
       <Input
-        // Numbers and dates hold no letters, so auto would force them ltr in
-        // an Arabic form; only an email address takes its own direction.
+        // A number holds no letters, so auto would force it ltr in an Arabic
+        // form; only an email address takes its own direction.
         dir={question.type === "email" ? textDir : undefined}
         id={question.id}
         type={question.type}
         inputMode={question.type === "number" ? "decimal" : undefined}
         required={question.required}
         placeholder={
-          question.type === "date"
-            ? undefined
-            : question.type === "number"
-              ? t("enterNumber")
-              : t("yourAnswer")
+          question.type === "number" ? t("enterNumber") : t("yourAnswer")
         }
         value={(value as string) ?? ""}
         className="form-theme-input form-theme-text"
@@ -261,22 +262,11 @@ export function FormQuestionField({
 
   if (question.type === "dropdown") {
     return (
-      <select
-        id={question.id}
-        required={question.required}
-        value={(value as string) ?? ""}
-        onChange={(e) => onChange(e.target.value)}
-        className={`${SELECT_CLASSES} form-theme-input form-theme-text`}
-      >
-        <option className="form-theme-text" value="" disabled>
-          {t("selectOption")}
-        </option>
-        {distinctOptions(question.options).map((opt) => (
-          <option className="form-theme-text" key={opt} value={opt} dir="auto">
-            {opt}
-          </option>
-        ))}
-      </select>
+      <FormDropdownField
+        question={question}
+        value={typeof value === "string" ? value : undefined}
+        onChange={onChange}
+      />
     )
   }
 

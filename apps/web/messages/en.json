@@ -21,6 +21,8 @@
     "yourAnswer": "Your answer",
     "enterNumber": "Enter a number",
     "selectOption": "Select an option",
+    "pickDate": "Pick a date",
+    "clearDate": "Clear date",
     "other": "Other",
     "otherAnswerFor": "Other answer for {question}",
     "clickToUpload": "Click to upload",

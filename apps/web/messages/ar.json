@@ -21,6 +21,8 @@
     "yourAnswer": "إجابتك",
     "enterNumber": "أدخل رقمًا",
     "selectOption": "اختر خيارًا",
+    "pickDate": "اختر تاريخًا",
+    "clearDate": "امسح التاريخ",
     "other": "أخرى",
     "otherAnswerFor": "إجابة أخرى عن {question}",
     "clickToUpload": "انقر للرفع",

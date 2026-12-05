@@ -257,6 +257,23 @@
     padding-inline: 0.875rem;
     padding-block: 0.625rem;
   }
+  /*
+   * The form's own popups (the dropdown's list, the date picker and its month
+   * and year lists) open inside the surface, but the shared Select and
+   * Popover paint with the app's popover and accent tokens, which the form
+   * theme does not set. Mapping them onto the form's card makes a popup read
+   * as a card of this form in either mode, with the highlight tinted by the
+   * form's accent rather than the app's grey.
+   */
+  .form-theme-surface .form-theme-popup {
+    --popover: var(--card);
+    --popover-foreground: var(--card-foreground);
+    --foreground: var(--card-foreground);
+    --muted-foreground: var(--card-muted-foreground);
+    --muted: color-mix(in srgb, var(--form-accent) 10%, var(--card));
+    --accent: color-mix(in srgb, var(--form-accent) 14%, var(--card));
+    --accent-foreground: var(--card-foreground);
+  }
   .form-theme-surface[data-form-mode="light"] .form-theme-input {
     background-color: transparent !important;
     color: var(--foreground) !important;

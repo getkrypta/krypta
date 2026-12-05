@@ -35,6 +35,19 @@ vi.mock("@/components/ui/checkbox", () => ({
   ),
 }))
 
+// The dropdown and date fields have tests of their own; here they only show
+// which one a question was routed to.
+vi.mock("@/components/form-dropdown-field", () => ({
+  FormDropdownField: ({ question }: { question: Question }) => (
+    <div data-field="dropdown" data-required={question.required ? "" : undefined} />
+  ),
+}))
+vi.mock("@/components/form-date-field", () => ({
+  FormDateField: ({ question }: { question: Question }) => (
+    <div data-field="date" data-required={question.required ? "" : undefined} />
+  ),
+}))
+
 import { FormQuestionField, optionShortcutIndex } from "./form-question-field"
 import { FormLanguageContext } from "../lib/form-i18n"
 import type { Question } from "@krypta/crypto"
@@ -146,8 +159,8 @@ describe("FormQuestionField", () => {
     expect(markup).toContain('required=""')
   })
 
-  it("renders number/email/date as a native input of the matching type", () => {
-    for (const type of ["number", "email", "date"] as const) {
+  it("renders number/email as a native input of the matching type", () => {
+    for (const type of ["number", "email"] as const) {
       const markup = renderToStaticMarkup(
         <FormQuestionField
           {...baseProps({ id: `q-${type}`, type, label: type })}
@@ -157,21 +170,25 @@ describe("FormQuestionField", () => {
     }
   })
 
-  it("renders dropdown as a select with a placeholder and every option", () => {
-    const markup = renderToStaticMarkup(
+  it("draws dropdown and date with the form's own fields, never the browser's", () => {
+    const dropdown = renderToStaticMarkup(
       <FormQuestionField
         {...baseProps({
           id: "q-dropdown",
           type: "dropdown",
           label: "Country",
           options: ["Lebanon", "France"],
+          required: true,
         })}
       />
     )
-    expect(markup).toContain("<select")
-    expect(markup).toContain("Select an option")
-    expect(markup).toContain("Lebanon")
-    expect(markup).toContain("France")
+    expect(dropdown).toContain('data-field="dropdown" data-required=""')
+    expect(dropdown).not.toContain("<select")
+    const date = renderToStaticMarkup(
+      <FormQuestionField {...baseProps({ id: "q-date", type: "date", label: "When" })} />
+    )
+    expect(date).toContain('data-field="date"')
+    expect(date).not.toContain('type="date"')
   })
 
   it("renders every option for multiple_choice as a radio group", () => {
@@ -375,9 +392,6 @@ describe("selected-option treatment", () => {
     const text = arabic({ id: "t", type: "short_text", label: "Name" })
     expect(text).toContain('placeholder="إجابتك"')
     expect(text).not.toContain("Your answer")
-    const dropdown = arabic({ id: "d", type: "dropdown", label: "Pick", options: ["x"] })
-    expect(dropdown).toContain("اختر خيارًا")
-    expect(dropdown).not.toContain("Select an option")
   })
 
   it("numbers Focus option badges for an Arabic form, where letters cannot be typed", () => {
@@ -438,13 +452,11 @@ describe("selected-option treatment", () => {
       )
       expect(typed).toContain('dir="auto"')
     }
-    // Numbers and dates hold no letters, so auto would force them ltr.
-    for (const type of ["number", "date"] as const) {
-      const typed = renderToStaticMarkup(
-        <FormQuestionField {...baseProps({ id: "x", type, label: "x" })} value="12" />
-      )
-      expect(typed).not.toContain('dir="auto"')
-    }
+    // A number holds no letters, so auto would force it ltr.
+    const typed = renderToStaticMarkup(
+      <FormQuestionField {...baseProps({ id: "x", type: "number", label: "x" })} value="12" />
+    )
+    expect(typed).not.toContain('dir="auto"')
   })
 
   it("lets each option's text set its own direction", () => {

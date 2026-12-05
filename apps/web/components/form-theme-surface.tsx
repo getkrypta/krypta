@@ -1,6 +1,12 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react"
 import type { FormTheme } from "@krypta/crypto"
 import {
   DEFAULT_FORM_BUNDLED_FONTS,
@@ -42,6 +48,19 @@ interface FormThemeSurfaceProps {
   applyLanguage?: boolean
 }
 
+/*
+ * The surface element, for popups to open inside. A select list or a date
+ * picker portalled to <body> would leave the surface, and with it the form's
+ * colours, fonts and direction, so the form's own popups pass this to their
+ * portal. Null outside a surface (and during the first render), where they
+ * fall back to <body>.
+ */
+const FormPortalContext = createContext<HTMLElement | null>(null)
+
+export function useFormPortalContainer(): HTMLElement | null {
+  return useContext(FormPortalContext)
+}
+
 const TYPOGRAPHY_ROLES = ["header", "question", "text"] as const
 
 /** Splits a joined font key back into families, tolerating the empty case. */
@@ -59,6 +78,7 @@ export function FormThemeSurface({
   const [catalog, setCatalog] = useState<readonly FontCatalogEntry[] | null>(
     null
   )
+  const [surface, setSurface] = useState<HTMLDivElement | null>(null)
   const [fontFailures, setFontFailures] = useState<Set<string>>(() => new Set())
   const theme = normalizeFormTheme(rawTheme)
   // Off for app chrome (the builder, a member reading a form): it follows the
@@ -156,6 +176,7 @@ export function FormThemeSurface({
 
   return (
     <div
+      ref={setSurface}
       data-testid="form-theme-surface"
       dir={formDirection(language)}
       lang={language}
@@ -164,10 +185,12 @@ export function FormThemeSurface({
       style={getFormThemeStyle(themedSurface, renderMode)}
       {...getFormVariantAttributes(themedSurface)}
     >
-      {/* Base UI reads direction from its own provider, not from the DOM, and
-          its menus and popovers render in portals outside this div; without
-          this they would open left to right on an Arabic form. */}
+      {/* Base UI reads direction from its own provider, not from the DOM, so
+          its menus and popovers need this even when they open inside this div
+          (the form's own popups do, through FormPortalContext); without it
+          they would open left to right on an Arabic form. */}
       <DirectionProvider direction={formDirection(language)}>
+        <FormPortalContext value={surface}>
         <FormLanguageContext value={language}>
           {fontError && (
             <p className="sr-only" role="status">
@@ -176,6 +199,7 @@ export function FormThemeSurface({
           )}
           {children}
         </FormLanguageContext>
+        </FormPortalContext>
       </DirectionProvider>
     </div>
   )

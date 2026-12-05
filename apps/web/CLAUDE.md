@@ -67,8 +67,19 @@ Dropdowns in the app are the shadcn Select (`components/ui/select.tsx`, Base
 UI underneath): a button and a portalled list, not a native `<select>`, so
 Playwright's `selectOption` cannot drive them. Use `choose(trigger, label)`
 from `e2e/fixtures.ts`, and assert the shown label with `toHaveText`, not
-`toHaveValue`. The respondent's dropdown question is the one native select
-left, because a portalled list would escape the form's themed surface.
+`toHaveValue`. The respondent's dropdown and date questions are the same
+Select and a calendar popover (`components/form-dropdown-field.tsx`,
+`components/form-date-field.tsx`); there is no native select or date input
+left on a form. Their popups open inside the form surface rather than in
+`<body>`, so they keep the form's colours, fonts and direction:
+`FormThemeSurface` hands its element out through `useFormPortalContainer`,
+which those fields pass to the portal's `container`. A new popup on a form
+must do the same, and `.form-theme-popup` in `globals.css` maps the popup's
+tokens onto the form's card. A date answer is still the `YYYY-MM-DD` string
+the native input wrote, built from the local day (`lib/form-date-answer.ts`).
+The calendar itself (`components/form-date-calendar.tsx`, react-day-picker
+and its date functions) loads on the first open of a date field, so a form
+without one never downloads it; keep it behind that dynamic import.
 
 `waitForInteractive` waits for `networkidle`, so it cannot settle against a page
 that never stops requesting. If it times out, suspect a render loop in the page
@@ -537,7 +548,7 @@ answer carry `dir="auto"`, so an Arabic answer in an English dashboard reads
 right to left with its punctuation at the correct end; Latin text is
 unaffected. Respondent *inputs* take `dir="auto"` only once they hold text,
 because HTML resolves an empty auto field to ltr rather than to its parent,
-which would push an Arabic form's placeholder left; number and date inputs
+which would push an Arabic form's placeholder left; number inputs
 never take it. **Respondent components use logical classes** (`ms-`, `ps-`,
 `start-`, `text-start`), never `ml-`/`left-`/`text-left`, and
 `components.json` sets `"rtl": true` so shadcn components arrive that way;
@@ -545,8 +556,8 @@ existing ones were converted with `shadcn migrate rtl`, except the tab
 indicator, whose `--active-tab-left` is a physical offset by Base UI's design
 and so stays `left-`. `FormThemeSurface` provides Base UI's
 `DirectionProvider`, which sets positioning and keyboard direction for Base
-UI components; a popup portalled to `<body>` would still need `dir` on its
-portal, and no respondent page uses one yet. **Search folds Arabic spelling
+UI components, and the form's own popups open inside the surface (see
+"Writing e2e tests"), so they inherit `dir` and `lang` from it. **Search folds Arabic spelling
 variants** (`normalizeForSearch` in `lib/response-search.ts`: hamza and madda
 marks, tatweel, dagger alef, harakat, taa marbuta, alef maqsura and the
 Persian yeh and kaf), and the CSV export starts with a byte-order mark
