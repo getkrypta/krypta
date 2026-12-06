@@ -76,13 +76,18 @@ function LockCard({
       onSubmit={handleSubmit}
       className="w-full max-w-md rounded-2xl border border-border bg-card p-8"
     >
-      <span className="form-theme-accent-text flex size-10 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--form-accent)_12%,transparent)]">
+      <span className="form-theme-accent-text mx-auto flex size-10 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--form-accent)_12%,transparent)]">
         <HugeiconsIcon icon={LockPasswordIcon} size={20} strokeWidth={1.8} />
       </span>
-      <h1 className="form-theme-header mt-5 font-medium text-balance">
+      {/*
+       * The question font, not the header font: a header face is often a
+       * display family with one regular weight, which turns a short prompt
+       * like this one thin. The question font is the form's reading face.
+       */}
+      <h1 className="form-theme-question mt-5 text-center font-semibold text-balance">
         {t("lockTitle")}
       </h1>
-      <p className="form-theme-text mt-2 text-pretty text-muted-foreground">
+      <p className="form-theme-text mt-2 text-center text-pretty text-muted-foreground">
         {expired ? t("lockExpired") : t("lockHint")}
       </p>
       <label
