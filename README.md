@@ -21,6 +21,19 @@ The server stores ciphertext, moves ciphertext, and has no key to open any of
 it. Not the operator, not an administrator, not someone holding a database
 dump.
 
+<p align="center"><img src="docs/images/builder.png" alt="The krypta builder: a feedback form being edited, with a rating question selected and the Appearance panel open beside it."></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/form.png" alt="A respondent filling in the form: four of five stars and two sessions ticked."></td>
+    <td width="50%"><img src="docs/images/responses.png" alt="The responses summary: an average of 4.3 out of 5 and a chart of the sessions people joined."></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>What a respondent sees. Answers are sealed in this browser before they are sent.</sub></td>
+    <td align="center"><sub>What the owner sees. The summary is worked out in the owner's browser, from answers only the form's members can open.</sub></td>
+  </tr>
+</table>
+
 **Contents**&nbsp;&nbsp;
 [What we can see](#what-we-can-and-cannot-see) &middot;
 [Features](#features) &middot;
