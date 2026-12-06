@@ -10,7 +10,7 @@
     },
     "apps/web": {
       "name": "krypta-web",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "@animate-ui/react": "^2.4.6",
         "@base-ui/react": "^1.9.0",
@@ -190,7 +190,7 @@
     },
     "packages/crypto": {
       "name": "@krypta/crypto",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "devDependencies": {
         "@noble/post-quantum": "0.7.1",
         "@types/libsodium-wrappers-sumo": "^0.8.2",
