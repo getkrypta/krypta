@@ -62,6 +62,17 @@ pub async fn upload_attachment(
         return Err(ApiError::PayloadTooLarge);
     }
 
+    // Before anything is reserved or stored: a locked form takes no file from
+    // a request that has not got past its password.
+    crate::forms::password_lock::require(
+        &mut state,
+        form_id,
+        uploader.as_ref(),
+        &headers,
+        crate::forms::password_lock::EditToken::Admits,
+    )
+    .await?;
+
     let attachment_id = Uuid::now_v7();
     let byte_size = i64::try_from(bytes.len()).map_err(|_| ApiError::PayloadTooLarge)?;
     let uploaded_by = match uploader {
@@ -415,7 +426,9 @@ pub async fn download_attachment(
 pub async fn download_header_image(
     State(mut state): State<AppState>,
     ClientIp(client_ip): ClientIp,
+    session: Option<SessionUser>,
     ApiPath(form_id): ApiPath<Uuid>,
+    headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let allowed = crate::rate_limit::check_rate_limit(
         &mut state.redis,
@@ -428,6 +441,15 @@ pub async fn download_header_image(
     if !allowed {
         return Err(ApiError::RateLimited);
     }
+
+    let gate = crate::forms::password_lock::require(
+        &mut state,
+        form_id,
+        session.as_ref(),
+        &headers,
+        crate::forms::password_lock::EditToken::Admits,
+    )
+    .await?;
 
     let attachment_id = sqlx::query_scalar!(
         "SELECT a.id
@@ -452,9 +474,18 @@ pub async fn download_header_image(
         ApiError::NotFound
     })?;
 
-    Ok((
+    // A locked form's header was let through on something this request
+    // carried, so no shared cache may keep it for the next caller.
+    let mut response = (
         [(header::CONTENT_TYPE, "application/octet-stream".to_string())],
         bytes,
     )
-        .into_response())
+        .into_response();
+    if gate.locked {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static("private, no-store"),
+        );
+    }
+    Ok(response)
 }

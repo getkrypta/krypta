@@ -50,12 +50,13 @@ export async function apiFetch<T>(
 
 export async function apiUploadBytes<T>(
   path: string,
-  bytes: Uint8Array
+  bytes: Uint8Array,
+  headers: Record<string, string> = {}
 ): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     credentials: "include",
-    headers: { "Content-Type": "application/octet-stream" },
+    headers: { "Content-Type": "application/octet-stream", ...headers },
     // Uint8Array is valid BodyInit at runtime; this TS lib version doesn't structurally accept it.
     body: bytes as BodyInit,
   })
@@ -96,8 +97,14 @@ export async function apiFetchWithStatus<T>(
   return { status: res.status, data: body.data as T }
 }
 
-export async function apiDownloadBytes(path: string): Promise<Uint8Array> {
-  const res = await fetch(`${API_BASE}${path}`, { credentials: "include" })
+export async function apiDownloadBytes(
+  path: string,
+  headers: Record<string, string> = {}
+): Promise<Uint8Array> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    credentials: "include",
+    headers,
+  })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     throw new ApiClientError(

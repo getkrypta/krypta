@@ -73,3 +73,16 @@ fn pin_matches_and_verifies() {
     assert!(!matches_form_key_pin(pin, &account, "another-form-id", fp));
     assert!(!matches_form_key_pin("***", &account, id, fp));
 }
+
+#[test]
+fn form_access_verifiers_match() {
+    let v = vectors();
+    let cases = v["formAccess"]["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for c in cases {
+        assert_eq!(
+            derive_form_access_verifier(s(&c["formId"]), s(&c["password"])).unwrap(),
+            s(&c["verifier"])
+        );
+    }
+}

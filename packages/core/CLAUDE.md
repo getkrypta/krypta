@@ -63,7 +63,8 @@ too, and described in `packages/crypto/CLAUDE.md`.
 - No product logic. Anything a mail or chat client would not need belongs in
   that product's crate, as the forms logic is in krypta-forms-core. The
   derivations a product builds its own keys from are public here
-  (`derive_subkey`, `keyed_tag`, `domain_digest`, `tags_match`), so a product
+  (`derive_subkey`, `keyed_tag`, `domain_digest`, `tags_match`, and
+  `derive_text_salt` and `derive_verifier` for a product's own password), so a product
   crate never needs the raw bytes of a key: do not add an accessor for them.
 - No caller passes a seed or a nonce. Randomness comes from the operating
   system inside the crate, so a caller cannot reuse a nonce by accident. In

@@ -1236,3 +1236,42 @@ edit would break by accident:
   `FormAccess::load_for_update`, the same order `update_form` uses. A Viewer is
   refused with `404`, like everything else that must not reveal a form exists.
   A first write racing another returns `409` rather than retrying.
+
+## Password-locked forms
+
+`forms.access_password_hash`, `access_generation` and `lock_ciphertext`
+(migration `0036`), the gate and the unlock route in
+`src/forms/password_lock.rs`. It is server-enforced access control, not
+encryption, and `SECURITY.md` says so; keep it that way. Five things a future
+edit would break by accident:
+
+- **One gate, four callers.** `get_form_public`, `submit_response`,
+  `upload_attachment` and `download_header_image` go through
+  `password_lock::check`/`require` (the public fetch calls `admits` on its own
+  read, so the lock screen it serves belongs to the password it checked).
+  `update_response` is deliberately not gated: the edit token already proves
+  the caller got in. A new public route that serves or accepts anything for a
+  form must call the gate too. The bypasses are an active member's session
+  (any role), an `X-Form-Pass` whose Redis value is this form and its current
+  generation, and an `X-Response-Token` for a response of this form. The
+  token admits on the public fetch, the header image and uploads, which the
+  edit page needs, and never on submission (`EditToken::Ignored`): an edit
+  link revises one answer, it is not a way to send new ones without the
+  password.
+- **The pass is bound to `access_generation`, not `version`.** Set, change and
+  remove all bump it in `update_form`'s one statement, which is what ends
+  every outstanding pass; `version` moves on every edit and would end passes
+  on a typo fix. Redis holds `form_pass:<sha256 of pass>` only.
+- **Order in `submit_response` and `unlock_form`.** Submission runs the
+  per-source limit, then the gate, then the shared per-form limit, so a
+  refused request never spends the budget every respondent shares. Unlock
+  shape-checks the verifier, then both limits, then reads the form and spends
+  Argon2: no Argon2 work before a limit. `update_form` checks edit rights
+  through the pool before hashing a new verifier, for the same reason.
+- **A locked public fetch is `200 { locked, lock_ciphertext }` and nothing
+  else**, while the other three routes answer `403 form_locked`. The lock
+  screen is the theme alone under the link key; the title is not in it.
+  `lock_ciphertext` alone in a PATCH is written only while the form is locked,
+  so an unlocked form never carries a stale one.
+- **The header image of a locked form is `Cache-Control: private,
+  no-store`**, since it was let through on something the request carried.

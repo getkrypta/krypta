@@ -44,7 +44,9 @@ export default function EditResponsePage() {
     uploadingIds,
     uploadErrors,
     missingRequired,
-  } = usePublicFormAnswers(formId, publicKey)
+  } = usePublicFormAnswers(formId, publicKey, false, undefined, {
+    editToken: token,
+  })
   const visible = visibleQuestions(questions, answers)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -57,7 +59,12 @@ export default function EditResponsePage() {
   const t = formTranslator(normalizeFormLanguage(theme.language))
   const [schemaKey, setSchemaKey] = useState<string | null>(null)
   const [hasHeaderImage, setHasHeaderImage] = useState(false)
-  const headerImageUrl = useHeaderImage(formId, schemaKey, hasHeaderImage)
+  const headerImageUrl = useHeaderImage(
+    formId,
+    schemaKey,
+    hasHeaderImage,
+    token
+  )
 
   useEffect(() => {
     ;(async () => {
@@ -71,10 +78,13 @@ export default function EditResponsePage() {
           return
         }
         setToken(token)
+        // The edit token stands in for a pass on a password-locked form:
+        // only someone who already got in can hold one.
         const form = await loadPublicForm(
           formId,
           key,
-          readFragmentParam(window.location.hash, "pk")
+          readFragmentParam(window.location.hash, "pk"),
+          token
         )
         setSchemaKey(key)
         setHasHeaderImage(form.headerImage)

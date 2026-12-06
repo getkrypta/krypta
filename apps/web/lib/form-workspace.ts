@@ -68,6 +68,8 @@ interface FormWorkspace {
   maxResponses: number | null
   notifyOnResponse: boolean
   hasHeaderImage: boolean
+  /** A password is required before the public form opens. */
+  accessLocked: boolean
   responses: WorkspaceResponse[]
   /**
    * The responses that did not decrypt, or decrypted to something that is not
@@ -108,6 +110,7 @@ interface FormWire {
   notify_on_response: boolean
   version: number
   header_image?: boolean
+  access_locked?: boolean
   answer_key_ciphertext?: string | null
 }
 
@@ -186,6 +189,7 @@ export async function loadFormDefinition(
     maxResponses: form.max_responses,
     notifyOnResponse: form.notify_on_response,
     hasHeaderImage: form.header_image === true,
+    accessLocked: form.access_locked === true,
     answerKey: openAnswerKey(form.answer_key_ciphertext, formPrivateKey),
   }
 }

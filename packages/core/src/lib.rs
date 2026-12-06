@@ -22,8 +22,8 @@ mod wrap;
 
 pub use account_key::{
     canonical_email, derive_auth_verifier, derive_recovery_salt, derive_recovery_verifier,
-    derive_unlock_key, derive_vault_salt, generate_account_key, unwrap_account_key,
-    wrap_account_key,
+    derive_text_salt, derive_unlock_key, derive_vault_salt, derive_verifier, generate_account_key,
+    unwrap_account_key, wrap_account_key,
 };
 pub use base32::{encode_base32, normalize_base32};
 pub use encoding::is_js_whitespace;

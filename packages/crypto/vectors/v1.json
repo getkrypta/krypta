@@ -159,6 +159,30 @@
     "fingerprint": "R1JQupiX998vaR-KTbtUNQ83X_l9VzZxsxZfq-e_C18",
     "pin": "1oouEBUg-k0nmteT0PmB4eJJLcE4NQsz4yAKQb1FUsE"
   },
+  "formAccess": {
+    "cases": [
+      {
+        "formId": "0192f5a0-7c1e-4b3a-9d2f-5e6a7b8c9d0e",
+        "password": "correct horse battery staple",
+        "verifier": "fh11gEN0z6jxuNGylgTY1gxNdHNwS9fkBxW-wjRGVNk"
+      },
+      {
+        "formId": "4c1f6a3e-2b7d-4e9a-8f05-1d3c5b7a9e2f",
+        "password": "correct horse battery staple",
+        "verifier": "95ufzlfzo5aRn--bL-sj3JgKHUWIUEQGT1RaiqiG6Mo"
+      },
+      {
+        "formId": "0192f5a0-7c1e-4b3a-9d2f-5e6a7b8c9d0e",
+        "password": "كلمة المرور السرية",
+        "verifier": "YS59d7q9FmICfy8TbTcCXXUlHOcXxjkgzQ_kO0_mifE"
+      },
+      {
+        "formId": "0192f5a0-7c1e-4b3a-9d2f-5e6a7b8c9d0e",
+        "password": "  correct horse battery staple  ",
+        "verifier": "Iy0xKF5Ypsm4cVSS9U0KVn8M2eNojRZIkQ8p1WXbUiE"
+      }
+    ]
+  },
   "wrap": {
     "key": "KCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4_QEFCQ0RFRkc",
     "rawKey": "PD0-P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWls",

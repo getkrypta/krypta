@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { sealBoxBytes, type Question } from "@krypta/crypto"
-import { apiUploadBytes } from "@/lib/api"
+import { ApiClientError, apiUploadBytes } from "@/lib/api"
+import { formAccessHeaders } from "@/lib/form-pass"
 import {
   clearDraft,
   loadDraft,
@@ -52,7 +53,14 @@ export function usePublicFormAnswers(
   formId: string,
   publicKey: string | null,
   persistDraft = false,
-  questions: Question[] = NO_QUESTIONS
+  questions: Question[] = NO_QUESTIONS,
+  /*
+   * How an upload gets through a password-locked form's gate: the edit page's
+   * token, and a call when the gate turns the upload away (the pass expired,
+   * or the password changed while the form was open). The answers stay as
+   * they are; the page asks for the password again.
+   */
+  access: { editToken?: string | null; onLocked?: () => void } = {}
 ) {
   /*
    * Restored during the first render rather than in an effect, so the fields
@@ -227,7 +235,8 @@ export function usePublicFormAnswers(
       const sealed = sealBoxBytes(new Uint8Array(buffer), publicKey)
       const { attachment_id } = await apiUploadBytes<{ attachment_id: string }>(
         `/forms/${formId}/attachments`,
-        sealed
+        sealed,
+        formAccessHeaders(formId, access.editToken ?? null)
       )
       setAnswers((a) => ({
         ...a,
@@ -238,7 +247,10 @@ export function usePublicFormAnswers(
           size: file.size,
         },
       }))
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiClientError && error.code === "form_locked") {
+        access.onLocked?.()
+      }
       setUploadErrors((prev) => ({
         ...prev,
         [qid]: "uploadFailed",

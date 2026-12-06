@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT access_password_hash, access_generation\n         FROM forms WHERE id = $1 AND deletion_started_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "access_password_hash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "forms",
+            "name": "access_password_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "access_generation",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "forms",
+            "name": "access_generation"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "95802763bf991e2c5f9058bca3c13ca369c081e80c9095f72fb42dd1042d674f"
+}

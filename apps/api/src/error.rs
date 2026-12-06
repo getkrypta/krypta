@@ -107,6 +107,11 @@ pub enum ApiError {
     Conflict,
     #[error("form closed")]
     FormClosed,
+    /// The form asks for a password and the request carried nothing that gets
+    /// past it, or the password given was wrong. One answer for both, so a
+    /// caller learns only that this form wants a password.
+    #[error("form locked")]
+    FormLocked,
     /// An admin tried to delete an account that is still paying. Deletion
     /// removes the local subscription row but cannot cancel anything at
     /// Stripe, so the account would go on being charged with no account left
@@ -159,6 +164,11 @@ impl IntoResponse for ApiError {
                 StatusCode::CONFLICT,
                 "form_closed",
                 "Form is closed".to_string(),
+            ),
+            ApiError::FormLocked => (
+                StatusCode::FORBIDDEN,
+                "form_locked",
+                "This form needs a password".to_string(),
             ),
             ApiError::CheckoutInProgress => (
                 StatusCode::CONFLICT,

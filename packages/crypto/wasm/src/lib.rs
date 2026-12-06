@@ -236,6 +236,13 @@ pub fn matches_form_key_pin(
         .unwrap_or(false)
 }
 
+// In this module, not the forms one, because a respondent's page derives it
+// and respondent pages load only this module.
+#[wasm_bindgen(js_name = deriveFormAccessVerifier)]
+pub fn derive_form_access_verifier(form_id: &str, password: &str) -> Result<String, JsError> {
+    krypta_forms_core::derive_form_access_verifier(form_id, password).map_err(generic)
+}
+
 #[wasm_bindgen(js_name = passkeyPrfSalt)]
 pub fn passkey_prf_salt() -> Vec<u8> {
     krypta_core::passkey_prf_salt().to_vec()

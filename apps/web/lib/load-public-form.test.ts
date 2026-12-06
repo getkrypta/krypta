@@ -12,7 +12,11 @@ vi.mock("@krypta/crypto", async (importOriginal) => ({
 }))
 
 import { formKeyCommitment, generateSealKeyPair } from "@krypta/crypto"
-import { FormKeyMismatchError, loadPublicForm } from "./load-public-form"
+import {
+  FormKeyMismatchError,
+  FormLockedError,
+  loadPublicForm,
+} from "./load-public-form"
 import { ensureSodiumReady } from "./sodium-ready"
 
 describe("loadPublicForm", () => {
@@ -153,8 +157,43 @@ describe("loadPublicForm", () => {
       await servedForm(attacker.publicKey, attacker.publicKey)
 
       await expect(
-        loadPublicForm("form-id", "schema-key", formKeyCommitment(owner.publicKey))
+        loadPublicForm(
+          "form-id",
+          "schema-key",
+          formKeyCommitment(owner.publicKey)
+        )
       ).rejects.toBeInstanceOf(FormKeyMismatchError)
+    })
+  })
+
+  describe("a password-locked form", () => {
+    it("opens only the lock screen's theme, and nothing else", async () => {
+      mocks.apiFetch.mockResolvedValue({
+        locked: true,
+        lock_ciphertext: "encrypted-lock-screen",
+      })
+      mocks.decryptWithKey.mockReturnValue(
+        JSON.stringify({ language: "ar", accentColor: "#123456" })
+      )
+      const failure = await loadPublicForm("form-id", "schema-key", null).catch(
+        (error: unknown) => error
+      )
+      expect(failure).toBeInstanceOf(FormLockedError)
+      expect((failure as FormLockedError).theme.language).toBe("ar")
+      expect(mocks.decryptWithKey).toHaveBeenCalledTimes(1)
+      expect(mocks.decryptWithKey).toHaveBeenCalledWith(
+        "encrypted-lock-screen",
+        "schema-key"
+      )
+    })
+
+    it("sends the edit link's token so an edit is not asked again", async () => {
+      await loadPublicForm("form-id", "schema-key", null, "edit-token").catch(
+        () => undefined
+      )
+      expect(mocks.apiFetch).toHaveBeenCalledWith("/forms/form-id/public", {
+        headers: { "X-Response-Token": "edit-token" },
+      })
     })
   })
 })

@@ -85,6 +85,7 @@ import { sealAnswerKey } from "@/lib/quiz-sealing"
 import { ensureAccountSharingKey } from "@/lib/account-sharing-key"
 import { csvCell, csvDocument } from "@/lib/csv"
 import { loadFormWorkspace } from "@/lib/form-workspace"
+import { formAccessVerifier, sealLockScreen } from "@/lib/form-lock"
 import {
   createFormMutationQueue,
   serializeDraftForClipboard,
@@ -149,6 +150,7 @@ export default function FormDetailPage() {
   const [maxResponses, setMaxResponses] = useState<number | null>(null)
   const [formDataKey, setFormDataKey] = useState<string | null>(null)
   const [hasHeaderImage, setHasHeaderImage] = useState(false)
+  const [accessLocked, setAccessLocked] = useState(false)
   const [headerImageBusy, setHeaderImageBusy] = useState(false)
   const [headerImageError, setHeaderImageError] = useState<string | null>(null)
   const headerImageUrl = useHeaderImage(formId, formDataKey, hasHeaderImage)
@@ -244,6 +246,7 @@ export default function FormDetailPage() {
         mutationQueueRef.current = mutationQueue
         setFormDataKey(workspace.formDataKey)
         setHasHeaderImage(workspace.hasHeaderImage)
+        setAccessLocked(workspace.accessLocked)
         setFormPrivateKey(workspace.formPrivateKey)
         setFormRole(workspace.role)
         setLoadIdentity({ formId, userId: expectedUserId, status: "ready" })
@@ -369,6 +372,12 @@ export default function FormDetailPage() {
       title_ciphertext: encryptWithKey(title, formDataKey),
       schema_ciphertext: encryptWithKey(JSON.stringify(schema), formDataKey),
       allow_response_editing: allowResponseEditing,
+      // A locked form's password screen wears the form's theme, so the copy
+      // of the theme it reads is rewritten with every save that could have
+      // changed it.
+      ...(accessLocked
+        ? { lock_ciphertext: sealLockScreen(theme, formDataKey) }
+        : {}),
       // Same write, same version as the questions it describes. Omitted when
       // the form has no key, which leaves the stored one untouched.
       ...(nextAnswerKey
@@ -453,6 +462,33 @@ export default function FormDetailPage() {
         setMaxResponses(previous)
       }
       handleMutationError(error)
+    }
+  }
+
+  /*
+   * Sets, changes or removes the form password. The password itself never
+   * leaves this page: the server gets a value derived from it, and checks
+   * respondents' derivations against that. Rethrows so the panel can keep
+   * what was typed when the save fails.
+   */
+  async function handleAccessPasswordChange(password: string | null) {
+    if (!formDataKey) throw new Error("Form access is not ready")
+    setError(null)
+    try {
+      if (password === null) {
+        await saveFormPatch({ access_password: null })
+        setAccessLocked(false)
+      } else {
+        const verifier = await formAccessVerifier(formId, password)
+        await saveFormPatch({
+          access_password: { verifier },
+          lock_ciphertext: sealLockScreen(theme, formDataKey),
+        })
+        setAccessLocked(true)
+      }
+    } catch (error) {
+      handleMutationError(error)
+      throw error
     }
   }
 
@@ -1389,6 +1425,8 @@ export default function FormDetailPage() {
               onClosesAtChange={handleClosesAtChange}
               maxResponses={maxResponses}
               onMaxResponsesChange={handleMaxResponsesChange}
+              accessLocked={accessLocked}
+              onAccessPasswordChange={handleAccessPasswordChange}
               quizEnabled={answerKey?.enabled === true}
               onQuizEnabledChange={handleQuizEnabledChange}
               canEdit={canEdit}

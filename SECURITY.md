@@ -134,6 +134,9 @@ to function at all, and pretending otherwise would be dishonest:
   server cannot read is a limit it cannot enforce.
 - Whether a form is accepting responses, and who collaborates on it in what
   role.
+- Whether a form asks for a password, and how many times that password has
+  been set, changed or removed. The password itself never reaches the server
+  (see "Password-locked forms" below).
 - Whether quiz mode has ever been saved on a form (switching it off keeps the
   encrypted key, so the stored key looks the same whether quiz mode is on or
   off, though grades are only saved while it is on), and when and how many
@@ -149,6 +152,41 @@ to function at all, and pretending otherwise would be dishonest:
 - On an instance that bills, each account's plan, its subscription status and
   how many responses it received this month. Payment details stay with Stripe
   and never reach the instance.
+
+## Password-locked forms
+
+An owner or editor can require a password before anyone opens or fills in a
+form. This is access control that the server enforces. It is not encryption,
+and it changes nothing about how the form is encrypted: the questions and
+answers are protected by the key in the link exactly as before, and the
+password is a second thing a respondent has to hold.
+
+- The server never receives the password. The browser derives a check value
+  from it (Argon2id with the same cost as an account password, salted by the
+  form's id, then BLAKE2b) and sends only that. The server stores an Argon2id
+  hash of the check value.
+- A correct password buys a pass: 32 random bytes, of which the server keeps
+  only a SHA-256 hash, for 12 hours. The browser keeps the pass in the tab's
+  session storage and sends it in a request header. No cookie is set.
+  Setting, changing or removing the password ends every pass issued before.
+- Without a pass, a locked form serves only its look (its theme, encrypted
+  under the link key) so the password page can match it. Submitting, uploading
+  a file and fetching the header image are refused. Collaborators signed in to
+  the form are let through without the password. A respondent holding the
+  edit link of a response they already submitted can open the form and revise
+  that response without it, but not submit a new one.
+
+What it does not do:
+
+- An operator, or anyone who can write the database or the Redis store, can
+  bypass it. The content stays exactly as protected as the link key always
+  made it.
+- A weak password can be cracked offline from a database dump, by computing
+  the check value for each guess and comparing. Choose one that is not short
+  or guessable.
+- Anyone who has opened the form once can keep what they saw. Changing the
+  password stops new visits, not copies.
+- It does not hide that a form exists at that link.
 
 ## How keys are handled
 
@@ -318,13 +356,15 @@ change:
 | Response submission | 20 per minute per source per form, and 100 per minute per form |
 | Attachment upload | 5 per minute per source per form |
 | Opening a form | 600 per minute per source per form |
+| Password attempts on a locked form | 10 per minute per source per form, and 100 per minute per form |
 | Header image download | 600 per minute per source per form |
 | Editing a submitted response | 10 per minute per source per form |
 | Creating a form | 200 per day per account |
 
 A form's stored ciphertext is capped as well, since plan limits count only
 open forms: 16 KiB for the title and 512 KiB each for the questions and the
-quiz answer key, on creation and on every edit.
+quiz answer key, on creation and on every edit, and 16 KiB for a locked form's
+password page whenever it is saved.
 
 "Per source" and "per IP" count an IPv4 address as one source and an IPv6
 address by its /64, since an IPv6 host is normally given a whole /64 and could

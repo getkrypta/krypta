@@ -124,7 +124,11 @@ describe("the exported names match the reference", () => {
       .filter(([, value]) => value.constructor.name === "AsyncFunction")
       .map(([name]) => name)
       .sort();
-    expect(asyncNames).toEqual(["deriveRecoveryUnlockKey", "deriveUnlockKey"]);
+    expect(asyncNames).toEqual([
+      "deriveFormAccessVerifier",
+      "deriveRecoveryUnlockKey",
+      "deriveUnlockKey",
+    ]);
     for (const [name, value] of Object.entries(reference)) {
       const wrapped = (w as Record<string, unknown>)[name] as (...args: unknown[]) => unknown;
       expect(wrapped.constructor.name, name).toBe(value.constructor.name);

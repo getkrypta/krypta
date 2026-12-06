@@ -10,6 +10,8 @@ import { apiFetch } from "./api"
 import { normalizeFormTheme } from "./form-theme"
 import { normalizeFormSettings } from "./form-settings"
 import { normalizeFormDescription } from "./form-description"
+import { formAccessHeaders } from "./form-pass"
+import { openLockScreen } from "./form-lock"
 
 /**
  * The key this form would seal answers to is not the one its owner committed
@@ -19,6 +21,17 @@ import { normalizeFormDescription } from "./form-description"
 export class FormKeyMismatchError extends Error {
   constructor() {
     super("form public key does not match its commitment")
+  }
+}
+
+/**
+ * The form asks for a password before it opens, and this tab holds no pass
+ * that the server accepts. Only the form's look comes with it, so the password
+ * screen can wear the form's theme and speak its language.
+ */
+export class FormLockedError extends Error {
+  constructor(readonly theme: FormTheme) {
+    super("form is password protected")
   }
 }
 
@@ -42,15 +55,25 @@ interface PublicForm {
 export async function loadPublicForm(
   formId: string,
   schemaKey: string,
-  keyFingerprint: string | null
+  keyFingerprint: string | null,
+  editToken: string | null = null
 ): Promise<PublicForm> {
-  const form = await apiFetch<{
-    title_ciphertext: string
-    schema_ciphertext: string
-    form_public_key: string
-    accepting_responses: boolean
-    header_image?: boolean
-  }>(`/forms/${formId}/public`)
+  const form = await apiFetch<
+    | { locked: true; lock_ciphertext: string }
+    | {
+        locked?: false
+        title_ciphertext: string
+        schema_ciphertext: string
+        form_public_key: string
+        accepting_responses: boolean
+        header_image?: boolean
+      }
+  >(`/forms/${formId}/public`, {
+    headers: formAccessHeaders(formId, editToken),
+  })
+  if (form.locked === true) {
+    throw new FormLockedError(openLockScreen(form.lock_ciphertext, schemaKey))
+  }
 
   const title = decryptWithKey(form.title_ciphertext, schemaKey)
   const schema = JSON.parse(

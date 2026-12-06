@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { decryptBytesWithKey } from "@krypta/crypto"
 import { apiDownloadBytes } from "@/lib/api"
+import { formAccessHeaders } from "@/lib/form-pass"
 
 /**
  * Resolves a form's header image to an object URL the page can render.
@@ -17,7 +18,8 @@ import { apiDownloadBytes } from "@/lib/api"
 export function useHeaderImage(
   formId: string | null,
   schemaKey: string | null,
-  present: boolean
+  present: boolean,
+  editToken: string | null = null
 ): string | null {
   /*
    * Keyed by what it was resolved from, and read back through that key, so the
@@ -37,7 +39,13 @@ export function useHeaderImage(
 
     void (async () => {
       try {
-        const sealed = await apiDownloadBytes(`/forms/${formId}/header-image`)
+        // A password-locked form serves its header only through the gate,
+        // with this tab's pass or the edit page's token. A member's session
+        // passes on its own, so the dashboard sends nothing extra.
+        const sealed = await apiDownloadBytes(
+          `/forms/${formId}/header-image`,
+          formAccessHeaders(formId, editToken)
+        )
         const bytes = decryptBytesWithKey(sealed, schemaKey)
         // A fresh copy: the decrypted view may be backed by a larger buffer,
         // and Blob would otherwise carry the whole thing.
@@ -59,7 +67,7 @@ export function useHeaderImage(
       // blob for the lifetime of the document.
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [key, formId, schemaKey])
+  }, [key, formId, schemaKey, editToken])
 
   return resolved !== null && resolved.key === key ? resolved.url : null
 }

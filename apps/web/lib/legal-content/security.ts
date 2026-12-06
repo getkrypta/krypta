@@ -68,6 +68,10 @@ export const SECURITY: LocalizedDoc = {
                 body: "Removing someone, revoking an invitation or transferring ownership stops future access through the API. It cannot erase keys, ciphertext or plaintext they already copied.",
               },
               {
+                title: "A form password is a gate, not encryption",
+                body: "A password on a form is checked by the server before it serves the form, takes an answer or accepts a file. The content is still protected by the key in the link, exactly as on a form without one. An operator, or anyone who can write the database, can open the gate, and a weak form password can be guessed offline from a copy of the database. Anyone who got in once keeps what they saw, and the lock does not hide that a form exists.",
+              },
+              {
                 title: "One response per person",
                 body: "Submission is anonymous by design, so this is a courtesy enforced in the browser and nothing more. It cannot be enforced without collecting something identifying.",
               },
@@ -166,6 +170,10 @@ export const SECURITY: LocalizedDoc = {
               {
                 title: "إزالة متعاون ليست بأثر رجعي",
                 body: "إزالة أحد أو إلغاء دعوة أو نقل الملكية توقف الوصول مستقبلًا عبر الواجهة البرمجية. ولا تستطيع محو المفاتيح أو النصوص المشفرة أو النصوص الصريحة التي نسخها بالفعل.",
+              },
+              {
+                title: "كلمة مرور النموذج بوابة لا تشفير",
+                body: "يتحقق الخادم من كلمة مرور النموذج قبل أن يقدّم النموذج أو يقبل إجابة أو ملفًا. أما المحتوى فيبقى محميًا بالمفتاح الذي في الرابط، تمامًا كما في نموذج بلا كلمة مرور. يستطيع المشغّل، أو أي أحد يستطيع الكتابة في قاعدة البيانات، فتح هذه البوابة، ويمكن تخمين كلمة مرور ضعيفة دون اتصال من نسخة من قاعدة البيانات. ومن دخل مرة يحتفظ بما رآه، والقفل لا يخفي وجود النموذج.",
               },
               {
                 title: "رد واحد لكل شخص",

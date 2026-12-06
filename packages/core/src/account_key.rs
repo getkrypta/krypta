@@ -32,9 +32,18 @@ pub fn canonical_email(email: &str) -> String {
 /// has to be unique per user, and a lookup endpoint would be an
 /// account-enumeration oracle.
 fn derive_salt(domain: &str, email: &str) -> String {
+    derive_text_salt(domain, &canonical_email(email))
+}
+
+/// An Argon2id salt for `derive_unlock_key`: BLAKE2b-128 over a domain string
+/// then the text's UTF-8 bytes, as base64. The text is used exactly as given;
+/// a caller that wants it normalised does so first, as the account salts
+/// canonicalise the email. Public so a product crate can derive a salt for its
+/// own password without a hash crate of its own.
+pub fn derive_text_salt(domain: &str, text: &str) -> String {
     let mut hasher = Blake2b::<U16>::new();
     hasher.update(domain.as_bytes());
-    hasher.update(canonical_email(email).as_bytes());
+    hasher.update(text.as_bytes());
     b64(&hasher.finalize())
 }
 
@@ -70,8 +79,11 @@ pub fn derive_unlock_key(secret: &str, salt_base64: &str) -> Result<SecretKey> {
 }
 
 /// One-way: the server authenticates against this, so a logged request body
-/// or a database dump yields nothing that opens a wrapper.
-fn derive_verifier(domain: &str, unlock_key: &SecretKey) -> String {
+/// or a database dump yields nothing that opens a wrapper. BLAKE2b-256 over a
+/// domain string then the unlock key's bytes, as base64. Public so a product
+/// crate can derive a verifier under its own domain without holding the bytes
+/// of the key.
+pub fn derive_verifier(domain: &str, unlock_key: &SecretKey) -> String {
     let mut hasher = Blake2b::<U32>::new();
     hasher.update(domain.as_bytes());
     hasher.update(unlock_key.as_bytes());

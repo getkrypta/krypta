@@ -15,7 +15,8 @@ there is nothing readable to gain), account key indirection with vault recovery
 and regeneration of the vault recovery code from an unlocked session, passkeys
 as a third unlock method, per-member response notifications,
 server-enforced form response limits (close date and response cap) alongside an
-encrypted custom confirmation message, quiz mode (scored in members' browsers
+encrypted custom confirmation message, password-locked forms (a server-checked
+gate; the password never leaves the browser), quiz mode (scored in members' browsers
 under a member-only key), conditional questions, the Classic and
 Focus layouts, Arabic and right-to-left forms (and an Arabic app: sign-in and the whole signed-in workspace), form duplication, starter templates, importing a form from a markdown file, on-device drafts, in-browser response search, post-quantum
 hybrid sealing, padded ciphertext, self-hosted fonts, Stripe billing for the
@@ -490,12 +491,12 @@ work touches that directory. Read it before changing the subsystem:
   single definition of "open"), billing and quotas, the sharing handler
   layout, the two kinds of form authorization, TOTP, passkeys, email
   verification, sessions, password reset with both kinds of recovery code,
-  the rate limiter's keys, client addresses behind a proxy, and quizzes (the
-  answer key and grades storage).
+  the rate limiter's keys, client addresses behind a proxy, quizzes (the
+  answer key and grades storage), and password-locked forms.
 - `apps/web/CLAUDE.md`: the Classic and Focus layouts and the step machine
   they share, on-device drafts, self-hosted fonts, the respondent-written
   "Other" answer encoding, why the web image carries no domain, and quiz
-  mode's member-only scoring.
+  mode's member-only scoring, and the password lock screen.
 
 The one fact from those sections every change must respect is the recovery
 guarantee: without the vault recovery code **the vault is permanently

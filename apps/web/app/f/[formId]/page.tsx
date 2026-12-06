@@ -9,7 +9,9 @@ import {
   describeFormLoadFailure,
   type FormLoadFailure,
 } from "@/lib/form-load-failure"
-import { loadPublicForm } from "@/lib/load-public-form"
+import { FormLockedError, loadPublicForm } from "@/lib/load-public-form"
+import { forgetFormPass, formAccessHeaders } from "@/lib/form-pass"
+import { FormLockScreen } from "@/components/form-lock-screen"
 import { readFragmentParam, responseEditLink } from "@/lib/form-link"
 import {
   buildResponsePayload,
@@ -55,6 +57,11 @@ export default function PublicFormPage() {
     : "light"
   const [publicKey, setPublicKey] = useState<string | null>(null)
   const [acceptingResponses, setAcceptingResponses] = useState(false)
+  // A password-locked form without a pass this tab can use. "expired" is the
+  // pass turned away mid-fill: the answers are kept and the form comes back
+  // as it was once the password is given again.
+  const [locked, setLocked] = useState<"locked" | "expired" | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const {
     answers,
     draftSaved,
@@ -66,7 +73,12 @@ export default function PublicFormPage() {
     uploadingIds,
     uploadErrors,
     missingRequired,
-  } = usePublicFormAnswers(formId, publicKey, true, questions)
+  } = usePublicFormAnswers(formId, publicKey, true, questions, {
+    onLocked: () => {
+      forgetFormPass(formId)
+      setLocked("expired")
+    },
+  })
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
@@ -110,12 +122,30 @@ export default function PublicFormPage() {
         }
         setLoading(false)
       } catch (error) {
+        if (error instanceof FormLockedError) {
+          setTheme(error.theme)
+          setLocked("locked")
+          setLoading(false)
+          return
+        }
         setLoadError(describeFormLoadFailure(error))
         setLoading(false)
       }
     })()
-    // discardDraft is stable for a given formId, so this still runs once.
-  }, [formId, discardDraft])
+    // discardDraft is stable for a given formId, so this runs once per load
+    // attempt: on opening, and again once a locked form's password is given.
+  }, [formId, discardDraft, loadAttempt])
+
+  function handleUnlocked() {
+    if (locked === "expired") {
+      // The form is already open behind the screen; only the pass was missing.
+      setLocked(null)
+      return
+    }
+    setLocked(null)
+    setLoading(true)
+    setLoadAttempt((n) => n + 1)
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -126,7 +156,11 @@ export default function PublicFormPage() {
       const payload = buildResponsePayload(questions, answers, publicKey)
       const result = await apiFetch<{ id: string; edit_token: string | null }>(
         `/forms/${formId}/responses`,
-        { method: "POST", body: JSON.stringify(payload) }
+        {
+          method: "POST",
+          headers: formAccessHeaders(formId),
+          body: JSON.stringify(payload),
+        }
       )
       if (!settings.allowMultipleResponses) {
         markSubmitted(formId)
@@ -152,6 +186,12 @@ export default function PublicFormPage() {
         setAcceptingResponses(false)
         return
       }
+      if (error instanceof ApiClientError && error.code === "form_locked") {
+        // Nothing was sent, so the draft stays exactly where it is.
+        forgetFormPass(formId)
+        setLocked("expired")
+        return
+      }
       if (error instanceof ResponseTooLargeError) {
         setSubmitError("tooLong")
         return
@@ -164,6 +204,18 @@ export default function PublicFormPage() {
 
   if (loadError) {
     return <FormUnavailable failure={loadError} theme={theme} mode={mode} />
+  }
+
+  if (locked) {
+    return (
+      <FormLockScreen
+        formId={formId}
+        theme={theme}
+        mode={mode}
+        expired={locked === "expired"}
+        onUnlocked={handleUnlocked}
+      />
+    )
   }
 
   if (loading) {

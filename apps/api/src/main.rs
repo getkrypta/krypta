@@ -209,6 +209,7 @@ async fn main() -> anyhow::Result<()> {
         .allow_headers([
             header::CONTENT_TYPE,
             HeaderName::from_static("x-response-token"),
+            HeaderName::from_static("x-form-pass"),
         ])
         .allow_credentials(true);
 
@@ -422,6 +423,10 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/api/v1/forms/{id}/public",
             axum::routing::get(forms::routes::get_form_public),
+        )
+        .route(
+            "/api/v1/forms/{id}/unlock",
+            axum::routing::post(forms::password_lock::unlock_form),
         )
         .route(
             "/api/v1/forms/{id}/grades",

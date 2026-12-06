@@ -48,6 +48,9 @@ pub const MAX_RESPONSE_BODY_BYTES: usize = 512 * 1024;
 const MAX_FORM_TITLE_CIPHERTEXT_BYTES: usize = 16 * 1024;
 const MAX_FORM_SCHEMA_CIPHERTEXT_BYTES: usize = 512 * 1024;
 const MAX_FORM_KEY_FIELD_BYTES: usize = 4 * 1024;
+/// The lock screen's ciphertext holds the form's theme alone, padded to 1 KiB
+/// by the browser, so this is far above anything the web client writes.
+const MAX_FORM_LOCK_CIPHERTEXT_BYTES: usize = 16 * 1024;
 /// Forms one account may create in a day. The size ceilings bound one row and
 /// this bounds how many rows, so closed forms, which no plan counts, cannot be
 /// used to grow the database without limit. Nobody builds two hundred forms in
@@ -325,11 +328,12 @@ pub async fn get_form(
     access.require_read()?;
 
     let row = sqlx::query!(
-        "SELECT id, title_ciphertext, schema_ciphertext, form_public_key,
+        r#"SELECT id, title_ciphertext, schema_ciphertext, form_public_key,
                 allow_response_editing, accepting_responses, closes_at,
                 max_responses, version, created_at, header_attachment_id,
-                answer_key_ciphertext
-         FROM forms WHERE id = $1",
+                answer_key_ciphertext,
+                access_password_hash IS NOT NULL AS "access_locked!"
+         FROM forms WHERE id = $1"#,
         id,
     )
     .fetch_optional(&state.db)
@@ -387,6 +391,9 @@ pub async fn get_form(
         // A flag, like the public read: the builder only needs to know whether
         // to ask for the image, and the id is never the client's to hold.
         "header_image": row.header_attachment_id.is_some(),
+        // Whether the form asks respondents for a password. A flag only: the
+        // hash never leaves the server, and members never need it.
+        "access_locked": row.access_locked,
         "version": row.version,
         "created_at": row.created_at,
     })))
@@ -416,7 +423,22 @@ pub struct UpdateFormBody {
     /// Absent leaves the answer key alone; an explicit null removes it.
     #[serde(default, deserialize_with = "present")]
     answer_key_ciphertext: Option<Option<String>>,
+    /// Absent leaves the password alone; `{ "verifier": ... }` sets or changes
+    /// it; an explicit null removes it. See `forms::password_lock`.
+    #[serde(default, deserialize_with = "present")]
+    access_password: Option<Option<AccessPasswordBody>>,
+    /// The lock screen's theme, encrypted under the link key. Required when
+    /// setting a password; on its own it is written only while the form is
+    /// locked, and ignored otherwise.
+    lock_ciphertext: Option<String>,
     expected_version: i64,
+}
+
+#[derive(Deserialize)]
+pub struct AccessPasswordBody {
+    /// The check value the browser derives from the password. The password
+    /// itself never reaches the server.
+    verifier: String,
 }
 
 pub async fn update_form(
@@ -436,9 +458,38 @@ pub async fn update_form(
             .as_ref()
             .and_then(Option::as_deref),
         MAX_FORM_SCHEMA_CIPHERTEXT_BYTES,
+    ) || exceeds(
+        body.lock_ciphertext.as_deref(),
+        MAX_FORM_LOCK_CIPHERTEXT_BYTES,
     ) {
         return Err(ApiError::BadRequest(FORM_TOO_LARGE_MESSAGE.to_string()));
     }
+
+    // Hashed before the transaction, so the Argon2 work is not done while the
+    // form row is locked. Setting a password needs the lock screen in the same
+    // request, or a locked form would have nothing to show its respondents.
+    // Removing one clears the lock screen with it.
+    let (access_password_hash, lock_ciphertext) = match &body.access_password {
+        Some(Some(password)) => {
+            crate::accounts::auth::routes::validate_verifier(&password.verifier)?;
+            // A pool read, only so a caller with no edit rights cannot make the
+            // server spend Argon2 work on any form id. The decision that
+            // counts is the locked one below.
+            FormAccess::load(&state.db, id, user.user_id)
+                .await
+                .map_err(|error| ApiError::Internal(error.into()))?
+                .ok_or(ApiError::NotFound)?
+                .require_edit()?;
+            let Some(lock_ciphertext) = body.lock_ciphertext.as_deref() else {
+                return Err(ApiError::BadRequest("Invalid request".into()));
+            };
+            let hash = crate::accounts::password::hash_auth_verifier(&password.verifier)
+                .map_err(ApiError::Internal)?;
+            (Some(hash), Some(lock_ciphertext))
+        }
+        Some(None) => (None, None),
+        None => (None, body.lock_ciphertext.as_deref()),
+    };
 
     let mut transaction = state
         .db
@@ -541,6 +592,19 @@ pub async fn update_form(
             -- The answer key describes the questions, so it is written in this
             -- statement and under this version, never on its own.
             answer_key_ciphertext = CASE WHEN $13 THEN $14 ELSE answer_key_ciphertext END,
+            -- Setting, changing or removing the password moves the generation,
+            -- which is what ends every pass issued under the old one. The
+            -- lock screen alone is rewritten only while the form is locked,
+            -- so an unlocked form never carries one. The right-hand sides
+            -- read the row as it was before this statement.
+            access_password_hash = CASE WHEN $15 THEN $16 ELSE access_password_hash END,
+            access_generation = CASE WHEN $15 THEN access_generation + 1
+                                     ELSE access_generation END,
+            lock_ciphertext = CASE
+                WHEN $15 THEN $17
+                WHEN access_password_hash IS NOT NULL THEN COALESCE($17, lock_ciphertext)
+                ELSE lock_ciphertext
+            END,
             version = version + 1
          WHERE id = $9 AND version = $10 AND deletion_started_at IS NULL
          RETURNING version, header_attachment_id",
@@ -560,6 +624,9 @@ pub async fn update_form(
         body.answer_key_ciphertext
             .as_ref()
             .and_then(|key| key.as_deref()),
+        body.access_password.is_some(),
+        access_password_hash,
+        lock_ciphertext,
     )
     .fetch_optional(&mut *transaction)
     .await
@@ -620,7 +687,9 @@ pub async fn update_form(
 pub async fn get_form_public(
     State(mut state): State<AppState>,
     ClientIp(client_ip): ClientIp,
+    session: Option<SessionUser>,
     ApiPath(id): ApiPath<Uuid>,
+    headers: axum::http::HeaderMap,
 ) -> ApiResult<serde_json::Value> {
     let allowed = crate::rate_limit::check_rate_limit(
         &mut state.redis,
@@ -635,9 +704,10 @@ pub async fn get_form_public(
     }
 
     let row = sqlx::query!(
-        "SELECT title_ciphertext, schema_ciphertext, form_public_key, accepting_responses,
-                closes_at, max_responses, header_attachment_id
-         FROM forms WHERE id = $1",
+        r#"SELECT title_ciphertext, schema_ciphertext, form_public_key, accepting_responses,
+                closes_at, max_responses, header_attachment_id, lock_ciphertext,
+                access_password_hash IS NOT NULL AS "locked!", access_generation
+         FROM forms WHERE id = $1"#,
         id,
     )
     .fetch_optional(&state.db)
@@ -647,6 +717,29 @@ pub async fn get_form_public(
     let Some(row) = row else {
         return Err(ApiError::NotFound);
     };
+
+    // A locked form refused at the gate answers with its lock screen and
+    // nothing else: no title, no schema, no key and no header flag. The
+    // lock screen is the theme alone, under the link key, so the password
+    // page can wear the form's look and speak its language. The gate decides
+    // on this same read, so the lock screen served is the one that belongs
+    // to the password it checked.
+    if row.locked
+        && !crate::forms::password_lock::admits(
+            &mut state,
+            id,
+            row.access_generation,
+            session.as_ref(),
+            &headers,
+            crate::forms::password_lock::EditToken::Admits,
+        )
+        .await?
+    {
+        return Ok(ApiResponse::ok(json!({
+            "locked": true,
+            "lock_ciphertext": row.lock_ciphertext,
+        })));
+    }
 
     // Only worth counting when there is a cap to compare against: this is
     // the hottest public path in the app, and the count is never used
@@ -848,13 +941,16 @@ fn check_attachment_references(attachment_ids: &[Uuid]) -> Result<(), ApiError> 
 pub async fn submit_response(
     State(mut state): State<AppState>,
     ClientIp(client_ip): ClientIp,
+    session: Option<SessionUser>,
     ApiPath(form_id): ApiPath<Uuid>,
+    headers: axum::http::HeaderMap,
     axum::Json(body): axum::Json<SubmitResponseBody>,
 ) -> ApiResult<serde_json::Value> {
     check_attachment_references(&body.attachment_ids)?;
 
-    // Both limits run before any database work, so a caller being turned
-    // away costs a Redis call and nothing more. The per-source limit goes
+    // Both limits run before the response is written, and the per-source
+    // one before any database work, so a caller turned away there costs a
+    // Redis call and nothing more. The per-source limit goes
     // first: a request it refuses must not also spend the form's shared
     // budget, or one caller could still exhaust that budget by being refused.
     let allowed = crate::rate_limit::check_rate_limit(
@@ -868,6 +964,18 @@ pub async fn submit_response(
     if !allowed {
         return Err(ApiError::RateLimited);
     }
+    // The password gate sits between the two limits: after the per-source
+    // one, so guessing at passes is metered, and before the shared per-form
+    // one, so a request refused here never spends the budget every genuine
+    // respondent shares.
+    crate::forms::password_lock::require(
+        &mut state,
+        form_id,
+        session.as_ref(),
+        &headers,
+        crate::forms::password_lock::EditToken::Ignored,
+    )
+    .await?;
     let allowed = crate::rate_limit::check_rate_limit(
         &mut state.redis,
         &format!("responses:{form_id}"),

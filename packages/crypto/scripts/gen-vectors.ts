@@ -52,6 +52,12 @@
  *
  * pin: { accountKey, formId, fingerprint, pin }
  *
+ * formAccess:
+ *   cases: [{ formId, password (text), verifier }]
+ *     deriveFormAccessVerifier(formId, password); the password is used
+ *     exactly as typed, so the cases include an Arabic one and one with
+ *     surrounding spaces, and two form ids under one password
+ *
  * wrap: { key, rawKey, wrapped }    wrapped is random; it unwraps to rawKey
  *
  * encryptWithKey: { key, cases: [{ plaintext (text), ciphertext }] }   ciphertext random
@@ -93,6 +99,7 @@ import sodium from "libsodium-wrappers-sumo";
 import {
   createAccountSharingKey,
   deriveAuthVerifier,
+  deriveFormAccessVerifier,
   deriveQuizKey,
   deriveRecoverySalt,
   deriveRecoveryUnlockKey,
@@ -235,6 +242,22 @@ const pin = {
   formId,
   fingerprint: pinFingerprint,
   pin: formKeyPin(pinAccountKey, formId, pinFingerprint),
+};
+
+// --- formAccess ------------------------------------------------------------
+const formAccessCases = [
+  { formId, password: "correct horse battery staple" },
+  { formId: "4c1f6a3e-2b7d-4e9a-8f05-1d3c5b7a9e2f", password: "correct horse battery staple" },
+  { formId, password: "كلمة المرور السرية" },
+  { formId, password: "  correct horse battery staple  " },
+];
+const formAccess = {
+  cases: await Promise.all(
+    formAccessCases.map(async (c) => ({
+      ...c,
+      verifier: await deriveFormAccessVerifier(c.formId, c.password),
+    })),
+  ),
 };
 
 // --- symmetric -------------------------------------------------------------
@@ -413,6 +436,7 @@ const vectors = {
   sealKeys,
   approval,
   pin,
+  formAccess,
   wrap,
   encryptWithKey: encryptWithKeyVectors,
   encryptBytes,

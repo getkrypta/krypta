@@ -13,6 +13,7 @@ import {
 } from "@/lib/form-close-date"
 import { isValidMaxResponses } from "@/lib/form-settings"
 import { autoDir } from "@/lib/text-direction"
+import { FormPasswordRow } from "@/components/settings/form-password-row"
 
 interface FormSettingsPanelProps {
   settings: FormSettings
@@ -27,6 +28,12 @@ interface FormSettingsPanelProps {
   onClosesAtChange: (value: string | null) => void
   maxResponses: number | null
   onMaxResponsesChange: (value: number | null) => void
+  /*
+   * Absent on the New form page: the password is salted with the form id,
+   * which does not exist until the form is published.
+   */
+  accessLocked?: boolean
+  onAccessPasswordChange?: (password: string | null) => Promise<void>
   quizEnabled: boolean
   onQuizEnabledChange: (value: boolean) => void
   canEdit: boolean
@@ -125,6 +132,8 @@ export function FormSettingsPanel({
   onClosesAtChange,
   maxResponses,
   onMaxResponsesChange,
+  accessLocked = false,
+  onAccessPasswordChange,
   quizEnabled,
   onQuizEnabledChange,
   canEdit,
@@ -263,6 +272,12 @@ export function FormSettingsPanel({
               onBlur={commitMaxResponses}
             />
           </FieldRow>
+          {onAccessPasswordChange && (
+            <FormPasswordRow
+              locked={accessLocked}
+              onChange={onAccessPasswordChange}
+            />
+          )}
         </SettingsGroup>
       )}
 

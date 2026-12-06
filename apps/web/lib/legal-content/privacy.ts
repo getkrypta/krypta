@@ -11,7 +11,7 @@ export const PRIVACY: LocalizedDoc = {
     title: "Privacy",
     description:
       "What this instance stores, what it cannot read, and how to ask for your data.",
-    updated: "20 October 2026",
+    updated: "6 December 2026",
     lead: "This instance is operated by {entity}. This page describes what it stores about you, what it is unable to read, and how to ask for something to be changed or removed.",
     intro: [
       "The short version: form titles, descriptions, questions, answers and uploaded files are encrypted in your browser before they are sent. We hold ciphertext and no key that opens it. That is not a policy commitment that could be revised later, it is a property of how the software is built, and it means a database dump, a stolen backup, a compromised host or a legal demand made to us yields ciphertext.",
@@ -48,6 +48,7 @@ export const PRIVACY: LocalizedDoc = {
               "The size of each uploaded file, because storage limits are counted against it. Ciphertext lengths for titles, questions and responses are padded, so those sizes say close to nothing about their contents.",
               "Timestamps, counts, and whether a form is accepting responses, along with its close date and response cap. A limit the server cannot read is a limit it cannot enforce.",
               "Who collaborates on which form and in what role, and the email address an invitation was sent to.",
+              "If a form asks for a password, a hash of a value derived from that password in the browser of whoever set it. The password itself is never sent.",
             ],
           },
         ],
@@ -91,7 +92,7 @@ export const PRIVACY: LocalizedDoc = {
           },
           {
             kind: "text",
-            text: "While you are part-way through a form, your answers are kept in your own browser so that closing the tab does not lose them. They stay on your device, are never sent to us in that form, are removed after 30 days, and the form gives you a control that removes them immediately. On a shared computer, use it.",
+            text: "While you are part-way through a form, your answers are kept in your own browser so that closing the tab does not lose them. They stay on your device, are never sent to us in that form, are removed after 30 days, and the form gives you a control that removes them immediately. On a shared computer, use it. If the form asks for a password, your browser also keeps a pass for that tab, so you are not asked again while it stays open; it is not a cookie, and closing the tab removes it.",
           },
         ],
       },
@@ -157,7 +158,7 @@ export const PRIVACY: LocalizedDoc = {
     title: "الخصوصية",
     description:
       "ما تخزنه هذه النسخة، وما لا تستطيع قراءته، وكيف تطلب بياناتك.",
-    updated: "20 أكتوبر 2026",
+    updated: "6 ديسمبر 2026",
     lead: "تشغّل هذه النسخةَ {entity}. تصف هذه الصفحة ما تخزنه عنك، وما لا تستطيع قراءته، وكيف تطلب تعديل شيء أو إزالته. هذه الصفحة ترجمة للنص الإنجليزي، وعند أي اختلاف بين النصين يُعتمد النص الإنجليزي.",
     intro: [
       "باختصار: عناوين النماذج وأوصافها وأسئلتها وإجاباتها والملفات المرفوعة تُشفَّر في متصفحك قبل إرسالها. نحتفظ بنص مشفر ولا نملك أي مفتاح يفتحه. وهذا ليس التزامًا في سياسة يمكن مراجعته لاحقًا، بل خاصية في طريقة بناء البرنامج، ويعني أن نسخة من قاعدة البيانات أو نسخة احتياطية مسروقة أو خادمًا مخترقًا أو طلبًا قانونيًا موجّهًا إلينا لا يُنتج إلا نصًا مشفرًا.",
@@ -194,6 +195,7 @@ export const PRIVACY: LocalizedDoc = {
               "حجم كل ملف مرفوع، لأن حدود التخزين تُحتسب عليه. أما أطوال النصوص المشفرة لعناوين النماذج والأسئلة والردود فتُحشى، لذا لا تكاد تدل أحجامها على شيء من محتواها.",
               "الطوابع الزمنية والأعداد، وما إذا كان النموذج يقبل ردودًا، مع تاريخ إغلاقه وحد ردوده. الحد الذي لا يستطيع الخادم قراءته حد لا يستطيع تطبيقه.",
               "من يتعاون على أي نموذج وبأي دور، وعنوان البريد الذي أُرسلت إليه الدعوة.",
+              "إذا طلب النموذج كلمة مرور، تجزئة لقيمة اشتُقّت من كلمة المرور تلك في متصفح من عيّنها. كلمة المرور نفسها لا تُرسل أبدًا.",
             ],
           },
         ],
@@ -237,7 +239,7 @@ export const PRIVACY: LocalizedDoc = {
           },
           {
             kind: "text",
-            text: "وأنت في منتصف نموذج، تُحفظ إجاباتك في متصفحك كي لا يضيع شيء منها بإغلاق التبويب. تبقى على جهازك، ولا تُرسل إلينا بهذه الصورة أبدًا، وتُزال بعد 30 يومًا، ويمنحك النموذج أداة تزيلها فورًا. على جهاز مشترك، استخدمها.",
+            text: "وأنت في منتصف نموذج، تُحفظ إجاباتك في متصفحك كي لا يضيع شيء منها بإغلاق التبويب. تبقى على جهازك، ولا تُرسل إلينا بهذه الصورة أبدًا، وتُزال بعد 30 يومًا، ويمنحك النموذج أداة تزيلها فورًا. على جهاز مشترك، استخدمها. وإذا طلب النموذج كلمة مرور، يحتفظ متصفحك أيضًا بتصريح لذلك التبويب كي لا تُسأل عنها مرة أخرى ما دام مفتوحًا؛ وهو ليس ملف تعريف ارتباط، ويُزال بإغلاق التبويب.",
           },
         ],
       },

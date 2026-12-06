@@ -645,3 +645,34 @@ Seven things a future edit would break by accident:
   dialog, the guide and the problem messages are translated. A backslash
   before `#`, `*`, `[`, `>` or `-` is removed anywhere in text but never in a
   key's value, so a colour or a date reads exactly as written.
+
+## A password-locked form
+
+A form can require a password before it opens (Settings, Availability). The
+server enforces it and `SECURITY.md` states what it is: access control, not
+encryption. The web side lives in `lib/form-pass.ts`, `lib/form-lock.ts` and
+`components/form-lock-screen.tsx`; the API side is described in
+`apps/api/CLAUDE.md`.
+
+Five things a future edit would break by accident:
+
+- **The password never leaves the page.** Both the creator's settings and the
+  respondent's screen send `deriveFormAccessVerifier(formId, password)`,
+  Argon2id salted by the form id, and nothing else. That is why the setting is
+  absent on the New form page: there is no form id to salt with until Publish.
+- **The pass is in `sessionStorage` and travels as `X-Form-Pass`, never as a
+  cookie.** `/privacy` lists every cookie the site sets and says the pass is
+  not one of them. `formAccessHeaders` is the one place that builds the
+  headers; the edit page adds its `X-Response-Token`, which the server accepts
+  in place of a pass.
+- **The lock screen's look is a second ciphertext.** A locked form serves no
+  schema, so the theme (which carries the form language) is kept beside it in
+  `lock_ciphertext`, under the same link key. `saveEncryptedDraft` rewrites it
+  on every save while the form is locked; a save path that skips it leaves the
+  lock screen in an old theme.
+- **A pass turned away mid-fill is not a failed submission.** Submit and upload
+  answer `form_locked`; the page forgets the pass and shows the lock screen
+  over the form, keeping the answers in memory and in the draft. Never call
+  `discardDraft` there.
+- **Members are never asked.** The dashboard reaches the header image and
+  uploads with its session, which passes the gate on its own.

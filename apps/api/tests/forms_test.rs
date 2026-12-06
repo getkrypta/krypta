@@ -1868,3 +1868,468 @@ async fn a_form_cannot_be_created_with_a_response_limit_below_one() {
         .unwrap();
     assert_eq!(response.status(), 400);
 }
+
+// The password lock. The verifier stands in for what the browser derives from
+// the password; the server only shape-checks and Argon2-hashes it, so random
+// bytes are exactly as good here as a real derivation.
+
+async fn locked_form_fixture(base: &str) -> (Client, String) {
+    let owner = Client::builder().cookie_store(true).build().unwrap();
+    register_and_login(&owner, base).await;
+    let created: serde_json::Value = owner
+        .post(format!("{base}/api/v1/forms"))
+        .json(&json!({
+            "title_ciphertext": "ct-title",
+            "schema_ciphertext": "ct-schema",
+            "form_public_key": "pubkey",
+            "wrapped_form_private_key": "wrapped-priv",
+            "wrapped_form_data_key": "wrapped-data-key",
+            "allow_response_editing": true,
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let form_id = created["data"]["id"].as_str().unwrap().to_string();
+    (owner, form_id)
+}
+
+async fn set_password(client: &Client, base: &str, form_id: &str, verifier: &str) {
+    let version = current_version(client, base, form_id).await;
+    let res = client
+        .patch(format!("{base}/api/v1/forms/{form_id}"))
+        .json(&json!({
+            "access_password": { "verifier": verifier },
+            "lock_ciphertext": "lock-ct",
+            "expected_version": version,
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+}
+
+async fn remove_password(client: &Client, base: &str, form_id: &str) {
+    let version = current_version(client, base, form_id).await;
+    let res = client
+        .patch(format!("{base}/api/v1/forms/{form_id}"))
+        .json(&json!({ "access_password": null, "expected_version": version }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+}
+
+async fn unlock(base: &str, form_id: &str, verifier: &str) -> reqwest::Response {
+    Client::new()
+        .post(format!("{base}/api/v1/forms/{form_id}/unlock"))
+        .json(&json!({ "verifier": verifier }))
+        .send()
+        .await
+        .unwrap()
+}
+
+async fn pass_for(base: &str, form_id: &str, verifier: &str) -> String {
+    let res = unlock(base, form_id, verifier).await;
+    assert_eq!(res.status(), 200);
+    res.json::<serde_json::Value>().await.unwrap()["data"]["pass"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+async fn public_fetch(base: &str, form_id: &str, headers: &[(&str, &str)]) -> serde_json::Value {
+    let mut request = Client::new().get(format!("{base}/api/v1/forms/{form_id}/public"));
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    let res = request.send().await.unwrap();
+    assert_eq!(res.status(), 200);
+    res.json::<serde_json::Value>().await.unwrap()["data"].clone()
+}
+
+async fn error_code(res: reqwest::Response) -> String {
+    res.json::<serde_json::Value>().await.unwrap()["error"]["code"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string()
+}
+
+#[tokio::test]
+async fn a_password_is_set_and_cleared_through_the_form_patch() {
+    let base = common::base_url();
+    let (owner, form_id) = locked_form_fixture(&base).await;
+    let form: serde_json::Value = owner
+        .get(format!("{base}/api/v1/forms/{form_id}"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        form["data"]["access_locked"], false,
+        "a new form, and so a duplicate, starts unlocked"
+    );
+    let version = form["data"]["version"].as_i64().unwrap();
+    let verifier = common::opaque_verifier();
+
+    // Setting needs the lock screen in the same request, and a real verifier.
+    for body in [
+        json!({ "access_password": { "verifier": verifier }, "expected_version": version }),
+        json!({
+            "access_password": { "verifier": "short" },
+            "lock_ciphertext": "lock-ct",
+            "expected_version": version,
+        }),
+    ] {
+        let res = owner
+            .patch(format!("{base}/api/v1/forms/{form_id}"))
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), 400);
+    }
+    let oversized = owner
+        .patch(format!("{base}/api/v1/forms/{form_id}"))
+        .json(&json!({
+            "access_password": { "verifier": verifier },
+            "lock_ciphertext": "x".repeat(16 * 1024 + 1),
+            "expected_version": version,
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(oversized.status(), 400);
+
+    // A stale version is a conflict, as for every other field.
+    let stale = owner
+        .patch(format!("{base}/api/v1/forms/{form_id}"))
+        .json(&json!({
+            "access_password": { "verifier": verifier },
+            "lock_ciphertext": "lock-ct",
+            "expected_version": version - 1,
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(stale.status(), 409);
+
+    // The lock screen alone is ignored while the form is unlocked.
+    let ignored = owner
+        .patch(format!("{base}/api/v1/forms/{form_id}"))
+        .json(&json!({ "lock_ciphertext": "stray", "expected_version": version }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(ignored.status(), 200);
+    let db = test_db().await;
+    let form_uuid: Uuid = form_id.parse().unwrap();
+    let stray: Option<String> =
+        sqlx::query_scalar("SELECT lock_ciphertext FROM forms WHERE id = $1")
+            .bind(form_uuid)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(stray, None, "an unlocked form never carries a lock screen");
+
+    set_password(&owner, &base, &form_id, &verifier).await;
+    let form: serde_json::Value = owner
+        .get(format!("{base}/api/v1/forms/{form_id}"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(form["data"]["access_locked"], true);
+
+    let (hash, generation, lock): (Option<String>, i32, Option<String>) = sqlx::query_as(
+        "SELECT access_password_hash, access_generation, lock_ciphertext FROM forms WHERE id = $1",
+    )
+    .bind(form_uuid)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    let hash = hash.unwrap();
+    assert!(hash.starts_with("$argon2id$"), "only a hash is stored");
+    assert!(!hash.contains(&verifier));
+    assert_eq!(generation, 1);
+    assert_eq!(lock.as_deref(), Some("lock-ct"));
+
+    // While locked, the lock screen alone is rewritten (a schema save).
+    let version = current_version(&owner, &base, &form_id).await;
+    let res = owner
+        .patch(format!("{base}/api/v1/forms/{form_id}"))
+        .json(&json!({ "lock_ciphertext": "lock-ct-2", "expected_version": version }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+    assert_eq!(
+        public_fetch(&base, &form_id, &[]).await["lock_ciphertext"],
+        "lock-ct-2"
+    );
+
+    remove_password(&owner, &base, &form_id).await;
+    let (hash, generation, lock): (Option<String>, i32, Option<String>) = sqlx::query_as(
+        "SELECT access_password_hash, access_generation, lock_ciphertext FROM forms WHERE id = $1",
+    )
+    .bind(form_uuid)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(hash, None);
+    assert_eq!(generation, 2);
+    assert_eq!(lock, None);
+}
+
+#[tokio::test]
+async fn a_locked_form_serves_only_its_lock_screen_until_a_pass_is_shown() {
+    let base = common::base_url();
+    let (owner, form_id) = locked_form_fixture(&base).await;
+    let verifier = common::opaque_verifier();
+
+    // Nothing to unlock on a form with no password.
+    assert_eq!(unlock(&base, &form_id, &verifier).await.status(), 404);
+    assert!(
+        public_fetch(&base, &form_id, &[])
+            .await
+            .get("locked")
+            .is_none()
+    );
+
+    set_password(&owner, &base, &form_id, &verifier).await;
+    let locked = public_fetch(&base, &form_id, &[]).await;
+    assert_eq!(
+        locked,
+        json!({ "locked": true, "lock_ciphertext": "lock-ct" }),
+        "a locked answer carries nothing else"
+    );
+
+    assert_eq!(unlock(&base, &form_id, "garbage").await.status(), 400);
+    let wrong = unlock(&base, &form_id, &common::opaque_verifier()).await;
+    assert_eq!(wrong.status(), 403);
+    assert_eq!(error_code(wrong).await, "form_locked");
+
+    let pass = pass_for(&base, &form_id, &verifier).await;
+    let open = public_fetch(&base, &form_id, &[("X-Form-Pass", &pass)]).await;
+    assert_eq!(open["title_ciphertext"], "ct-title");
+    assert_eq!(open["schema_ciphertext"], "ct-schema");
+    assert!(open.get("locked").is_none());
+
+    // A pass for one form opens no other, even one with the same password.
+    let (other_owner, other_form) = locked_form_fixture(&base).await;
+    set_password(&other_owner, &base, &other_form, &verifier).await;
+    assert_eq!(
+        public_fetch(&base, &other_form, &[("X-Form-Pass", &pass)]).await["locked"],
+        true
+    );
+
+    // Setting the password again, even to the same one, ends every pass.
+    set_password(&owner, &base, &form_id, &verifier).await;
+    assert_eq!(
+        public_fetch(&base, &form_id, &[("X-Form-Pass", &pass)]).await["locked"],
+        true
+    );
+
+    // Changing the password ends the old pass.
+    let pass = pass_for(&base, &form_id, &verifier).await;
+    let changed = common::opaque_verifier();
+    set_password(&owner, &base, &form_id, &changed).await;
+    assert_eq!(
+        public_fetch(&base, &form_id, &[("X-Form-Pass", &pass)]).await["locked"],
+        true
+    );
+    assert_eq!(unlock(&base, &form_id, &verifier).await.status(), 403);
+
+    // Removing it ends the old pass too: lock it again with the same
+    // password and the pass from before the removal no longer opens it.
+    let pass = pass_for(&base, &form_id, &changed).await;
+    remove_password(&owner, &base, &form_id).await;
+    assert!(
+        public_fetch(&base, &form_id, &[])
+            .await
+            .get("locked")
+            .is_none()
+    );
+    set_password(&owner, &base, &form_id, &changed).await;
+    assert_eq!(
+        public_fetch(&base, &form_id, &[("X-Form-Pass", &pass)]).await["locked"],
+        true
+    );
+}
+
+#[tokio::test]
+async fn a_locked_form_refuses_submission_upload_and_header_without_a_pass() {
+    let base = common::base_url();
+    let (owner, form_id) = locked_form_fixture(&base).await;
+
+    // The owner uploads a header with their session, then locks the form.
+    let header_bytes = vec![9u8; 128];
+    let uploaded: serde_json::Value = owner
+        .post(format!("{base}/api/v1/forms/{form_id}/attachments"))
+        .header("Content-Type", "application/octet-stream")
+        .body(header_bytes.clone())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let header_id = uploaded["data"]["attachment_id"].as_str().unwrap();
+    let version = current_version(&owner, &base, &form_id).await;
+    let res = owner
+        .patch(format!("{base}/api/v1/forms/{form_id}"))
+        .json(&json!({ "header_attachment_id": header_id, "expected_version": version }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+
+    let unlocked_header = Client::new()
+        .get(format!("{base}/api/v1/forms/{form_id}/header-image"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unlocked_header.status(), 200);
+    assert!(unlocked_header.headers().get("cache-control").is_none());
+
+    let verifier = common::opaque_verifier();
+    set_password(&owner, &base, &form_id, &verifier).await;
+    let anonymous = Client::new();
+
+    let header = anonymous
+        .get(format!("{base}/api/v1/forms/{form_id}/header-image"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(header.status(), 403);
+    assert_eq!(error_code(header).await, "form_locked");
+    let submit = anonymous
+        .post(format!("{base}/api/v1/forms/{form_id}/responses"))
+        .json(&json!({ "ciphertext": "ct-response" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(submit.status(), 403);
+    assert_eq!(error_code(submit).await, "form_locked");
+    let upload = anonymous
+        .post(format!("{base}/api/v1/forms/{form_id}/attachments"))
+        .header("Content-Type", "application/octet-stream")
+        .body(vec![1u8; 64])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(upload.status(), 403);
+    assert_eq!(error_code(upload).await, "form_locked");
+
+    let db = test_db().await;
+    let form_uuid: Uuid = form_id.parse().unwrap();
+    let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM attachments WHERE form_id = $1")
+        .bind(form_uuid)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(stored, 1, "a refused upload stores nothing");
+
+    // A member's own session gets through without a pass.
+    let member_header = owner
+        .get(format!("{base}/api/v1/forms/{form_id}/header-image"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(member_header.status(), 200);
+    let member_upload = owner
+        .post(format!("{base}/api/v1/forms/{form_id}/attachments"))
+        .header("Content-Type", "application/octet-stream")
+        .body(vec![2u8; 64])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(member_upload.status(), 200);
+
+    // With a pass, all three go through, and the header is not cached.
+    let pass = pass_for(&base, &form_id, &verifier).await;
+    let header = anonymous
+        .get(format!("{base}/api/v1/forms/{form_id}/header-image"))
+        .header("X-Form-Pass", &pass)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(header.status(), 200);
+    assert_eq!(
+        header.headers().get("cache-control").unwrap(),
+        "private, no-store"
+    );
+    assert_eq!(
+        header.bytes().await.unwrap().as_ref(),
+        header_bytes.as_slice()
+    );
+    let upload = anonymous
+        .post(format!("{base}/api/v1/forms/{form_id}/attachments"))
+        .header("Content-Type", "application/octet-stream")
+        .header("X-Form-Pass", &pass)
+        .body(vec![3u8; 64])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(upload.status(), 200);
+    let submit = anonymous
+        .post(format!("{base}/api/v1/forms/{form_id}/responses"))
+        .header("X-Form-Pass", &pass)
+        .json(&json!({ "ciphertext": "ct-response" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(submit.status(), 200);
+    let edit_token = submit.json::<serde_json::Value>().await.unwrap()["data"]["edit_token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // The edit link gets through without a pass, even after the password
+    // changes, and editing itself is never asked.
+    set_password(&owner, &base, &form_id, &common::opaque_verifier()).await;
+    let via_edit_link = public_fetch(&base, &form_id, &[("X-Response-Token", &edit_token)]).await;
+    assert_eq!(via_edit_link["title_ciphertext"], "ct-title");
+    assert_eq!(
+        public_fetch(&base, &form_id, &[("X-Response-Token", "not-a-token")]).await["locked"],
+        true
+    );
+    let edit = anonymous
+        .patch(format!("{base}/api/v1/forms/{form_id}/responses/edit"))
+        .header("X-Response-Token", &edit_token)
+        .json(&json!({ "ciphertext": "ct-response-edited" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(edit.status(), 200);
+    // An edit link revises its own response; it is no way to send new ones.
+    let new_response = anonymous
+        .post(format!("{base}/api/v1/forms/{form_id}/responses"))
+        .header("X-Response-Token", &edit_token)
+        .json(&json!({ "ciphertext": "ct-another" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(new_response.status(), 403);
+}
+
+#[tokio::test]
+async fn password_guesses_are_rate_limited_per_source() {
+    let base = common::base_url();
+    let (owner, form_id) = locked_form_fixture(&base).await;
+    let verifier = common::opaque_verifier();
+    set_password(&owner, &base, &form_id, &verifier).await;
+
+    for _ in 0..10 {
+        let res = unlock(&base, &form_id, &common::opaque_verifier()).await;
+        assert_eq!(res.status(), 403);
+    }
+    // The limit runs before the check, so even the right password is refused.
+    assert_eq!(unlock(&base, &form_id, &verifier).await.status(), 429);
+}

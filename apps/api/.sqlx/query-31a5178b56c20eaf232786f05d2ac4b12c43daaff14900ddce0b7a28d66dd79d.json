@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT title_ciphertext, schema_ciphertext, form_public_key, accepting_responses,\n                closes_at, max_responses, header_attachment_id\n         FROM forms WHERE id = $1",
+  "query": "SELECT title_ciphertext, schema_ciphertext, form_public_key, accepting_responses,\n                closes_at, max_responses, header_attachment_id, lock_ciphertext,\n                access_password_hash IS NOT NULL AS \"locked!\", access_generation\n         FROM forms WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -79,6 +79,34 @@
             "name": "header_attachment_id"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "lock_ciphertext",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "forms",
+            "name": "lock_ciphertext"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "locked!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "access_generation",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "forms",
+            "name": "access_generation"
+          }
+        }
       }
     ],
     "parameters": {
@@ -93,8 +121,11 @@
       false,
       true,
       true,
-      true
+      true,
+      true,
+      null,
+      false
     ]
   },
-  "hash": "bd0e4cec5fad6ef1878891de967adde54d6617d92f8957d815a666e524641283"
+  "hash": "31a5178b56c20eaf232786f05d2ac4b12c43daaff14900ddce0b7a28d66dd79d"
 }

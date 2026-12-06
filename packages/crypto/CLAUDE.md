@@ -159,8 +159,9 @@ mismatched CLI generates broken glue, which is why the script refuses one.
 `ensureCryptoReady()` in `src/runtime.ts` instantiates the core once, shares
 the one instantiation among concurrent callers, and forgets a failed one so a
 later call tries again. Every synchronous function throws `Error("crypto is
-not ready")` until it has resolved. `deriveUnlockKey` and
-`deriveRecoveryUnlockKey` stay `async` and await it themselves. In the web
+not ready")` until it has resolved. `deriveUnlockKey`,
+`deriveRecoveryUnlockKey` and `deriveFormAccessVerifier` stay `async` and
+await it themselves. In the web
 app, `ensureSodiumReady()` (`apps/web/lib/sodium-ready.ts`) awaits it, and
 `/recover` readies the core on mount because its recovery-code input formats
 through the core. `/login`, `/unlock` and `/signup` ready it on mount too, so

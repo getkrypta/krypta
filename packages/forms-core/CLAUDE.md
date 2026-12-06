@@ -21,7 +21,8 @@ crate is here.
 - **No crypto crate.** Every hash, seal and wrap goes through krypta-core, which
   pins those crates exactly and is the one place rule 2 of the root
   `CLAUDE.md` is enforced. The form keys are built on krypta-core's public
-  derivations (`derive_subkey`, `keyed_tag`, `domain_digest`, `tags_match`),
+  derivations (`derive_subkey`, `keyed_tag`, `domain_digest`, `tags_match`,
+  `derive_text_salt`, `derive_verifier`, `derive_unlock_key`),
   so this crate never holds the raw bytes of a key. If a new form feature
   seems to need them, the derivation belongs in krypta-core instead.
 - The markdown reader takes what it cannot compute from its caller through
@@ -37,6 +38,7 @@ crate is here.
 | `packages/forms-core/src` | Ports |
 |---|---|
 | `keys.rs` | The form functions of `keys.ts`: the public-key commitment and fingerprint, the quiz key, member approval tags and key pins, with their frozen domain strings |
+| `access.rs` | `form-access.ts`: `deriveFormAccessVerifier`, the check value a form's access password is verified by, with its two frozen domain strings. Bound in the core module (`krypta-core-wasm`), not the forms one, because a respondent's page derives it |
 | `grants.rs` | `openMemberGrant` as `apps/web/lib/form-grants.ts` wrote it in TypeScript. The reference has no counterpart; the browser calls this through `openMemberGrantKeys` in `packages/crypto/src/grants.ts` |
 | `markdown/mod.rs` | `parseFormMarkdown` as `apps/web/lib/form-markdown.ts` wrote it in TypeScript. That parser was replaced by a call into this module; `tests/markdown/fixtures.json` is the record of how it read every test input |
 | `markdown/settings.rs` | The settings block reader in `apps/web/lib/form-markdown-settings.ts`, replaced the same way |

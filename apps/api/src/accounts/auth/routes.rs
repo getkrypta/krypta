@@ -70,7 +70,7 @@ const VERIFIER_BYTES: usize = 32;
 /// Called before the rate limiter on every route that takes one, so a garbage
 /// body cannot spend an account's or an address's budget. It says nothing
 /// about whether the credential is correct.
-pub(super) fn validate_verifier(raw: &str) -> Result<(), ApiError> {
+pub(crate) fn validate_verifier(raw: &str) -> Result<(), ApiError> {
     let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(raw)
         .map_err(|_| ApiError::BadRequest("Invalid request".into()))?;

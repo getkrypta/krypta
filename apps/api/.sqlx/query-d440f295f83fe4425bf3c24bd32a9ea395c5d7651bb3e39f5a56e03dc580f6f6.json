@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, title_ciphertext, schema_ciphertext, form_public_key,\n                allow_response_editing, accepting_responses, closes_at,\n                max_responses, version, created_at, header_attachment_id,\n                answer_key_ciphertext\n         FROM forms WHERE id = $1",
+  "query": "SELECT id, title_ciphertext, schema_ciphertext, form_public_key,\n                allow_response_editing, accepting_responses, closes_at,\n                max_responses, version, created_at, header_attachment_id,\n                answer_key_ciphertext,\n                access_password_hash IS NOT NULL AS \"access_locked!\"\n         FROM forms WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -134,6 +134,12 @@
             "name": "answer_key_ciphertext"
           }
         }
+      },
+      {
+        "ordinal": 12,
+        "name": "access_locked!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -153,8 +159,9 @@
       false,
       false,
       true,
-      true
+      true,
+      null
     ]
   },
-  "hash": "45c3510eb59390fd63863dc5f1b4569ee20ccb92f0690689a84eaec96740d5e1"
+  "hash": "d440f295f83fe4425bf3c24bd32a9ea395c5d7651bb3e39f5a56e03dc580f6f6"
 }

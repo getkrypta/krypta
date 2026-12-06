@@ -5,6 +5,7 @@ import {
   decryptBytesWithKey,
   decryptWithKey,
   deriveAuthVerifier,
+  deriveFormAccessVerifier,
   deriveQuizKey,
   deriveRecoverySalt,
   deriveRecoveryUnlockKey,
@@ -97,6 +98,13 @@ describe("deterministic values are reproduced", () => {
     expect(fingerprintOf(v.sealKeys.privateKey)).toBe(v.sealKeys.fingerprint);
     expect(deriveQuizKey(v.sealKeys.privateKey)).toBe(v.sealKeys.quizKey);
   });
+
+  it("derives every form access verifier, the password used as typed", async () => {
+    expect(v.formAccess.cases.length).toBeGreaterThan(0);
+    for (const c of v.formAccess.cases) {
+      expect(await deriveFormAccessVerifier(c.formId, c.password)).toBe(c.verifier);
+    }
+  }, 120_000);
 
   it("computes the approval tag and the pin", () => {
     expect(memberApprovalTag(v.approval.formPrivateKey, v.approval.formId, v.approval.email)).toBe(
