@@ -17,7 +17,7 @@
     "build:wasm": "bun scripts/build-wasm.ts"
   },
   "devDependencies": {
-    "@noble/post-quantum": "0.7.1",
+    "@noble/post-quantum": "0.8.0",
     "@types/libsodium-wrappers-sumo": "^0.8.2",
     "libsodium-wrappers-sumo": "0.8.4",
     "typescript": "^5",
