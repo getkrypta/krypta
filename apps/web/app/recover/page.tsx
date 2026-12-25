@@ -291,6 +291,9 @@ export default function RecoverPage() {
           <p className="mt-1.5 text-sm text-muted-foreground">
             {t("auth.recover.startBody")}
           </p>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            {t("auth.recover.privateNote")}
+          </p>
         </div>
         <CredentialInput
           type="email"

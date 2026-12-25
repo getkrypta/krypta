@@ -1,22 +1,34 @@
 "use client"
 
-import { Suspense, useEffect, useRef, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
-  RotateClockwiseIcon,
+  FingerPrintIcon,
   SquareUnlock01Icon,
 } from "@hugeicons/core-free-icons"
 import { apiFetch, ApiClientError } from "@/lib/api"
 import { AccountSharingKeyError } from "@/lib/account-sharing-key"
 import { safeAuthReturn } from "@/lib/auth-return"
-import { getPendingAccountKey, useAuthStore } from "@/lib/auth-store"
-import { retryPendingVault, unlockVaultWithPassword } from "@/lib/vault-access"
+import {
+  getPendingAccountKey,
+  useAuthStore,
+  type AccountType,
+} from "@/lib/auth-store"
+import { AccountCodeFormatError } from "@/lib/account-code"
+import { isPasskeyPromptDismissed } from "@/lib/identity-error"
+import {
+  unlockVaultWithCode,
+  unlockVaultWithPasskey,
+  unlockVaultWithPassword,
+} from "@/lib/vault-access"
+import { usePasskeySupported } from "@/hooks/use-passkey-supported"
 import { ensureSodiumReady } from "@/lib/sodium-ready"
 import { Button } from "@/components/ui/button"
 import { CredentialInput } from "@/components/credential-input"
 import { useAppT } from "@/lib/app-i18n"
 import { AuthShell } from "@/components/auth-shell"
+import { VaultRetryForm } from "@/components/vault-retry-form"
 
 function UnlockPageContent() {
   const router = useRouter()
@@ -26,22 +38,20 @@ function UnlockPageContent() {
   const [vaultRetryRequested] = useState(
     () => searchParams.get("vault") === "retry"
   )
-  const [password, setPassword] = useState("")
+  const accountType = useAuthStore((s) => s.accountType)
+  const isPrivate = accountType === "code"
+  const passkeySupported = usePasskeySupported()
+  const [secret, setSecret] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [vaultRetry, setVaultRetry] = useState(false)
-  // Why the password is being asked for again. A flag rather than a stored
+  const [vaultRetryUserId, setVaultRetryUserId] = useState<string | null>(
+    null
+  )
+  // Why the password or code is being asked for again. A flag rather than a stored
   // message so the effect that sets it needs no translator (and so does not
   // re-run, refetching the session, when the language changes).
   const [vaultNotice, setVaultNotice] = useState(false)
   const setSession = useAuthStore((s) => s.setSession)
-  const sessionUserId = useRef<string | null>(null)
-  // Submitting before /auth/me lands used to fail, because the address it
-  // supplies is what the unlock-key salt derives from. Keeping the promise lets
-  // handleSubmit wait for it instead, so a fast submit unlocks rather than
-  // erroring.
-  const sessionLoad = useRef<Promise<void> | null>(null)
-
   // Starts loading the crypto core while the person types, so sign-in does not
   // wait for the download and compile after the button is pressed. Submitting
   // awaits it again, which also retries a load that failed here.
@@ -50,24 +60,27 @@ function UnlockPageContent() {
   }, [])
 
   useEffect(() => {
-    sessionLoad.current = apiFetch<{
+    apiFetch<{
       user_id: string
-      email: string
+      email: string | null
+      account_type: AccountType
       instance_admin: boolean
       totp_enabled: boolean
       second_factor_verified: boolean
     }>("/auth/me")
       .then((me) => {
-        sessionUserId.current = me.user_id
         setSession({
           userId: me.user_id,
           email: me.email,
+          accountType: me.account_type,
           instanceAdmin: me.instance_admin,
           totpEnabled: me.totp_enabled,
           totpVerified: me.second_factor_verified,
         })
         if (vaultRetryRequested) {
-          setVaultRetry(getPendingAccountKey(me.user_id) !== null)
+          if (getPendingAccountKey(me.user_id) !== null) {
+            setVaultRetryUserId(me.user_id)
+          }
           setVaultNotice(true)
         }
       })
@@ -80,111 +93,99 @@ function UnlockPageContent() {
       })
   }, [authReturn, router, setSession, vaultRetryRequested])
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
+  async function unlock(kind: "typed" | "passkey") {
     setError(null)
     setVaultNotice(false)
     setLoading(true)
     try {
-      await sessionLoad.current
-      const { userId } = useAuthStore.getState()
-      // Reaching here without a session means /auth/me failed rather than that
-      // the password is wrong, so do not blame the password.
-      if (!userId) {
-        setError(t("auth.unlock.sessionLoadFailed"))
-        return
-      }
-      await unlockVaultWithPassword(password)
+      if (kind === "passkey") await unlockVaultWithPasskey()
+      else if (isPrivate) await unlockVaultWithCode(secret)
+      else await unlockVaultWithPassword(secret)
       router.replace(authReturn)
     } catch (err) {
-      if (err instanceof AccountSharingKeyError) {
-        setVaultRetry(
-          sessionUserId.current !== null &&
-            getPendingAccountKey(sessionUserId.current) !== null
-        )
-        setError(t("common.vaultInitFailed"))
-      } else if (err instanceof ApiClientError) {
-        setError(
-          err.code === "unauthorized"
-            ? t("auth.unlock.incorrectPassword")
-            : err.code === "rate_limited"
-              ? t("common.tooManyWait")
-              : t("auth.unlock.unlockFailed")
-        )
-      } else {
-        setError(t("auth.unlock.unlockFailed"))
+      if (kind === "passkey" && isPasskeyPromptDismissed(err)) return
+      const { userId } = useAuthStore.getState()
+      if (
+        err instanceof AccountSharingKeyError &&
+        userId !== null &&
+        getPendingAccountKey(userId) !== null
+      ) {
+        setVaultRetryUserId(userId)
+        return
       }
+      setError(unlockError(err, kind))
     } finally {
       setLoading(false)
     }
   }
 
-  async function handleVaultRetry(e: React.FormEvent) {
-    e.preventDefault()
-    setError(null)
-    setLoading(true)
-    try {
-      if (sessionUserId.current === null) throw new AccountSharingKeyError()
-      await retryPendingVault(sessionUserId.current)
-      setVaultRetry(false)
-      router.replace(authReturn)
-    } catch {
-      setError(t("common.vaultInitFailed"))
-    } finally {
-      setLoading(false)
+  function unlockError(err: unknown, kind: "typed" | "passkey"): string {
+    if (err instanceof AccountSharingKeyError) {
+      return t("common.vaultInitFailed")
     }
+    if (err instanceof AccountCodeFormatError) {
+      return t("accountCode.incomplete")
+    }
+    if (err instanceof ApiClientError && err.code === "rate_limited") {
+      return t("common.tooManyWait")
+    }
+    if (kind === "passkey") {
+      return err instanceof ApiClientError && err.code === "not_found"
+        ? t("identity.noPasskey")
+        : t("auth.unlock.passkeyFailed")
+    }
+    if (err instanceof ApiClientError && err.code === "unauthorized") {
+      return isPrivate
+        ? t("auth.unlock.incorrectCode")
+        : t("auth.unlock.incorrectPassword")
+    }
+    return t("auth.unlock.unlockFailed")
   }
 
+  const secretLabel = isPrivate
+    ? t("accountCode.label")
+    : t("common.password")
   const shownError = error ?? (vaultNotice ? t("common.vaultInitFailed") : null)
 
-  if (vaultRetry) {
+  if (vaultRetryUserId !== null) {
     return (
       <AuthShell>
-        <form onSubmit={handleVaultRetry} className="flex flex-col gap-4">
-          <div className="mb-2">
-            <h1 className="font-heading text-2xl font-medium tracking-[-0.01em]">
-              {t("auth.login.finishUnlocking")}
-            </h1>
-            <p
-              className="mt-1.5 text-sm text-muted-foreground"
-              aria-live="polite"
-            >
-              {error ?? t("common.vaultInitFailed")}
-            </p>
-          </div>
-          <Button type="submit" disabled={loading}>
-            {!loading && (
-              <HugeiconsIcon
-                icon={RotateClockwiseIcon}
-                size={16}
-                data-icon="inline-start"
-              />
-            )}
-            {loading ? t("common.tryingAgain") : t("common.tryAgain")}
-          </Button>
-        </form>
+        <VaultRetryForm
+          title={t("auth.login.finishUnlocking")}
+          userId={vaultRetryUserId}
+          onReady={() => router.replace(authReturn)}
+        />
       </AuthShell>
     )
   }
 
+  // Which secret to ask for depends on the kind of account.
+  if (accountType === null) return <UnlockFallback />
+
   return (
     <AuthShell>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void unlock("typed")
+        }}
+        className="flex flex-col gap-4">
         <div className="mb-2">
           <h1 className="font-heading text-2xl font-medium tracking-[-0.01em]">
             {t("auth.unlock.title")}
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            {t("auth.unlock.body")}
+            {isPrivate ? t("auth.unlock.bodyPrivate") : t("auth.unlock.body")}
           </p>
         </div>
         <CredentialInput
           type="password"
           required
-          placeholder={t("common.password")}
-          aria-label={t("common.password")}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password"
+          placeholder={secretLabel}
+          aria-label={secretLabel}
+          value={secret}
+          onChange={(e) => setSecret(e.target.value)}
         />
         <p
           className={`text-sm text-destructive transition-opacity duration-150 ease-out ${
@@ -208,6 +209,21 @@ function UnlockPageContent() {
           )}
           {loading ? t("auth.unlock.submitting") : t("auth.unlock.submit")}
         </Button>
+        {isPrivate && passkeySupported && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={loading}
+            onClick={() => void unlock("passkey")}
+          >
+            <HugeiconsIcon
+              icon={FingerPrintIcon}
+              size={16}
+              data-icon="inline-start"
+            />
+            {t("identity.usePasskey")}
+          </Button>
+        )}
       </form>
     </AuthShell>
   )

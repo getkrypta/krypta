@@ -196,7 +196,6 @@
       "submitting": "Unlocking...",
       "incorrectPassword": "Incorrect password",
       "unlockFailed": "Could not unlock your account. Try again.",
-      "sessionLoadFailed": "Could not load your session. Reload and try again.",
       "loading": "Loading your vault…",
       "bodyPrivate": "Enter your account code to decrypt your data on this device.",
       "incorrectCode": "That code does not open this account",

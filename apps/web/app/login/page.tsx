@@ -13,6 +13,12 @@ import {
 import { deriveAuthVerifier } from "@krypta/crypto"
 import { apiFetch, ApiClientError } from "@/lib/api"
 import { safeAuthReturn } from "@/lib/auth-return"
+import {
+  loginWithCodeVerifier,
+  openAccountCode,
+  AccountCodeFormatError,
+  type SignInWire,
+} from "@/lib/account-code"
 import { AccountSharingKeyError } from "@/lib/account-sharing-key"
 import { loginWithPasskey } from "@/lib/passkey"
 import { ensureSodiumReady } from "@/lib/sodium-ready"
@@ -26,7 +32,12 @@ import { Button } from "@/components/ui/button"
 import { CredentialInput } from "@/components/credential-input"
 import { useAppLanguage, useAppT } from "@/lib/app-i18n"
 import { describeApiError } from "@/lib/api-error-text"
+import {
+  AuthMethodTabs,
+  type AuthMethod,
+} from "@/components/auth-method-tabs"
 import { AuthShell } from "@/components/auth-shell"
+import { usePasskeySupported } from "@/hooks/use-passkey-supported"
 import { useRedirectIfAuthenticated } from "@/hooks/use-redirect-if-authenticated"
 
 function LoginPageContent() {
@@ -36,6 +47,10 @@ function LoginPageContent() {
   const router = useRouter()
   const t = useAppT()
   const language = useAppLanguage()
+  const [method, setMethod] = useState<AuthMethod>(
+    searchParams.get("with") === "code" ? "private" : "email"
+  )
+  const [accountCode, setAccountCode] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -49,31 +64,14 @@ function LoginPageContent() {
   const [code, setCode] = useState("")
   const vaultUserId = useRef<string | null>(null)
   const unlockKey = useRef<string | null>(null)
-  // Checked in an effect, never during render: the server always renders
-  // without this button, and reading window.PublicKeyCredential at render
-  // time would make the client's first render disagree with it, failing
-  // hydration.
-  const [passkeySupported, setPasskeySupported] = useState(false)
+  const passkeySupported = usePasskeySupported()
+  const isPrivate = method === "private"
 
   // Starts loading the crypto core while the person types, so sign-in does not
   // wait for the download and compile after the button is pressed. Submitting
   // awaits it again, which also retries a load that failed here.
   useEffect(() => {
     ensureSodiumReady().catch(() => {})
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    Promise.resolve().then(() => {
-      if (!cancelled) {
-        setPasskeySupported(
-          typeof window !== "undefined" && !!window.PublicKeyCredential
-        )
-      }
-    })
-    return () => {
-      cancelled = true
-    }
   }, [])
 
   async function handlePasskeyLogin() {
@@ -90,6 +88,10 @@ function LoginPageContent() {
         // The user dismissed the browser's picker. Not an error worth showing.
         return
       }
+      if (err instanceof ApiClientError && err.code === "unauthorized") {
+        setError(t("identity.passkeyFailed"))
+        return
+      }
       handleLoginError(err)
     } finally {
       setLoading(false)
@@ -102,27 +104,12 @@ function LoginPageContent() {
     setError(null)
     setLoading(true)
     try {
-      await ensureSodiumReady()
-      unlockKey.current = await deriveVaultUnlockKey(email, password)
-      const result = await apiFetch<{
-        user_id?: string
-        wrapped_account_key?: string
-        totp_required?: boolean
-        pending_token?: string
-      }>("/auth/login", {
-        method: "POST",
-        body: JSON.stringify({
-          email,
-          verifier: deriveAuthVerifier(unlockKey.current),
-        }),
-      })
-
-      if (result.totp_required && result.pending_token) {
+      const result = isPrivate ? await signInByCode() : await signInByEmail()
+      if ("totp_required" in result) {
         setPendingToken(result.pending_token)
         return
       }
-
-      await completeLogin(result.user_id!, result.wrapped_account_key!)
+      await completeLogin(result.user_id, result.wrapped_account_key)
     } catch (err) {
       handleLoginError(err)
     } finally {
@@ -130,12 +117,30 @@ function LoginPageContent() {
     }
   }
 
+  async function signInByEmail(): Promise<SignInWire> {
+    await ensureSodiumReady()
+    unlockKey.current = await deriveVaultUnlockKey(email, password)
+    return apiFetch<SignInWire>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        email,
+        verifier: deriveAuthVerifier(unlockKey.current),
+      }),
+    })
+  }
+
+  async function signInByCode(): Promise<SignInWire> {
+    const opened = await openAccountCode(accountCode)
+    unlockKey.current = opened.unlockKey
+    return loginWithCodeVerifier(opened.verifier)
+  }
+
   async function completeLogin(userId: string, wrappedAccountKey: string) {
     if (unlockKey.current === null) throw new AccountSharingKeyError()
     vaultUserId.current = userId
     await bootstrapVaultWithUnlockKey(
       userId,
-      email,
+      isPrivate ? null : email,
       unlockKey.current,
       wrappedAccountKey
     )
@@ -148,9 +153,15 @@ function LoginPageContent() {
       setError(t("common.vaultInitFailed"))
       return
     }
+    if (err instanceof AccountCodeFormatError) {
+      setError(t("accountCode.incomplete"))
+      return
+    }
     setError(
       err instanceof ApiClientError && err.code === "unauthorized"
-        ? t("auth.login.invalidCredentials")
+        ? isPrivate
+          ? t("auth.login.invalidCode")
+          : t("auth.login.invalidCredentials")
         : describeApiError(err, t, language)
     )
   }
@@ -203,7 +214,9 @@ function LoginPageContent() {
       setError(
         err instanceof ApiClientError && err.code === "rate_limited"
           ? t("auth.login.tooManySignIn")
-          : t("auth.login.codeRejected")
+          : isPrivate
+            ? t("auth.login.codeRejectedPrivate")
+            : t("auth.login.codeRejected")
       )
     } finally {
       setLoading(false)
@@ -291,22 +304,49 @@ function LoginPageContent() {
         <h1 className="mb-2 font-heading text-2xl font-medium tracking-[-0.01em]">
           {t("auth.login.title")}
         </h1>
-        <CredentialInput
-          type="email"
-          required
-          placeholder={t("common.email")}
-          aria-label={t("common.email")}
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+        <AuthMethodTabs
+          value={method}
+          onChange={(next) => {
+            setMethod(next)
+            setError(null)
+          }}
+          disabled={loading}
+          options={[
+            { method: "email", label: t("auth.methods.signInEmail") },
+            { method: "private", label: t("auth.methods.signInCode") },
+          ]}
         />
-        <CredentialInput
-          type="password"
-          required
-          placeholder={t("common.password")}
-          aria-label={t("common.password")}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
+        {isPrivate ? (
+          // No `name`: a submit before hydration must not carry the code.
+          <CredentialInput
+            type="password"
+            autoComplete="current-password"
+            required
+            placeholder={t("accountCode.label")}
+            aria-label={t("accountCode.label")}
+            value={accountCode}
+            onChange={(e) => setAccountCode(e.target.value)}
+          />
+        ) : (
+          <>
+            <CredentialInput
+              type="email"
+              required
+              placeholder={t("common.email")}
+              aria-label={t("common.email")}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <CredentialInput
+              type="password"
+              required
+              placeholder={t("common.password")}
+              aria-label={t("common.password")}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </>
+        )}
         <p
           className={`text-sm text-destructive transition-opacity duration-150 ease-out ${
             error ? "opacity-100" : "h-0 opacity-0"
@@ -357,14 +397,20 @@ function LoginPageContent() {
             {t("auth.login.signUp")}
           </Link>
         </p>
-        <p className="text-center text-sm text-muted-foreground">
-          <Link
-            href="/recover"
-            className="text-foreground underline underline-offset-4 hover:no-underline"
-          >
-            {t("auth.login.forgot")}
-          </Link>
-        </p>
+        {isPrivate ? (
+          <p className="text-center text-xs text-muted-foreground">
+            {t("auth.login.lostCode")}
+          </p>
+        ) : (
+          <p className="text-center text-sm text-muted-foreground">
+            <Link
+              href="/recover"
+              className="text-foreground underline underline-offset-4 hover:no-underline"
+            >
+              {t("auth.login.forgot")}
+            </Link>
+          </p>
+        )}
       </form>
     </AuthShell>
   )
