@@ -329,12 +329,13 @@ Six things to preserve:
   key for the private key, sign an approval tag with it and be handed the form.
   Three rules. The browser or the CLI chooses the form id, because it must be
   known before the keys are wrapped; the API checks that it is a v4 UUID, and
-  the database refuses one that any form has ever had (migration `0038` keeps a
-  hash of each deleted form's id), or deleting a blocked form and making it
+  the database refuses the id of any form deleted since migration `0038`, which
+  keeps a hash of each, or deleting a blocked form and making it
   again would undo the block behind the same link. The old shape is refused as `KeyMismatch`, with no
   fallback and no new `key_scheme`, for the reason given in the bullet above.
-  And a form made before this does not open: it has to be made again, and the
-  dashboard offers to delete it.
+  And a form made before this does not open for its owner, who has to make it
+  again; the dashboard offers to delete the old one. A collaborator's sealed
+  grant is unchanged and still opens it.
 - **The KEM is not constant-time**: the browser runs the Rust KEM in
   `packages/core`, compiled to WebAssembly, and no claim of constant time is
   made for it (rule 2 records what its crates say); a WebAssembly engine

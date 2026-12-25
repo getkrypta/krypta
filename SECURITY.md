@@ -558,7 +558,8 @@ until it is done. It waits if the account has a running subscription or if
 someone else has joined one of its forms, and logs the account's id.
 
 After a form is deleted, a hash of its random id stays, with no date and no
-owner, so that nobody can put another form behind the old link. It tells only
+owner, so that nobody can put another form behind the old link. Forms deleted before the
+release that added this left no hash. It tells only
 someone who already holds that link that the form existed.
 
 ## Deployment

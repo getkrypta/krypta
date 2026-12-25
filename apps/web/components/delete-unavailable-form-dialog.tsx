@@ -15,8 +15,9 @@ import { useAppT } from "@/lib/app-i18n"
 
 /**
  * Deleting a form this account cannot open. Its settings page, where a form is
- * otherwise deleted, does not load, and the form keeps taking answers nobody
- * can read for as long as it exists.
+ * otherwise deleted, does not load, and the form keeps taking answers its owner
+ * cannot read. A collaborator's grant may still open it, so the text says to
+ * have them export first.
  */
 export function DeleteUnavailableFormDialog({
   open,

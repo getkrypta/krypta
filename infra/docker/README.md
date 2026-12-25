@@ -396,7 +396,7 @@ docker compose exec redis redis-cli BGREWRITEAOF
 
 The same release changes how a form's keys are stored, and **a form made with
 0.3.0 or earlier no longer opens for its owner**. Its link goes on working, so
-people could still send answers that nobody can read. Before upgrading, ask
+people could still send answers that its owner cannot read. Before upgrading, ask
 everyone with an account to export their responses, copy their questions and
 turn off responses. Afterwards they make their forms again and delete the old
 ones from the dashboard. The command-line client has to be updated too: an

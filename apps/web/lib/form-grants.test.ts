@@ -73,6 +73,20 @@ describe("openMemberGrant", () => {
     expect(openAsOwner(columns)).toEqual(keys)
   })
 
+  it("opens an owner grant when the page address has the id in capitals", () => {
+    const id = "8f14e45f-ceea-4e7a-9b1d-2c6f0a3b5d71"
+    const { columns, ...keys } = ownerForm(accountKey, id)
+    const grant = {
+      membership_state: "active",
+      key_scheme: "master_wrap_v1",
+      ...columns,
+      key_pin: null,
+    } as const
+    expect(
+      openMemberGrant(grant, accountKey, sharing, id.toUpperCase())
+    ).toEqual(keys)
+  })
+
   // Nobody but the owner can make one, but whoever can write the database can
   // move the owner's own around.
   it("refuses an owner grant moved from another form, or with its columns swapped", () => {
