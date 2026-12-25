@@ -18,6 +18,8 @@ const EMAIL: &str = "test@example.com";
 const PASSWORD: &str = "hunter2 correct horse battery";
 const TOKEN: &str = "tok-9f8e7d6c-secret-session";
 const CODE: &str = "123456";
+const IDENTITY: &str = "Email or account code (hidden as you type): ";
+const PASSWORD_FOR: &str = "Password for test@example.com: ";
 const OTHER_EMAIL: &str = "other@example.com";
 
 /// Argon2id costs 256 MiB, so the commands that derive a key take turns.
@@ -249,11 +251,11 @@ impl SecretStore for UnavailableStore {
 fn login_without_totp_stores_session_and_config() {
     let (origin, _seen) = server(NORMAL);
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
-    let mut prompt = Scripted::new(&[EMAIL], &[PASSWORD]);
+    let mut prompt = Scripted::new(&[], &[EMAIL, PASSWORD]);
     let ran = run_login(Some(&origin), &mut prompt, &store, dir.path());
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert_eq!(ran.out, format!("Signed in as {EMAIL} on {origin}.\n"));
-    assert_eq!(prompt.asked, ["Email: ", "Password: "]);
+    assert_eq!(prompt.asked, [IDENTITY, PASSWORD_FOR]);
     let session = stored(&store, &origin).unwrap();
     assert_eq!(session.session_token, TOKEN);
     assert_eq!(*session.account_key, account().account_key);
@@ -271,10 +273,10 @@ fn login_with_totp_prompts_for_code() {
         ..NORMAL
     });
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
-    let mut prompt = Scripted::new(&[EMAIL, CODE], &[PASSWORD]);
+    let mut prompt = Scripted::new(&[CODE], &[EMAIL, PASSWORD]);
     let ran = run_login(Some(&origin), &mut prompt, &store, dir.path());
     assert_eq!(ran.code, 0, "{}", ran.err);
-    assert_eq!(prompt.asked, ["Email: ", "Password: ", "Two-factor code: "]);
+    assert_eq!(prompt.asked, [IDENTITY, PASSWORD_FOR, "Two-factor code: "]);
     assert!(stored(&store, &origin).is_some());
     assert!(
         seen.lock()
@@ -288,7 +290,7 @@ fn login_with_totp_prompts_for_code() {
 fn login_sends_trimmed_lowercased_address() {
     let (origin, seen) = server(NORMAL);
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
-    let mut prompt = Scripted::new(&["  Test@Example.com "], &[PASSWORD]);
+    let mut prompt = Scripted::new(&[], &["  Test@Example.com ", PASSWORD]);
     let ran = run_login(Some(&origin), &mut prompt, &store, dir.path());
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert_eq!(canonical_email("  Test@Example.com "), EMAIL);
@@ -302,7 +304,7 @@ fn login_sends_trimmed_lowercased_address() {
 fn login_wrong_password_stores_nothing() {
     let (origin, _seen) = server(NORMAL);
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
-    let mut prompt = Scripted::new(&[EMAIL], &["not the password"]);
+    let mut prompt = Scripted::new(&[], &[EMAIL, "not the password"]);
     let ran = run_login(Some(&origin), &mut prompt, &store, dir.path());
     assert_eq!(ran.code, 1);
     assert_eq!(ran.err, "Wrong email or password.\n");
@@ -317,7 +319,7 @@ fn login_rejected_code_stores_nothing() {
         ..NORMAL
     });
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
-    let mut prompt = Scripted::new(&[EMAIL, "000000"], &[PASSWORD]);
+    let mut prompt = Scripted::new(&["000000"], &[EMAIL, PASSWORD]);
     let ran = run_login(Some(&origin), &mut prompt, &store, dir.path());
     assert_eq!(ran.code, 1);
     assert_eq!(
@@ -335,7 +337,7 @@ fn login_unopenable_wrapper_stores_nothing() {
         ..NORMAL
     });
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
-    let mut prompt = Scripted::new(&[EMAIL], &[PASSWORD]);
+    let mut prompt = Scripted::new(&[], &[EMAIL, PASSWORD]);
     let ran = run_login(Some(&origin), &mut prompt, &store, dir.path());
     assert_eq!(ran.code, 1);
     assert_eq!(
@@ -349,7 +351,7 @@ fn login_unopenable_wrapper_stores_nothing() {
 #[test]
 fn login_refuses_plain_http_to_a_remote_host() {
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
-    let mut prompt = Scripted::new(&[EMAIL], &[PASSWORD]);
+    let mut prompt = Scripted::new(&[], &[EMAIL, PASSWORD]);
     let ran = run_login(Some("http://k.example"), &mut prompt, &store, dir.path());
     assert_eq!(ran.code, 1);
     assert!(ran.err.contains("Plain http"), "{}", ran.err);
@@ -361,7 +363,7 @@ fn login_refuses_plain_http_to_a_remote_host() {
 fn signing_out_keeps_the_server_for_the_next_sign_in() {
     let (origin, _seen) = server(NORMAL);
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
-    let mut prompt = Scripted::new(&[EMAIL], &[PASSWORD]);
+    let mut prompt = Scripted::new(&[], &[EMAIL, PASSWORD]);
     assert_eq!(
         run_login(Some(&origin), &mut prompt, &store, dir.path()).code,
         0
@@ -374,7 +376,7 @@ fn signing_out_keeps_the_server_for_the_next_sign_in() {
     );
 
     // No flag this time: the remembered server is the one signed in to.
-    let mut prompt = Scripted::new(&[EMAIL], &[PASSWORD]);
+    let mut prompt = Scripted::new(&[], &[EMAIL, PASSWORD]);
     let ran = run_login(None, &mut prompt, &store, dir.path());
     assert_eq!(ran.code, 0, "{}", ran.err);
     assert_eq!(ran.out, format!("Signed in as {EMAIL} on {origin}.\n"));
@@ -385,7 +387,7 @@ fn signing_out_keeps_the_server_for_the_next_sign_in() {
 fn login_fails_cleanly_when_store_is_unavailable() {
     let (origin, _seen) = server(NORMAL);
     let dir = tempfile::tempdir().unwrap();
-    let mut prompt = Scripted::new(&[EMAIL], &[PASSWORD]);
+    let mut prompt = Scripted::new(&[], &[EMAIL, PASSWORD]);
     let ran = run_login(Some(&origin), &mut prompt, &UnavailableStore, dir.path());
     assert_eq!(ran.code, 1);
     assert_eq!(ran.err, format!("{}\n", StoreError::Unavailable));
@@ -543,7 +545,7 @@ fn logout_when_nothing_is_stored_says_so() {
 fn no_command_prints_a_secret() {
     let (origin, _seen) = server(NORMAL);
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
-    let mut prompt = Scripted::new(&[EMAIL], &[PASSWORD]);
+    let mut prompt = Scripted::new(&[], &[EMAIL, PASSWORD]);
     let login_run = run_login(Some(&origin), &mut prompt, &store, dir.path());
     let forms_run = run_forms(&store, dir.path());
     let logout_run = run_logout(&store, dir.path());
@@ -557,9 +559,9 @@ fn no_command_prints_a_secret() {
         }
     }
     // Failures must stay quiet too.
-    let mut bad = Scripted::new(&[EMAIL], &[PASSWORD]);
+    let mut bad = Scripted::new(&[], &[EMAIL, PASSWORD]);
     let failed = run_login(Some("http://k.example"), &mut bad, &store, dir.path());
-    let mut wrong = Scripted::new(&[EMAIL], &["not the password"]);
+    let mut wrong = Scripted::new(&[], &[EMAIL, "not the password"]);
     let wrong_password = run_login(Some(&origin), &mut wrong, &store, dir.path());
     assert_eq!(wrong_password.code, 1);
     let port = {
@@ -567,10 +569,10 @@ fn no_command_prints_a_secret() {
         l.local_addr().unwrap().port()
     };
     let down = format!("http://127.0.0.1:{port}");
-    let mut unreachable = Scripted::new(&[EMAIL], &[PASSWORD]);
+    let mut unreachable = Scripted::new(&[], &[EMAIL, PASSWORD]);
     let unreachable_server = run_login(Some(&down), &mut unreachable, &store, dir.path());
     assert_eq!(unreachable_server.code, 1);
-    let mut unsaved = Scripted::new(&[EMAIL], &[PASSWORD]);
+    let mut unsaved = Scripted::new(&[], &[EMAIL, PASSWORD]);
     let keychain_failure = run_login(Some(&origin), &mut unsaved, &UnavailableStore, dir.path());
     assert_eq!(keychain_failure.code, 1);
     for ran in [
@@ -592,14 +594,14 @@ fn signing_in_as_another_address_leaves_only_the_new_session() {
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
     let first = run_login(
         Some(&origin),
-        &mut Scripted::new(&[EMAIL], &[PASSWORD]),
+        &mut Scripted::new(&[], &[EMAIL, PASSWORD]),
         &store,
         dir.path(),
     );
     assert_eq!(first.code, 0, "{}", first.err);
     let second = run_login(
         Some(&other_origin),
-        &mut Scripted::new(&[OTHER_EMAIL], &[PASSWORD]),
+        &mut Scripted::new(&[], &[OTHER_EMAIL, PASSWORD]),
         &store,
         dir.path(),
     );
@@ -628,7 +630,7 @@ fn signing_in_to_another_server_leaves_only_the_new_session() {
     for origin in [&first_origin, &second_origin] {
         let ran = run_login(
             Some(origin),
-            &mut Scripted::new(&[EMAIL], &[PASSWORD]),
+            &mut Scripted::new(&[], &[EMAIL, PASSWORD]),
             &store,
             dir.path(),
         );
@@ -646,7 +648,7 @@ fn signing_in_again_as_the_same_address_replaces_the_entry() {
     for _ in 0..2 {
         let ran = run_login(
             Some(&origin),
-            &mut Scripted::new(&[EMAIL], &[PASSWORD]),
+            &mut Scripted::new(&[], &[EMAIL, PASSWORD]),
             &store,
             dir.path(),
         );
@@ -663,21 +665,21 @@ fn a_failed_second_sign_in_leaves_the_first_session_alone() {
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
     let first = run_login(
         Some(&origin),
-        &mut Scripted::new(&[EMAIL], &[PASSWORD]),
+        &mut Scripted::new(&[], &[EMAIL, PASSWORD]),
         &store,
         dir.path(),
     );
     assert_eq!(first.code, 0, "{}", first.err);
     let failed = run_login(
         Some(&other_origin),
-        &mut Scripted::new(&[OTHER_EMAIL], &["not the password"]),
+        &mut Scripted::new(&[], &[OTHER_EMAIL, "not the password"]),
         &store,
         dir.path(),
     );
     assert_eq!(failed.code, 1);
     let refused = run_login(
         Some("http://k.example"),
-        &mut Scripted::new(&[OTHER_EMAIL], &[PASSWORD]),
+        &mut Scripted::new(&[], &[OTHER_EMAIL, PASSWORD]),
         &store,
         dir.path(),
     );
@@ -770,7 +772,7 @@ fn signing_in_again_presents_the_old_session_so_the_server_ends_it() {
     for _ in 0..2 {
         let ran = run_login(
             Some(&origin),
-            &mut Scripted::new(&[EMAIL], &[PASSWORD]),
+            &mut Scripted::new(&[], &[EMAIL, PASSWORD]),
             &store,
             dir.path(),
         );
@@ -792,7 +794,7 @@ fn the_second_factor_step_presents_the_old_session_too() {
     signed_in(&origin, &store, dir.path());
     let ran = run_login(
         Some(&origin),
-        &mut Scripted::new(&[EMAIL, CODE], &[PASSWORD]),
+        &mut Scripted::new(&[CODE], &[EMAIL, PASSWORD]),
         &store,
         dir.path(),
     );
@@ -815,7 +817,7 @@ fn a_new_session_is_ended_when_the_wrapper_does_not_open() {
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
     let ran = run_login(
         Some(&origin),
-        &mut Scripted::new(&[EMAIL], &[PASSWORD]),
+        &mut Scripted::new(&[], &[EMAIL, PASSWORD]),
         &store,
         dir.path(),
     );
@@ -831,7 +833,7 @@ fn a_new_session_is_ended_when_the_keychain_save_fails() {
     let dir = tempfile::tempdir().unwrap();
     let ran = run_login(
         Some(&origin),
-        &mut Scripted::new(&[EMAIL], &[PASSWORD]),
+        &mut Scripted::new(&[], &[EMAIL, PASSWORD]),
         &UnavailableStore,
         dir.path(),
     );
@@ -851,7 +853,7 @@ fn a_failed_config_save_ends_the_session_and_leaves_no_keychain_entry() {
     std::fs::write(&blocked, "x").unwrap();
     let ran = run_login(
         Some(&origin),
-        &mut Scripted::new(&[EMAIL], &[PASSWORD]),
+        &mut Scripted::new(&[], &[EMAIL, PASSWORD]),
         &store,
         &blocked,
     );

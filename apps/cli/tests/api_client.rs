@@ -17,6 +17,7 @@ fn login_returns_session_token_from_set_cookie() {
         LoginOutcome::SignedIn {
             session_token,
             wrapped_account_key,
+            ..
         } => {
             assert_eq!(session_token, "abc123");
             assert_eq!(wrapped_account_key, "wrapped");
@@ -57,6 +58,7 @@ fn verify_totp_returns_session() {
         LoginOutcome::SignedIn {
             session_token,
             wrapped_account_key,
+            ..
         } => {
             assert_eq!(session_token, "s2");
             assert_eq!(wrapped_account_key, "w2");

@@ -6,16 +6,17 @@ use std::io::{self, IsTerminal, Write};
 pub trait Prompt {
     /// A question whose answer is shown as it is typed.
     fn line(&mut self, label: &str) -> io::Result<String>;
-    /// A question whose answer is not shown (a password).
+    /// A question whose answer is not shown (a password or an account code).
     fn secret(&mut self, label: &str) -> io::Result<String>;
 }
 
-/// The real terminal. It refuses when standard input is not one, so a password
+/// The real terminal. It refuses when standard input is not one, so a secret
 /// piped in from a script or a file is never read: that would put it in a shell
 /// history, a process listing or a file on disk.
 pub struct TerminalPrompt;
 
-pub const NEEDS_TERMINAL: &str = "krypta login needs a terminal to ask for your password.";
+pub const NEEDS_TERMINAL: &str =
+    "krypta login needs a terminal to ask for your password or account code.";
 
 fn require_terminal() -> io::Result<()> {
     if io::stdin().is_terminal() {

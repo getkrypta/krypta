@@ -51,6 +51,13 @@ decode.
   on the success paths and on the wrong-password, unreachable-server and
   keychain-failure paths. Its listing fixture copies the shape `list_forms`
   really emits, including the array `created_at`.
+- `tests/login_code.rs` drives `login` with an account code against a stub of
+  its own: the forms people type a code in, two-factor, a wrong and a
+  malformed code, and that the code is in no output, request, settings file or
+  keychain entry. The code goes only in `Scripted`'s hidden answers, so asking
+  for it visibly fails the test.
+- `tests/arguments.rs` runs the built binary, only with arguments that stop it
+  before a command opens the keychain. Keep it that way.
 - `tests/import.rs` drives `import` the same way: the example file end to
   end (decrypting the request it sends), problems, the size and text checks,
   a missing catalogue and that its request carries no cookie, a 401, a 429
@@ -118,14 +125,21 @@ which will not overwrite a running program, the binary renames itself to
 not been run.
 
 The entry's service name is `krypta` and its account string is
-`"<email> <server>"`, both built in `src/store.rs`. Its value is JSON holding
-the server, the address, the session token and the account key in base64url.
+`"<account> <server>"`, both built in `src/store.rs`. The account is the
+address, or for a private account the label the API gives it ("Private account"
+and the first eight characters of its id), which `login` builds from the login
+reply's `user_id`. Its value is JSON holding
+the server, the account, the session token and the account key in base64url.
 The struct has no `Debug` or `Display`, on purpose: every field is a bearer
 credential or the account key. A value that does not parse reads as signed
 out rather than as an error.
 
+Both this JSON and `config.json` keep the account under the key `email`, the
+name it had before private accounts, so a session kept by an earlier version
+still loads. Renaming the key signs everyone out and orphans their entry.
+
 The non-secret facts kept between runs are the server and, while signed in,
-the address the entry belongs to, in `config.json` under the platform's
+the account the entry belongs to, in `config.json` under the platform's
 configuration directory (`src/config.rs`). `login` goes to the `--server` it
 is given, else the server used last, else `DEFAULT_SERVER`
 (`https://getkrypta.com`), so someone using the hosted instance never types
@@ -139,13 +153,16 @@ keeping one session:
   address on the same server sends the stored token as the cookie on the
   login and two-factor requests, because the API ends whatever session a
   request presents (`drop_presented_session`, called by both `login` and
-  `totp_verify`). If the server has issued a session and a local step then
+  `totp_verify`). A code sign-in presents nothing: whose code it is comes only
+  with the reply, and the stored session may be another account's, which would
+  link the two. The session it replaces is ended once the new one is stored.
+  If the server has issued a session and a local step then
   fails (the wrapper does not open, the keychain or the config cannot be
   saved), `login` asks the server to end the new session, ignoring the answer.
 - `logout` deletes the entry even when the server cannot be reached, and
-  forgets the address in the config while keeping the server, which is not a
+  forgets the account in the config while keeping the server, which is not a
   secret and is what the next `login` should use. If the keychain refuses the
-  delete, the address is kept so a second `logout` can find the entry again.
+  delete, the account is kept so a second `logout` can find the entry again.
 - A 401 on `forms list` or on `import`'s create request deletes the entry, since a token the server no longer
   honours is a credential that does nothing while the account key beside it
   is still worth stealing.
@@ -167,15 +184,29 @@ keeping one session:
   system store would mean another dependency (a platform verifier), so it was
   left out until someone needs it; there is deliberately no option to skip
   verification.
-- **The password is read only from a terminal.** `TerminalPrompt` refuses
-  when standard input is not one, so a password is never read from a pipe, a
-  flag or an environment variable.
+- **The password and the account code are read only from a terminal.**
+  `TerminalPrompt` refuses when standard input is not one, so neither is read
+  from a pipe, a flag or an environment variable.
+- **One hidden question takes the email or the account code** (`IDENTITY` in
+  `src/commands/login.rs`). A code is a whole credential, and whoever has one
+  types it at the first question whatever its label says, so that question
+  must hide everything; a flag or a visible "leave empty for a code" would
+  still have a visible prompt to paste it into. The cost is an address typed
+  unseen, so the password question shows it back.
+- **`identify` refuses what is neither, before any request.** It checks a
+  code's alphabet as well as its length, and holds anything of a code's length
+  with no dot to be a code, so one with `@` for a shifted 2 is not sent and
+  shown as an address.
+- **No argument is repeated in an error** (`stop` in `src/main.rs`). clap
+  quotes an argument it does not know, and that may be a code. Adding a value
+  parser whose error quotes the value is covered by the same rule: only the
+  kinds listed there print clap's own words.
 - **The address is trimmed and lowercased in the client** with
   `canonical_email`, because the login handler binds the address as received.
 - **A wrong two-factor code restarts the login**: the pending token is single
   use. The verify endpoint also takes a two-factor recovery code, so the
   prompt does too.
-- **The known-device cookie is not kept.** CLI sign-ins draw on the shared
+- **The known-device cookie is not kept.** CLI sign-ins by email draw on the shared
   hourly allowance for the address, like a browser that has never signed in.
 - **The listing follows the dashboard.** `src/forms.rs` mirrors
   `decryptFormList` in `apps/web/lib/dashboard-forms.ts`: the date is the
@@ -287,4 +318,5 @@ and check that the form has the same questions, settings and quiz answer key
 as importing the same file in the web app, and that a respondent can submit
 to it. Then import a file with problems and check that every problem is
 listed and no form appears. Repeat the login with two-factor authentication
-enabled on the account.
+enabled on the account, and with a private account's code, checking that
+nothing shows as the code is pasted.

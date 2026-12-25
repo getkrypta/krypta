@@ -29,6 +29,8 @@ pub enum LoginOutcome {
     SignedIn {
         session_token: String,
         wrapped_account_key: String,
+        /// Names a private account, which has no address to go by.
+        user_id: Option<String>,
     },
     TotpRequired {
         pending_token: String,
@@ -59,6 +61,7 @@ struct LoginData {
     totp_required: bool,
     pending_token: Option<String>,
     wrapped_account_key: Option<String>,
+    user_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -243,6 +246,16 @@ impl ApiClient {
         login_outcome(response)
     }
 
+    /// Signs in to a private account. The verifier both finds the account and
+    /// proves it, so nothing else is sent.
+    pub fn login_with_code(&self, code_verifier: &str) -> Result<LoginOutcome, ApiError> {
+        let response = self.post(
+            "/auth/code/login",
+            Some(&json!({ "code_verifier": code_verifier })),
+        )?;
+        login_outcome(response)
+    }
+
     pub fn verify_totp(&self, pending_token: &str, code: &str) -> Result<LoginOutcome, ApiError> {
         let response = self.post(
             "/auth/2fa/verify",
@@ -368,6 +381,7 @@ fn login_outcome(response: Response<ureq::Body>) -> Result<LoginOutcome, ApiErro
         (Some(session_token), Some(wrapped_account_key)) => Ok(LoginOutcome::SignedIn {
             session_token,
             wrapped_account_key,
+            user_id: data.user_id,
         }),
         _ => Err(ApiError::Server),
     }

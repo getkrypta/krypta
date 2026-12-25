@@ -1,6 +1,7 @@
 use std::io::{self, Write};
 use std::path::PathBuf;
 
+use clap::error::ErrorKind;
 use clap::{Parser, Subcommand};
 use krypta_cli::commands::update::{INSTALLER, RELEASES, Sources, SystemInstaller};
 use krypta_cli::commands::{forms_list, import, login, logout, update};
@@ -17,7 +18,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Sign in and keep the session in the system keychain
+    /// Sign in with an email or an account code, and keep the session in the system keychain
     Login {
         /// The server to sign in to. Defaults to the one used last, or https://getkrypta.com
         #[arg(long)]
@@ -49,8 +50,27 @@ enum FormsCommand {
     List,
 }
 
+/// Prints what clap has to say and exits, except where that would repeat an
+/// argument: someone may have put an account code or a password there.
+fn stop(error: &clap::Error) -> ! {
+    match error.kind() {
+        ErrorKind::DisplayHelp
+        | ErrorKind::DisplayVersion
+        | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
+        | ErrorKind::MissingRequiredArgument
+        | ErrorKind::MissingSubcommand => error.exit(),
+        _ => {
+            eprintln!(
+                "krypta does not take those arguments. See krypta help for the ones it takes.\n\
+                 Never give an account code or a password as an argument: krypta login asks for it."
+            );
+            std::process::exit(2);
+        }
+    }
+}
+
 fn main() {
-    let cli = Cli::parse();
+    let cli = Cli::try_parse().unwrap_or_else(|error| stop(&error));
     let dir = config_dir();
     let store = KeychainStore;
     let (mut out, mut err) = (io::stdout().lock(), io::stderr().lock());

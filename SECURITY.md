@@ -265,18 +265,26 @@ What it keeps, and who can use it:
 - After you sign in, it stores the session token and your account key in the
   operating system's keychain, in one entry. Anything able to read that
   entry as you can act as you and read every form your account can open.
-- Your password is never stored. It is read only from the terminal, never
-  from a command-line flag, an environment variable or a pipe.
+- Your password is never stored, and neither is the account code of a private
+  account. Both are read only from the terminal, never from a command-line
+  argument, an environment variable or a pipe, and neither is shown as it is
+  typed. The question that takes an account code takes an email as well, and
+  hides either. A code given as an argument anyway is refused without being
+  repeated, though your shell may have kept it in its history. The server is
+  sent a one-way verifier of the code, never the code.
 - With no `--server`, it signs in to `https://getkrypta.com`, or to the
-  server it used last. That server's address, and your account's address
-  while you are signed in, are kept in a plain settings file that holds no
-  secret; signing out removes your address from it and keeps the server.
+  server it used last. That server's address, and while you are signed in your
+  account's address (for a private account, its label: "Private account" and
+  the first eight characters of its id), are kept in a plain settings file
+  that holds no secret; signing out removes the account from it and keeps the
+  server.
 - `krypta logout` removes the entry, even when the server cannot be reached.
   A session the server reports as ended removes it too, and signing in to a
   different account or server asks the server to end the previous session
   and removes its entry whatever the answer, so at most one is kept. Signing
   in again as the same address presents the old session with the request, so
-  the server ends it as it signs in, and a sign-in that fails after the server
+  the server ends it as it signs in (with an account code, it is ended just
+  after the new one is stored), and a sign-in that fails after the server
   has issued a session asks the server to end that one too.
 - `krypta update` is the one command that talks to anything but your
   server. It asks GitHub which release is newest, and only if that is newer
@@ -292,8 +300,8 @@ What it keeps, and who can use it:
   environment is not used for a loopback server, so it never sees that plain
   http.
 - It does not keep the marker cookie that gives a known browser its own
-  login allowance, so its sign-ins count against the shared hourly limit for
-  the address (see Rate limits).
+  login allowance, so sign-ins by email count against the shared hourly limit
+  for the address (see Rate limits). Private accounts have no such marker.
 
 The client has been built, tested and run end to end on macOS only. The
 automated tests never touch a keychain; a manual check against a local
