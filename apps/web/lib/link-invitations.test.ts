@@ -10,7 +10,6 @@ import {
   createAccountSharingKey,
   ensureCryptoReady,
   formKeyPin,
-  generateSealKeyPair,
   generateSymmetricKey,
   inviteLinkSecret,
   memberApprovalTag,
@@ -33,6 +32,7 @@ import {
   provisionPendingMembers,
   type LinkMember,
 } from "./provisioning"
+import { ownerForm } from "../test/owner-form"
 
 /*
  * The whole exchange against the real core, with only the network replaced, so
@@ -59,6 +59,7 @@ let recipient: ReturnType<typeof account>
 let stranger: ReturnType<typeof account>
 let formDataKey: string
 let formPrivateKey: string
+let ownerColumns: ReturnType<typeof ownerForm>["columns"]
 let link: string
 let opened: LinkInvitation
 let nonce: string
@@ -78,8 +79,8 @@ function waiting(overrides: Record<string, unknown> = {}) {
     member_id: memberId,
     recipient_sharing_public_key: recipient.sharing.sharingPublicKey,
     owner_key_scheme: "master_wrap_v1",
-    owner_encrypted_form_data_key: wrapKey(formDataKey, owner.accountKey),
-    owner_encrypted_form_private_key: wrapKey(formPrivateKey, owner.accountKey),
+    owner_encrypted_form_data_key: ownerColumns.encrypted_form_data_key,
+    owner_encrypted_form_private_key: ownerColumns.encrypted_form_private_key,
     owner_key_pin: null,
     member_email: null,
     short_name: "3f9a1c2e",
@@ -110,8 +111,11 @@ beforeAll(async () => {
   owner = account()
   recipient = account()
   stranger = account()
-  formDataKey = generateSymmetricKey()
-  formPrivateKey = generateSealKeyPair().privateKey
+  ;({
+    formDataKey,
+    formPrivateKey,
+    columns: ownerColumns,
+  } = ownerForm(owner.accountKey, formId))
 
   apiFetch.mockResolvedValue({})
   link = await createLinkInvitation(
@@ -269,6 +273,72 @@ describe("the owner's visit", () => {
     }
     await expect(
       giveLinkMemberAccess(changed, owner.accountKey, owner.sharing)
+    ).rejects.toThrow()
+    expect(apiFetch).not.toHaveBeenCalled()
+  })
+
+  /*
+   * The form's link carries its data key. If the owner's browser could be made
+   * to take that for the private key, whoever holds a link and can write the
+   * database could sign an approval of their own and be handed the form.
+   */
+  const movedGrants: [string, () => Record<string, unknown>][] = [
+    [
+      "swapped columns",
+      () => ({
+        owner_encrypted_form_data_key: ownerColumns.encrypted_form_private_key,
+        owner_encrypted_form_private_key: ownerColumns.encrypted_form_data_key,
+      }),
+    ],
+    [
+      "the older shape, swapped",
+      () => ({
+        owner_encrypted_form_data_key: wrapKey(
+          formPrivateKey,
+          owner.accountKey
+        ),
+        owner_encrypted_form_private_key: wrapKey(
+          formDataKey,
+          owner.accountKey
+        ),
+      }),
+    ],
+    [
+      "the grant of another form",
+      () => {
+        const other = ownerForm(owner.accountKey, otherFormId).columns
+        return {
+          owner_encrypted_form_data_key: other.encrypted_form_data_key,
+          owner_encrypted_form_private_key: other.encrypted_form_private_key,
+        }
+      },
+    ],
+  ]
+  it.each(movedGrants)(
+    "hands no keys to an approval signed with the link key under %s",
+    async (_name, change) => {
+      const email = "mallory@example.com"
+      const planted = {
+        ...change(),
+        member_email: email,
+        short_name: null,
+        recipient_sharing_public_key: stranger.sharing.sharingPublicKey,
+        approval_tag: memberApprovalTag(formDataKey, formId, email),
+        link_nonce: null,
+        accept_tag: null,
+      }
+      const { failures, activated } = await visit(waiting(planted))
+      expect(activated).toBe(0)
+      expect(failures).toEqual(["failed"])
+      expect(apiFetch).toHaveBeenCalledOnce()
+    }
+  )
+
+  it("gives a link member nothing when the owner's grant was moved", async () => {
+    const { asked } = await visit(waiting(movedGrants[0][1]()))
+    apiFetch.mockClear()
+    await expect(
+      giveLinkMemberAccess(asked[0], owner.accountKey, owner.sharing)
     ).rejects.toThrow()
     expect(apiFetch).not.toHaveBeenCalled()
   })

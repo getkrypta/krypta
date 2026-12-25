@@ -105,14 +105,19 @@ pub fn parse_form_markdown(
 /// Returns `{ bodyJson, formDataKey }`: the body of `POST /forms` as JSON, and
 /// the form data key its title and schema are encrypted under. `form_start`
 /// is the form as JSON, exactly the shape `parseFormMarkdown` returns under
-/// "form"; a missing or mistyped field is "malformed data".
+/// "form"; a missing or mistyped field is "malformed data". `form_id` is a fresh
+/// v4 UUID, which the owner's wrapped keys are bound to.
 #[wasm_bindgen(js_name = newFormRequest)]
-pub fn new_form_request(form_start_json: &str, account_key_b64: &str) -> Result<Object, JsError> {
+pub fn new_form_request(
+    form_start_json: &str,
+    account_key_b64: &str,
+    form_id: &str,
+) -> Result<Object, JsError> {
     let account_key = SecretKey::from_base64(account_key_b64).map_err(generic)?;
     let form_start: serde_json::Value =
         serde_json::from_str(form_start_json).map_err(|_| generic(Error::Malformed))?;
     let request =
-        krypta_forms_core::new_form_request(&form_start, &account_key).map_err(generic)?;
+        krypta_forms_core::new_form_request(&form_start, &account_key, form_id).map_err(generic)?;
     let body = serde_json::to_string(&request.body).map_err(|_| generic(Error::Malformed))?;
     let out = Object::new();
     // Setting a property on a fresh plain object cannot fail.

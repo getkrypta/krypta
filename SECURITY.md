@@ -51,8 +51,10 @@ the key that decrypts the form's questions as well as the one that opens
 responses, and a grant whose box holds only one key is refused. So someone who
 can write the database cannot hand a collaborator a key of their own, whether
 or not they also hold the link, and cannot get the links that collaborator
-copies to carry it. An owner's own keys are wrapped under their account key
-and need no pin.
+copies to carry it. An owner's own keys need
+no pin: they are wrapped together under a key made from the account key and
+the form's id, so only the owner can make such a grant, and one moved from
+another form, or with its parts exchanged, does not open.
 
 A collaborator receives a form's keys only from the owner's browser, and only
 for an address the owner invited or for someone who used a link the owner
@@ -142,6 +144,13 @@ server answers and records the form's id without naming its owner. Members of a
 blocked form can still read, export and delete what they have, and see that it
 was blocked. Only an administrator can undo it.
 
+**One busy form using up the month.** Where an account has a monthly response
+allowance, all its forms share it. Anyone holding the link to one form can use
+it up by sending responses, and the other forms then stop accepting them until
+the next month. A response limit or a password on a widely shared form bounds
+that. An instance without an allowance has no total: only the rate limits
+below slow down how fast responses fill its database.
+
 **One response per person.** Submission is anonymous by design, so this is a
 browser-side courtesy and nothing more. It is not enforced, and it cannot be
 without collecting something identifying.
@@ -157,7 +166,9 @@ to function at all, and pretending otherwise would be dishonest:
 - Which account owns each form, and so the email address of its owner, if the
   account has one. For a private account the server holds an id and the day the
   account was created. The id is random, unless the account began with an
-  address: then it shows when it was first made.
+  address: then it shows when it was first made. While someone is signed in,
+  the session record holds the exact moment they signed in, and the first
+  session of a new private account begins when the account is made.
 - That an account exists for an address, and when it was created. The API never
   confirms this to an unauthenticated caller: registering an address that
   already exists returns the same response as a fresh signup, and only the
@@ -229,8 +240,10 @@ What it cannot remove:
   when each was first made.
 - For a short time, in the server's memory store: a signup for the address
   started or finished in the last 15 minutes, and rate-limit counters keyed by
-  a hash of the address, for up to an hour. A guessed address can be checked
-  against such a hash. None of these can open the account.
+  a hash of the address, for up to an hour. The file Redis writes that memory
+  to can keep them longer, until Redis next rewrites the file. A guessed
+  address can be checked against such a hash. None of these can open the
+  account.
 
 ## Password-locked forms
 
@@ -436,7 +449,7 @@ change:
 | Action | Limit |
 |---|---|
 | Registration | 5 per hour per address, 5 per hour per IP |
-| Login | 5 per minute per address from each IP, and 30 per hour per address from all browsers that have not signed in to it before (each that has gets 30 of its own) |
+| Login | 5 per minute per address from each IP, 50 per minute from each IP across all addresses, and 30 per hour per address from all browsers that have not signed in to it before (each that has gets 30 of its own) |
 | Private account signup | Shares the registration count per IP: 5 per hour at the normal puzzle difficulty, then harder puzzles up to a ceiling, and refused after 20 |
 | Private account puzzles | 60 per hour per IP |
 | Private account login | 10 per minute per IP |
@@ -448,7 +461,7 @@ change:
 | Vault recovery verify | 5 per minute |
 | Asking to make an account private | 5 per hour per account |
 | Confirming it with the mailed code | 5 per minute per account, and 5 wrong attempts per code |
-| Invitations sent, by email or as a link | 20 per hour and 100 per day per sender; by email also 3 per hour per recipient |
+| Invitations sent, by email or as a link | 20 per hour and 100 per day per sender; by email also 3 per hour per recipient, counted across all forms and senders |
 | Invitation continuation | 30 per hour |
 | Opening or accepting an invitation link | 30 per hour per account, counted together |
 | Response submission | 20 per minute per source per form, and 100 per minute per form |
@@ -496,7 +509,9 @@ connecting peer is inside the configured trusted-proxy range or is a proxy
 named in the configuration, and then only the rightmost address that is not
 itself a trusted proxy. A named proxy is trusted only while its name resolves
 to a single container, so another container on a shared network cannot become
-trusted by taking the same name. With no range and no proxy name configured,
+trusted by taking the same name beside it. It could while the real proxy is
+stopped, so a network shared with containers you do not trust is still a risk.
+With no range and no proxy name configured,
 the header is ignored entirely. Never set that range to `0.0.0.0/0`: every
 caller could then invent an address per request and the limits would stop
 existing.
@@ -540,7 +555,15 @@ so they cannot leak stack traces, SQL or paths.
 Deleting an account ends its sessions first and then removes its forms, files
 and rows. If that stops partway, the server tries again every few minutes
 until it is done. It waits if the account has a running subscription or if
-someone else has joined one of its forms, and logs the account's id.
+someone else has joined one of its forms, and logs the account's id. If a
+payment for a plan completes once the deletion has begun, the server cancels
+that subscription at Stripe. It does not refund the payment, and logs the ids
+of the account and the subscription for the operator.
+
+After a form is deleted, a hash of its random id stays, with no date and no
+owner, so that nobody can put another form behind the old link. Forms deleted before the
+release that added this left no hash. It tells only
+someone who already holds that link that the form existed.
 
 ## Deployment
 

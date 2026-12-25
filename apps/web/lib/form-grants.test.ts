@@ -14,6 +14,7 @@ import type { AccountSharingMaterial } from "./account-sharing-key"
 import { formKeyFingerprint } from "./form-link"
 import { openMemberGrant, type MemberGrant } from "./form-grants"
 import { FormKeyMismatchError } from "./load-public-form"
+import { ownerForm } from "../test/owner-form"
 
 const formId = "0198-form"
 
@@ -50,20 +51,64 @@ describe("openMemberGrant", () => {
     pin = formKeyPin(accountKey, formId, formKeyFingerprint(formPrivateKey))
   })
 
-  it("opens an owner grant with the account key and no pin", () => {
-    const opened = openMemberGrant(
+  function openAsOwner(columns: {
+    encrypted_form_data_key: string
+    encrypted_form_private_key: string
+  }) {
+    return openMemberGrant(
       {
         membership_state: "active",
         key_scheme: "master_wrap_v1",
-        encrypted_form_data_key: wrapKey(formDataKey, accountKey),
-        encrypted_form_private_key: wrapKey(formPrivateKey, accountKey),
+        ...columns,
         key_pin: null,
       },
       accountKey,
       sharing,
       formId
     )
-    expect(opened).toEqual({ formDataKey, formPrivateKey })
+  }
+
+  it("opens an owner grant with the account key and no pin", () => {
+    const { columns, ...keys } = ownerForm(accountKey, formId)
+    expect(openAsOwner(columns)).toEqual(keys)
+  })
+
+  it("opens an owner grant when the page address has the id in capitals", () => {
+    const id = "8f14e45f-ceea-4e7a-9b1d-2c6f0a3b5d71"
+    const { columns, ...keys } = ownerForm(accountKey, id)
+    const grant = {
+      membership_state: "active",
+      key_scheme: "master_wrap_v1",
+      ...columns,
+      key_pin: null,
+    } as const
+    expect(
+      openMemberGrant(grant, accountKey, sharing, id.toUpperCase())
+    ).toEqual(keys)
+  })
+
+  // Nobody but the owner can make one, but whoever can write the database can
+  // move the owner's own around.
+  it("refuses an owner grant moved from another form, or with its columns swapped", () => {
+    const { columns } = ownerForm(accountKey, formId)
+    for (const moved of [
+      ownerForm(accountKey, "0198-other").columns,
+      {
+        encrypted_form_data_key: columns.encrypted_form_private_key,
+        encrypted_form_private_key: columns.encrypted_form_data_key,
+      },
+    ]) {
+      expect(() => openAsOwner(moved)).toThrow(FormKeyMismatchError)
+    }
+  })
+
+  it("refuses the older owner grant, which named no form", () => {
+    expect(() =>
+      openAsOwner({
+        encrypted_form_data_key: wrapKey(formDataKey, accountKey),
+        encrypted_form_private_key: wrapKey(formPrivateKey, accountKey),
+      })
+    ).toThrow(FormKeyMismatchError)
   })
 
   it("opens a collaborator grant whose pin matches", () => {

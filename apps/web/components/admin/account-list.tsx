@@ -14,7 +14,6 @@ import { Input } from "@/components/ui/input"
 import {
   type AdminAccount,
   type AdminCursor,
-  type EligibleOwnershipTransfer,
 } from "@/lib/admin"
 
 interface AccountListProps {
@@ -22,7 +21,6 @@ interface AccountListProps {
   nextCursor: AdminCursor | null
   loading: boolean
   error: boolean
-  eligibleTransfersByAccount: Record<string, EligibleOwnershipTransfer[]>
   onSearch: (search: string) => void
   onLoadMore: () => void
   onRefresh: () => void
@@ -33,7 +31,6 @@ export function AccountList({
   nextCursor,
   loading,
   error,
-  eligibleTransfersByAccount,
   onSearch,
   onLoadMore,
   onRefresh,
@@ -165,7 +162,6 @@ export function AccountList({
                 </div>
                 <AccountActions
                   account={account}
-                  eligibleTransfers={eligibleTransfersByAccount[account.id]}
                   onChanged={onRefresh}
                 />
               </article>

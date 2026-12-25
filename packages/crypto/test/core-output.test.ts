@@ -19,6 +19,7 @@ import {
   unwrapKey,
   verifyInviteAcceptTag,
 } from "../reference";
+import { openOwnerGrant } from "../reference/owner-grant";
 import { verifyPow } from "../reference/pow";
 
 // The reverse of vectors.test.ts: the Rust core writes a file (see
@@ -75,6 +76,14 @@ describe.skipIf(!path)("TypeScript opens what the Rust core wrote", () => {
     const keys = openSealedFormGrant(out().grant, v.sealedGrant.recipientPrivateKey);
     expect(keys.formDataKey).toBe(v.sealedGrant.formDataKey);
     expect(keys.formPrivateKey).toBe(v.sealedGrant.formPrivateKey);
+  });
+
+  it("opens an owner grant wrapped by Rust, for its own form alone", () => {
+    const { accountKey, formId, cases } = v.memberGrants;
+    const { formDataKey, formPrivateKey } = cases.owner_master_wrap;
+    const { ownerGrant } = out();
+    expect(openOwnerGrant(ownerGrant, accountKey, formId)).toEqual({ formDataKey, formPrivateKey });
+    expect(() => openOwnerGrant(ownerGrant, accountKey, "another-form")).toThrow();
   });
 
   it("accepts a pin and an approval tag made by Rust", () => {

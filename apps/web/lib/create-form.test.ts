@@ -62,6 +62,18 @@ describe("createForm", () => {
     )
   })
 
+  it("chooses a fresh random id for every form and sends it", async () => {
+    await createForm(input())
+    const first = postedBody().id
+    apiFetch.mockClear()
+    await createForm(input())
+    const second = postedBody().id
+    const v4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+    expect(first).toMatch(v4)
+    expect(second).toMatch(v4)
+    expect(second).not.toBe(first)
+  })
+
   it("forwards the plaintext columns", async () => {
     await createForm(
       input({ allowResponseEditing: true, closesAt: "2030-01-01T00:00:00Z", maxResponses: 5, notifyOnResponse: false, acceptingResponses: false })

@@ -26,7 +26,7 @@ export const SECURITY: LocalizedDoc = {
           {
             kind: "list",
             items: [
-              "Which account owns each form, and so the email address of its owner, if the account has one. A private account has no email address: the server holds an account number and the day it was created. The number is random, unless the account began with an email address and was made private later: then the number shows when it was first made.",
+              "Which account owns each form, and so the email address of its owner, if the account has one. A private account has no email address: the server holds an account number and the day it was created. The number is random, unless the account began with an email address and was made private later: then the number shows when it was first made. While you are signed in, the session record also holds the exact time you signed in.",
               "That an account exists for an address, and when it was created. The API never confirms this to an unauthenticated caller: registering an address that already exists returns the same response as a fresh signup.",
               "When forms and responses were created, and how many of each exist.",
               "The size of uploaded files, because storage quotas are counted against it. Ciphertext lengths for titles, questions and responses are padded to a floor of 1024 bytes, so those sizes reveal close to nothing.",
@@ -105,7 +105,7 @@ export const SECURITY: LocalizedDoc = {
               "Stripe's records, if you ever paid. Stripe can still link them to the account.",
               "What other people already saw, such as your address in a form's member list.",
               "The name on passkeys you saved before, and sign-ins saved by the krypta command-line tool. Remove those passkeys and add them again, and log out of the tool.",
-              "The server's short-term memory, for up to an hour: a recent signup for the address, and rate-limit counters stored under a hash of it.",
+              "The server's short-term memory, for up to an hour: a recent signup for the address, and rate-limit counters stored under a hash of it. The file that memory is saved to can keep them longer, until the server next rewrites it.",
               "The numbers of the account, its passkeys and its form memberships do not hold the address, but they show when each was first made.",
             ],
           },
@@ -174,7 +174,7 @@ export const SECURITY: LocalizedDoc = {
           {
             kind: "list",
             items: [
-              "أي حساب يملك كل نموذج، ومن ثم عنوان بريد مالكه إن كان للحساب بريد. ليس للحساب الخاص بريد إلكتروني: يحتفظ الخادم برقم حساب ويوم إنشائه. الرقم عشوائي، إلا إذا بدأ الحساب ببريد إلكتروني ثم حُوّل إلى حساب خاص: عندها يُظهر الرقم متى أُنشئ أول مرة.",
+              "أي حساب يملك كل نموذج، ومن ثم عنوان بريد مالكه إن كان للحساب بريد. ليس للحساب الخاص بريد إلكتروني: يحتفظ الخادم برقم حساب ويوم إنشائه. الرقم عشوائي، إلا إذا بدأ الحساب ببريد إلكتروني ثم حُوّل إلى حساب خاص: عندها يُظهر الرقم متى أُنشئ أول مرة. وما دمت مسجّل الدخول، يحمل سجل الجلسة أيضًا وقت تسجيل دخولك بالضبط.",
               "أن لعنوان بريد حسابًا، ومتى أُنشئ. لا يؤكد الواجهة البرمجية ذلك أبدًا لمن لم يسجّل الدخول: التسجيل بعنوان موجود يعيد الاستجابة نفسها لتسجيل جديد.",
               "متى أُنشئت النماذج والردود، وكم يوجد من كل منهما.",
               "حجم الملفات المرفوعة، لأن حصص التخزين تُحتسب عليه. أما أطوال النصوص المشفرة للعناوين والأسئلة والردود فتُحشى إلى حد أدنى قدره 1024 بايت، لذا لا تكشف أحجامها شيئًا يُذكر.",
@@ -253,7 +253,7 @@ export const SECURITY: LocalizedDoc = {
               "سجلات Stripe، إن سبق أن دفعت. وما زال بإمكان Stripe ربطها بالحساب.",
               "ما رآه الآخرون من قبل، مثل عنوانك في قائمة أعضاء أحد النماذج.",
               "الاسم الظاهر على مفاتيح المرور التي حفظتها من قبل، وعمليات الدخول المحفوظة في أداة krypta لسطر الأوامر. أزل تلك المفاتيح وأضفها من جديد، وسجّل الخروج من الأداة.",
-              "الذاكرة المؤقتة للخادم، لمدة تصل إلى ساعة: تسجيل حديث بهذا العنوان، وعدّادات تحديد المعدل المخزّنة تحت بصمة مشفّرة (hash) له.",
+              "الذاكرة المؤقتة للخادم، لمدة تصل إلى ساعة: تسجيل حديث بهذا العنوان، وعدّادات تحديد المعدل المخزّنة تحت تجزئة له. وقد يحتفظ بها الملف الذي تُحفظ فيه هذه الذاكرة مدة أطول، إلى أن يعيد الخادم كتابته.",
               "أرقام الحساب ومفاتيح المرور وعضويات النماذج لا تحمل العنوان، لكنها تُظهر متى أُنشئ كل منها أول مرة.",
             ],
           },

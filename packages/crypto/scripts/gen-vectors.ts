@@ -84,7 +84,8 @@
  *            encrypted_form_data_key, encrypted_form_private_key, key_pin },
  *            expect: "ok" | "key_mismatch" | "not_ready" | "unsupported",
  *            formDataKey?, formPrivateKey? } }   the last two only when expect is "ok"
- *   names: owner_master_wrap, collaborator_pinned, collaborator_wrong_pin,
+ *   names: owner_master_wrap, owner_other_form, owner_swapped_columns,
+ *          owner_unbound_wrap, collaborator_pinned, collaborator_wrong_pin,
  *          collaborator_no_pin, collaborator_swapped_data_key,
  *          collaborator_split_grant, awaiting_keys, unknown_scheme
  *
@@ -146,6 +147,7 @@ import {
   wrapAccountKeyForPasskey,
   wrapKey,
 } from "../reference";
+import { sealOwnerGrant } from "../reference/owner-grant";
 import { pad, paddedLength } from "../reference/pad";
 import { leadingZeroBits, powHash } from "../reference/pow";
 
@@ -323,6 +325,12 @@ const sharing = {
   accountKey: sharingAccountKey,
   record: sharingRecord,
   sharingPrivateKey: openSharingPrivateKey(sharingRecord, sharingAccountKey),
+  // Wrapped under the account key itself, as it was before it had a wrapping
+  // key of its own. Must fail.
+  accountKeyWrap: wrapKey(
+    openSharingPrivateKey(sharingRecord, sharingAccountKey),
+    sharingAccountKey,
+  ),
 };
 
 const recipientPrivate = key(110);
@@ -354,6 +362,14 @@ const collaborator = (keyPin: string | null, scheme: string | null = "account_se
   key_pin: keyPin,
 });
 const opened = { formDataKey: mgFormDataKey, formPrivateKey: mgFormPrivateKey };
+const ownerGrant = (box: { encryptedFormDataKey: string; encryptedFormPrivateKey: string }) => ({
+  membership_state: "active",
+  key_scheme: "master_wrap_v1",
+  encrypted_form_data_key: box.encryptedFormDataKey,
+  encrypted_form_private_key: box.encryptedFormPrivateKey,
+  key_pin: null,
+});
+const ownerBox = sealOwnerGrant(mgFormDataKey, mgFormPrivateKey, mgAccountKey, formId);
 const memberGrants = {
   accountKey: mgAccountKey,
   sharingPrivateKey: mgSharingPrivate,
@@ -362,15 +378,33 @@ const memberGrants = {
   formKeyFingerprint: mgFingerprint,
   cases: {
     owner_master_wrap: {
-      grant: {
-        membership_state: "active",
-        key_scheme: "master_wrap_v1",
-        encrypted_form_data_key: wrapKey(mgFormDataKey, mgAccountKey),
-        encrypted_form_private_key: wrapKey(mgFormPrivateKey, mgAccountKey),
-        key_pin: null,
-      },
+      grant: ownerGrant(ownerBox),
       expect: "ok",
       ...opened,
+    },
+    // The owner's keys for another form, whole and genuine.
+    owner_other_form: {
+      grant: ownerGrant(
+        sealOwnerGrant(mgFormDataKey, mgFormPrivateKey, mgAccountKey, "another-form"),
+      ),
+      expect: "key_mismatch",
+    },
+    // The two columns of one genuine row, exchanged.
+    owner_swapped_columns: {
+      grant: ownerGrant({
+        encryptedFormDataKey: ownerBox.encryptedFormPrivateKey,
+        encryptedFormPrivateKey: ownerBox.encryptedFormDataKey,
+      }),
+      expect: "key_mismatch",
+    },
+    // The shape before grants were bound to a form: each key alone under the
+    // account key, which opened for any form and in either column.
+    owner_unbound_wrap: {
+      grant: ownerGrant({
+        encryptedFormDataKey: wrapKey(mgFormDataKey, mgAccountKey),
+        encryptedFormPrivateKey: wrapKey(mgFormPrivateKey, mgAccountKey),
+      }),
+      expect: "key_mismatch",
     },
     collaborator_pinned: {
       grant: collaborator(formKeyPin(mgAccountKey, formId, mgFingerprint)),

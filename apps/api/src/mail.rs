@@ -140,7 +140,33 @@ pub enum Mailer {
 ///
 /// The rest parses with the same `Mailbox` parser `send` uses, so an address
 /// is accepted only when what would be delivered to is the string itself.
+///
+/// A domain outside ASCII is refused, because it has many spellings (letter
+/// case, composed or not, full stops of other scripts) that reach one inbox.
+/// Its `xn--` form is one string and is accepted.
 pub fn canonical_address(raw: &str) -> Option<String> {
+    recoverable_address(raw).filter(|address| has_ascii_domain(address))
+}
+
+fn has_ascii_domain(address: &str) -> bool {
+    address
+        .rsplit_once('@')
+        .is_some_and(|(_, domain)| domain.is_ascii())
+}
+
+/// What a per-address limit counts. For a domain outside ASCII that is the
+/// local part alone, which every spelling of one inbox shares.
+pub fn limited_address(address: &str) -> &str {
+    match address.rsplit_once('@') {
+        Some((local, _)) if !has_ascii_domain(address) => local,
+        _ => address,
+    }
+}
+
+/// `canonical_address` without its rule on domains, for recovery only: an
+/// account made before that rule must not be shut out of its vault. A limit on
+/// the result has to count `limited_address`.
+pub fn recoverable_address(raw: &str) -> Option<String> {
     if raw.len() > 320 || raw.contains(['"', '\\']) {
         return None;
     }
@@ -967,6 +993,10 @@ mod tests {
             "\"someone\"@example.com",
             "\"\\someone\"@example.com",
             "\"some\\one\"@example.com",
+            // One inbox, whose domain can be written several ways.
+            "someone@b\u{fc}cher.example",
+            "someone@bu\u{308}cher.example",
+            "someone@example\u{3002}com",
         ] {
             assert_eq!(canonical_address(decorated), None, "{decorated:?}");
         }

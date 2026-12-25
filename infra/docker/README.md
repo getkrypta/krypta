@@ -199,10 +199,12 @@ outside this repository:
   Dokploy's Requests page. Switched on, it records each visitor's IP address
   beside the path, and only a form's owner and collaborators open
   `/dashboard/<form id>`. A CDN in front of the server may log the same.
-- **Backups are yours to arrange.** `backup.sh` here runs on the host from
-  cron, as described under Backups. Dokploy's own scheduled database backups
-  are an alternative; either way an instance with no off-site copy is not
-  backed up.
+- **Backups are yours to arrange.** Use Dokploy's own scheduled database
+  backups. `backup.sh` is for the plain server path: it reads an `.env` beside
+  it and looks for that stack, and a Dokploy install has neither. Dokploy does
+  not encrypt its dumps with a key of yours, and a dump holds email addresses,
+  password verifiers and two-factor secrets, so give it a private bucket that
+  few people can read. An instance with no off-site copy is not backed up.
 
 Building the API image wants roughly 2 GB of memory and several minutes, which
 a small Dokploy server may not have. Setting `KRYPTA_API_IMAGE` and
@@ -241,6 +243,12 @@ create another admin.
 The admin dashboard at `/admin` manages accounts and instance limits. It
 cannot read anything: there is no readable content on the server.
 
+A new instance puts no limit on how many responses an account may receive.
+Anyone with a form's link can send them, up to 512 KiB each, and only the rate
+limits slow that down, so the database can grow until the disk is full. If
+people you do not know can sign up, set a monthly response limit in the admin
+settings, and watch the disk either way.
+
 ## Container hardening
 
 The compose file ships hardened, and the settings below are load-bearing
@@ -258,9 +266,11 @@ an internal network with no host ports at all, so they are reachable from the
 other containers and from nowhere else. Do not add a published port to either
 one "temporarily" to run a query: use `docker compose exec`.
 
-The Docker socket is mounted into Traefik read-only. Traefik only needs to
-watch containers, and with write access a compromised proxy could start a
-privileged container on the host.
+Traefik reads the Docker socket to find the containers it routes to. The mount
+is read-only, but that protects only the socket file: anything that can open
+the socket can still send Docker any command, so whoever took over Traefik
+could take over the host. Keep the Traefik image up to date. To remove the
+risk, put a socket proxy that allows only container reads between the two.
 
 `TRUSTED_PROXY_CIDRS` must name the internal subnet, which is pinned in the
 compose file for exactly this reason. Rate limits key off the client address,
@@ -303,16 +313,23 @@ the machine.
 
 ```bash
 aws --endpoint-url "$BACKUP_S3_ENDPOINT" s3 cp "s3://$BACKUP_S3_BUCKET/postgres-<stamp>.dump.age" .
-age -d -i krypta-backup-key.txt postgres-<stamp>.dump.age > /tmp/krypta.dump
 docker compose up -d postgres redis
-docker compose exec -T postgres \
-    pg_restore -U krypta -d krypta --clean --if-exists < /tmp/krypta.dump
+age -d -i krypta-backup-key.txt postgres-<stamp>.dump.age \
+    | docker compose exec -T postgres \
+        pg_restore -U krypta -d krypta --clean --if-exists --single-transaction
 ```
+
+The dump goes straight from `age` into the database, so it is never on the
+server's disk unencrypted, and one that turns out to be cut short changes
+nothing. Remove `krypta-backup-key.txt` from the server afterwards.
 
 **A restore undoes everything after the dump, including revocations.** A
 collaborator removed since then is a member again, a revoked invitation can be
 accepted again, a suspended or deleted account is back, and a password,
-vault recovery code or passkey changed since then works as it did before. On
+vault recovery code, account code or passkey changed since then works as it did
+before. A form an administrator blocked since then is open again. An account
+made private since then has its email address, password and recovery code
+back, so the address is on the server again. On
 an instance that bills, a cancellation Stripe reported after the dump is
 undone too, and Stripe will not send it again. Before reopening the stack,
 sign everyone out and void the invitations that were open at the dump:
@@ -330,8 +347,12 @@ Flushing Redis signs everyone out and forgets known browsers and rate-limit
 counters, and nothing else. Owners re-send any invitation still wanted. Then
 tell users the instance was restored to the dump's time: owners should check
 their collaborators, and anyone who changed a password, a vault recovery code
-or a passkey since then should change it again. On a billing instance, compare
-subscriptions with the Stripe dashboard.
+an account code or a passkey since then should change it again. Someone who
+replaced an account code has to sign in with the old one. Someone who made
+their account private signs in with the old password and has to do it again,
+and since they may have done it for their safety, tell them first. Block again
+any form you had blocked. On a billing instance, compare subscriptions with
+the Stripe dashboard, because a plan cancelled since the dump is active again.
 
 Attachments are not in the dump. A file uploaded after it stays in the bucket
 with nothing pointing at it, and a file deleted after it is gone even though
@@ -373,6 +394,16 @@ A day later, when the old counters have expired, rewrite Redis's file:
 docker compose exec redis redis-cli BGREWRITEAOF
 ```
 
+The same release changes how a form's keys are stored, and **a form made with
+0.3.0 or earlier no longer opens for anyone**, its owner and the people it was
+shared with included. Its link goes on working, so people could still send
+answers that nobody can read. Before upgrading, ask everyone with an account
+to export the responses they need, copy their questions and turn off
+responses. Afterwards they make their forms again, share them
+again, and delete the old ones from the dashboard. Reload any krypta page that
+was open during the upgrade. The command-line client has to be updated too: an
+older one cannot create a form.
+
 If you ship container logs or server snapshots elsewhere, remove the old ones
 there too.
 
@@ -382,10 +413,16 @@ rebuild, because the web app inlines the API address at build time.
 
 ### Going back to 0.3.0
 
-The release after 0.3.0 adds accounts that have no email address (migration 37),
-and 0.3.0 refuses to start on a database that has it. The script below undoes
-that migration. It works only until one of the new features has been used: it
-stops, changing nothing, if a private account, an invitation link, a member who
+The release after 0.3.0 adds accounts that have no email address (migration 37)
+and refuses to use a deleted form's id again (migration 38). It also replaces
+every account's sharing key (migration 39). 0.3.0 refuses to start on a
+database that has these. The script below undoes them. A form made with the
+new release does not open in 0.3.0. One made before opens again for whoever
+made it, who can remove the people it was shared with and invite them again. If
+it had been transferred, only the backup you took before upgrading brings back
+its current owner's access.
+
+The script works only until one of the new features has been used: it stops, changing nothing, if a private account, an invitation link, a member who
 joined through one, or an audit record of a blocked form exists. Past that
 point, keep the new release and turn off new private accounts instead, or
 restore the backup you took before upgrading, which loses everything since.
@@ -463,7 +500,26 @@ ALTER TABLE admin_audit_events
         )
     );
 
-DELETE FROM _sqlx_migrations WHERE version = 37;
+DROP TRIGGER forms_remember_used_id ON forms;
+DROP TRIGGER forms_refuse_used_id ON forms;
+DROP FUNCTION remember_used_form_id();
+DROP FUNCTION refuse_used_form_id();
+DROP TABLE used_form_ids;
+
+-- 0.3.0 cannot open the new sharing keys. Accounts make new ones when unlocked.
+ALTER TABLE users DROP CONSTRAINT users_sharing_key_complete;
+UPDATE users
+SET sharing_public_key = NULL, wrapped_sharing_private_key = NULL,
+    sharing_key_version = NULL, sharing_key_created_at = NULL;
+ALTER TABLE users ADD CONSTRAINT users_sharing_key_complete CHECK (
+    (sharing_public_key IS NULL AND wrapped_sharing_private_key IS NULL
+        AND sharing_key_version IS NULL AND sharing_key_created_at IS NULL)
+    OR
+    (sharing_public_key IS NOT NULL AND wrapped_sharing_private_key IS NOT NULL
+        AND sharing_key_version = 1 AND sharing_key_created_at IS NOT NULL)
+);
+
+DELETE FROM _sqlx_migrations WHERE version IN (37, 38, 39);
 
 COMMIT;
 SQL
@@ -482,6 +538,11 @@ instance leaves them blank. To enable it, create the two prices in Stripe,
 point a webhook at `https://<DOMAIN>/api/v1/billing/webhook`, and set the
 `plans.stripe_price_id_monthly` and `plans.stripe_price_id_yearly` columns
 for the `pro` row in the database to the same price IDs.
+
+If someone pays while their account is being deleted, the API cancels the
+subscription and logs a warning that begins `cancelled a subscription whose
+account is deleted`. It does not refund: do that in the Stripe dashboard,
+using the subscription id in the log line.
 
 ## Privacy policy and terms
 
@@ -537,7 +598,7 @@ the reason to lower one.
 |---|---|---|
 | `REGISTER_RATE_LIMIT_PER_HOUR` | 5 | Signups started per address per hour. |
 | `REGISTER_EMAIL_RATE_LIMIT_PER_HOUR` | 5 | Signups started per email address per hour. |
-| `LOGIN_RATE_LIMIT_PER_MINUTE` | 5 | Password attempts per address and email per minute. |
+| `LOGIN_RATE_LIMIT_PER_MINUTE` | 5 | Password attempts per address and email per minute. One address also gets ten times this across all emails. |
 | `LOGIN_EMAIL_RATE_LIMIT_PER_HOUR` | 30 | Password attempts per email per hour, from every address together. A browser that has signed in to the account before gets its own allowance of the same size, so someone using up the shared one cannot lock the owner out of their own browsers. |
 | `VERIFY_RATE_LIMIT_PER_MINUTE` | 10 | Email-code checks per address per minute. |
 | `VERIFY_CODE_TTL_SECONDS` | 900 | How long a signup verification code stays valid. |
@@ -549,7 +610,7 @@ the reason to lower one.
 | `RECOVER_MAX_ATTEMPTS` | 5 | Wrong emailed codes before a pending recovery is destroyed. |
 | `INVITE_RATE_LIMIT_PER_HOUR` | 20 | Collaboration invitations made per account per hour, by email or as a link. |
 | `INVITE_RATE_LIMIT_PER_DAY` | 100 | The same, per day. |
-| `INVITE_RECIPIENT_RATE_LIMIT_PER_HOUR` | 3 | Invitations to one recipient address per hour. |
+| `INVITE_RECIPIENT_RATE_LIMIT_PER_HOUR` | 3 | Invitation emails to one recipient per hour, across all forms and senders. |
 | `INVITE_CONTINUATION_RATE_LIMIT_PER_HOUR` | 30 | Emailed invitations opened per IP per hour, and invitation links previewed or accepted per account per hour. |
 | `RESPONSE_NOTIFY_COOLDOWN_SECONDS` | 3600 | Quiet period per collaborator after a "new responses" email. |
 | `RESPONSE_NOTIFY_SWEEP_INTERVAL_SECONDS` | 30 | How often pending notifications are checked. |

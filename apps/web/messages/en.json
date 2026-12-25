@@ -312,11 +312,11 @@
     },
     "keysUnreadable": {
       "title": "This form could not be opened",
-      "description": "Its keys did not open with your account. Reloading usually clears this; if it keeps happening, ask the owner to share the form with you again."
+      "description": "Its keys did not open with your account. Reload the page first. If that does not help, ask the owner to share the form with you again. A form made with an older version of krypta no longer opens for anyone, and has to be made again."
     },
     "keysMismatch": {
       "title": "This form's keys do not match",
-      "description": "The key your account holds for this form is not the one the form was set up with, so it was not opened and nothing can be saved to it. Ask the owner to remove you and share the form with you again."
+      "description": "The key your account holds for this form is not the one the form was set up with, so it was not opened and nothing can be saved to it. If someone shared this form with you, ask them to remove you and share it again. If it is your own form, it was either made with an older version of krypta, and you need to make it again, or its keys were changed on the server."
     },
     "formsListUnreachable": {
       "title": "Your forms could not be loaded",
@@ -348,6 +348,8 @@
     "titleEmpty": "Title can't be empty.",
     "renameConflict": "This form changed elsewhere. Your typed title is still here. Try again.",
     "unavailable": "Form unavailable",
+    "deleteUnavailableTitle": "Delete a form that does not open",
+    "deleteUnavailableBody": "Your account's keys do not open this form. If you made it with an older version of krypta, make it again and delete this one: it still takes answers, and nobody can read them. If you did not make it with an older version, ask whoever runs this server before you delete it, because its keys may have been changed and a backup may bring them back.",
     "awaiting": "Shared form: waiting for secure access",
     "duplicate": "Duplicate",
     "duplicating": "Duplicating...",
@@ -1182,6 +1184,9 @@
       "reactivateConfirm": "Reactivate account",
       "suspendConfirm": "Suspend account",
       "sharedForm": "Shared form",
+      "showSharedForms": "Transfer a shared form",
+      "noSharedForms": "No form of this account can be transferred.",
+      "sharedFormsFailed": "Could not load the shared forms",
       "eligibleEditor": "Eligible editor",
       "transfer": "Transfer",
       "transferring": "Transferring...",
@@ -1195,7 +1200,7 @@
     },
     "forms": {
       "title": "Take down a form",
-      "body": "Block a form that breaks the rules of this instance. Nobody can open, answer or upload to a blocked form. Its members can still read, export and delete what they have. You cannot read the form, and you are not told who owns it.",
+      "body": "Block a form that breaks the rules of this instance. Nobody can open, answer or upload to a blocked form. Its members can still read, export and delete what they have. You cannot read the form, and blocking it does not tell you who owns it. The Accounts page can: it lists the shared forms of an account when you ask to transfer one.",
       "linkLabel": "Form link or id",
       "linkHint": "Only the form’s id is kept. The key after the # is removed as soon as you paste.",
       "linkInvalid": "No form id found in this text.",

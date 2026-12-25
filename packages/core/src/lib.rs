@@ -49,6 +49,7 @@ pub use secret::SecretKey;
 pub use sharing::{
     AccountSharingKeyRecord, EncryptedFormGrant, FormKeys, create_account_sharing_key,
     open_sealed_form_grant, open_sharing_private_key, seal_form_grant, split_form_keys,
+    unwrap_form_keys, wrap_form_keys,
 };
 pub use symmetric::{
     decrypt_bytes_with_key, decrypt_with_key, encrypt_bytes_with_key, encrypt_with_key,

@@ -65,7 +65,7 @@ function trySealGrant(
   encryptedFormPrivateKey: string | null
 } {
   if (
-    recipient.sharing_key_version !== 1 ||
+    recipient.sharing_key_version !== 2 ||
     typeof recipient.sharing_public_key !== "string" ||
     recipient.sharing_public_key.length === 0
   ) {

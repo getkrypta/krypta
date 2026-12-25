@@ -23,10 +23,12 @@ import { Input } from "@/components/ui/input"
 import { toast } from "@/components/ui/toast"
 import {
   deleteAccount,
+  listEligibleOwnershipTransfers,
   reactivateAccount,
   suspendAccount,
   transferAdminForm,
   type AdminAccount,
+  type EligibleOwnershipTransfer,
 } from "@/lib/admin"
 import { ApiClientError, apiFetch } from "@/lib/api"
 import { useAuthStore } from "@/lib/auth-store"
@@ -42,18 +44,13 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
-interface EligibleTransfer {
-  formId: string
-  editorMemberIds: string[]
-}
-
 interface TransferSelection {
   formId: string
   editorMemberId: string
 }
 
 export function reconcileEligibleTransferSelection(
-  eligibleTransfers: EligibleTransfer[],
+  eligibleTransfers: EligibleOwnershipTransfer[],
   current: TransferSelection
 ): TransferSelection {
   const currentTransfer = eligibleTransfers.find(
@@ -74,7 +71,6 @@ export function reconcileEligibleTransferSelection(
 
 interface AccountActionsProps {
   account: AdminAccount
-  eligibleTransfers?: EligibleTransfer[]
   onChanged: () => void
 }
 
@@ -95,7 +91,6 @@ export function resetDeleteProofAfterFailure(): {
 
 export function AccountActions({
   account,
-  eligibleTransfers = [],
   onChanged,
 }: AccountActionsProps) {
   const t = useAppT()
@@ -103,17 +98,18 @@ export function AccountActions({
   const [suspendOpen, setSuspendOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [pending, setPending] = useState<
-    "suspend" | "delete" | "transfer" | null
+    "suspend" | "delete" | "transfer" | "list" | null
   >(null)
+  // Asked for, never loaded with the page: the list says which account owns
+  // which form, and an administrator who came to do something else, stopping a
+  // form by its id for one, should not be shown that.
+  const [listed, setListed] = useState<EligibleOwnershipTransfer[] | null>(null)
+  const eligibleTransfers = listed ?? []
   const [password, setPassword] = useState("")
   const [receipt, setReceipt] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState("")
   const [transferSelection, setTransferSelection] = useState<TransferSelection>(
-    () =>
-      reconcileEligibleTransferSelection(eligibleTransfers, {
-        formId: "",
-        editorMemberId: "",
-      })
+    { formId: "", editorMemberId: "" }
   )
   const reconciledTransferSelection = reconcileEligibleTransferSelection(
     eligibleTransfers,
@@ -125,6 +121,17 @@ export function AccountActions({
   )
   const selectedEditorMemberId = reconciledTransferSelection.editorMemberId
   const accountSuffix = account.id.slice(-8)
+
+  async function listSharedForms(): Promise<void> {
+    setPending("list")
+    try {
+      setListed(await listEligibleOwnershipTransfers(account.id))
+    } catch {
+      toast.add({ title: t("admin.actions.sharedFormsFailed"), type: "error" })
+    } finally {
+      setPending(null)
+    }
+  }
 
   async function changeSuspension(): Promise<void> {
     setPending("suspend")
@@ -218,6 +225,10 @@ export function AccountActions({
       await transferAdminForm(selectedFormId, selectedEditorMemberId)
       toast.add({ title: t("admin.actions.transferred"), type: "success" })
       onChanged()
+      // The form just moved is no longer this account's.
+      setListed(
+        await listEligibleOwnershipTransfers(account.id).catch(() => null)
+      )
     } catch {
       toast.add({
         title: t("admin.actions.transferFailed"),
@@ -296,6 +307,21 @@ export function AccountActions({
         </DialogContent>
       </Dialog>
 
+      {listed === null && account.formsUsed > 0 && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={pending !== null}
+          onClick={() => void listSharedForms()}
+        >
+          {t("admin.actions.showSharedForms")}
+        </Button>
+      )}
+      {listed?.length === 0 && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {t("admin.actions.noSharedForms")}
+        </p>
+      )}
       {eligibleTransfers.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <Select

@@ -9,6 +9,7 @@ import {
   ArchiveIcon,
   ArchiveRestoreIcon,
   Copy01Icon,
+  Delete02Icon,
   MoreVerticalIcon,
   PencilEdit02Icon,
   PlusSignIcon,
@@ -53,6 +54,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { AppHeader } from "@/components/app-header"
+import { DeleteUnavailableFormDialog } from "@/components/delete-unavailable-form-dialog"
 import { LinkMemberRequests } from "@/components/sharing/link-member-requests"
 import { WorkspaceUnavailable } from "@/components/workspace-unavailable"
 import { FORMS_LIST_UNREACHABLE } from "@/lib/form-load-failure"
@@ -136,6 +138,8 @@ export default function DashboardPage() {
   const router = useRouter()
   // Held while a copy is being made, so a second click cannot make a second.
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] =
+    useState<DashboardFormListItem | null>(null)
 
   useEffect(() => {
     if (userId === null || accountKey === null) {
@@ -242,6 +246,22 @@ export default function DashboardPage() {
             }
       })
     }
+  }
+
+  async function handleDeleteUnavailable() {
+    if (!deleteTarget) return
+    const { id } = deleteTarget
+    await apiFetch(`/forms/${id}`, { method: "DELETE" })
+    setView((prev) =>
+      prev === null
+        ? prev
+        : {
+            ...prev,
+            activeForms: prev.activeForms.filter((f) => f.id !== id),
+            archivedForms: prev.archivedForms.filter((f) => f.id !== id),
+          }
+    )
+    setDeleteTarget(null)
   }
 
   async function handleDuplicate(form: DashboardFormListItem) {
@@ -638,6 +658,19 @@ export default function DashboardPage() {
                                     ? t("common.restore")
                                     : t("common.archive")}
                                 </DropdownMenuItem>
+                                {form.role === "owner" &&
+                                form.accessState === "unavailable" ? (
+                                  <DropdownMenuItem
+                                    variant="destructive"
+                                    onClick={() => setDeleteTarget(form)}
+                                  >
+                                    <HugeiconsIcon
+                                      icon={Delete02Icon}
+                                      size={16}
+                                    />
+                                    {t("formSettings.deleteForm")}
+                                  </DropdownMenuItem>
+                                ) : null}
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </div>
@@ -651,6 +684,14 @@ export default function DashboardPage() {
           </div>
         )}
       </main>
+
+      <DeleteUnavailableFormDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
+        onDelete={handleDeleteUnavailable}
+      />
 
       <Dialog open={renameOpen} onOpenChange={handleRenameOpenChange}>
         <DialogContent>

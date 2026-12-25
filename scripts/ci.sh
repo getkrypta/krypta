@@ -822,7 +822,12 @@ start_test_servers() {
 # Both suites, against the test servers, which stop afterwards however the
 # suites end.
 local_integration() {
-  if ! run "integration: test servers up" start_test_servers; then
+  # `run` records a failure and carries on, so its status says nothing. The
+  # suites must not: without the test servers they default to the ports of the
+  # developer's own, and sign up their accounts in the developer's data.
+  local failed_before=${#FAILED[@]}
+  run "integration: test servers up" start_test_servers
+  if [ ${#FAILED[@]} -gt "$failed_before" ]; then
     stop_test_servers
     return
   fi

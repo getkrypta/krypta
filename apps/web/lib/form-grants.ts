@@ -31,9 +31,13 @@ export interface MemberGrant {
  * Opens this member's grant for `formId`, in the Rust core, which makes the
  * checks below.
  *
- * An owner's grant is wrapped under their own account key, which nobody else
- * can produce, so it is trusted as it opens. A collaborator's grant is sealed
- * to their public sharing key, and anyone able to write the database can seal
+ * An owner's grant is wrapped under a key made from their own account key and
+ * this form's id, which nobody else can produce, so it is trusted as it opens.
+ * One moved from another form, or with its columns swapped, does not open. The
+ * id is lowercased because the address bar may hold it in capitals, which the
+ * API accepts and the derivation would take for another form.
+ *
+ * A collaborator's grant is sealed to their public sharing key, and anyone able to write the database can seal
  * a private key of their own to that, so a sealed grant opens only when the
  * key inside matches the pin the member made on accepting, from the key
  * fingerprint in their invitation email. A sealed grant with no pin is refused
@@ -52,7 +56,7 @@ export function openMemberGrant(
       grant,
       accountKey,
       sharing.sharingPrivateKey,
-      formId
+      formId.toLowerCase()
     )
   } catch (error) {
     if (error instanceof GrantError) {

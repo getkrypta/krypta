@@ -94,6 +94,7 @@ impl Suite {
                 &owner.client,
                 "forms",
                 json!({
+                    "id": uuid::Uuid::new_v4(),
                     "title_ciphertext": "title",
                     "schema_ciphertext": "schema",
                     "form_public_key": "public-key",
@@ -339,7 +340,7 @@ async fn a_converted_account_keeps_its_forms_and_loses_its_address() {
         "expected_user_id": id,
         "sharing_public_key": base64_of(&[7; 1216]),
         "wrapped_sharing_private_key": base64_of(&[9; 72]),
-        "sharing_key_version": 1,
+        "sharing_key_version": 2,
     });
     let created = person
         .client
@@ -397,6 +398,14 @@ async fn a_converted_account_keeps_its_forms_and_loses_its_address() {
         .run(
             "INSERT INTO subscriptions (user_id, plan_id, stripe_customer_id, status)
              VALUES ($1, 'pro', 'cus_' || $1, 'canceled')",
+            id,
+        )
+        .await;
+    // A checkout still waiting for Stripe, which converting has to stop.
+    suite
+        .run(
+            "INSERT INTO pending_checkouts (user_id, stripe_session_id)
+             VALUES ($1, 'claim:waiting')",
             id,
         )
         .await;
@@ -461,7 +470,8 @@ async fn a_converted_account_keeps_its_forms_and_loses_its_address() {
         "SELECT email_verified_at IS NULL AND password_hash IS NULL, language,
                 created_at = date_trunc('day', created_at, 'UTC'),
                 sharing_key_created_at = date_trunc('day', sharing_key_created_at, 'UTC'),
-                (SELECT count(*) FROM subscriptions WHERE user_id = users.id),
+                (SELECT count(*) FROM subscriptions WHERE user_id = users.id)
+                    + (SELECT count(*) FROM pending_checkouts WHERE user_id = users.id),
                 (SELECT count(*) FROM vault_recovery_codes WHERE user_id = users.id),
                 (SELECT count(*) FROM form_invitations WHERE form_id = $2),
                 (SELECT count(*) FROM form_members WHERE user_id = users.id

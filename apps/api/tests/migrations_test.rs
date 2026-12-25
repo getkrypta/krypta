@@ -1067,6 +1067,52 @@ async fn rows_from_before_private_accounts_survive_the_upgrade() {
     drop_schema(&mut connection, &schema_name).await;
 }
 
+/// 0039 retires every sharing key made before it, and refuses one of the old
+/// kind from a page loaded before the upgrade. Nothing else is lost.
+#[tokio::test]
+async fn sharing_keys_from_before_their_own_wrapping_key_are_retired() {
+    let (mut connection, schema_name) = schema_through_0036().await;
+    let owner_id = insert_email_user(&mut connection).await;
+    insert_owned_form(&mut connection, owner_id).await;
+    let set_key = "UPDATE users SET sharing_public_key = 'public',
+                       wrapped_sharing_private_key = 'wrapped',
+                       sharing_key_version = $1, sharing_key_created_at = now()";
+    sqlx::query(set_key)
+        .bind(1_i16)
+        .execute(&mut connection)
+        .await
+        .unwrap();
+    let before = existing_rows(&mut connection).await;
+
+    MIGRATOR
+        .run_direct(None, &mut connection, false)
+        .await
+        .unwrap();
+
+    let cleared: bool = sqlx::query_scalar(
+        "SELECT num_nulls(sharing_public_key, wrapped_sharing_private_key,
+                          sharing_key_version, sharing_key_created_at) = 4 FROM users",
+    )
+    .fetch_one(&mut connection)
+    .await
+    .unwrap();
+    assert!(cleared);
+    assert_eq!(existing_rows(&mut connection).await, before);
+    let old = sqlx::query(set_key)
+        .bind(1_i16)
+        .execute(&mut connection)
+        .await
+        .unwrap_err();
+    assert_violates(old, "users_sharing_key_complete");
+    sqlx::query(set_key)
+        .bind(2_i16)
+        .execute(&mut connection)
+        .await
+        .unwrap();
+
+    drop_schema(&mut connection, &schema_name).await;
+}
+
 /// The columns of the previous release for each table 0037 touches, as text.
 async fn existing_rows(connection: &mut sqlx::PgConnection) -> Vec<String> {
     sqlx::query_scalar(

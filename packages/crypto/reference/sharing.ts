@@ -9,7 +9,7 @@ export type FormKeyScheme = "master_wrap_v1" | "account_sealed_box_v1"
 export interface AccountSharingKeyRecord {
   sharingPublicKey: string
   wrappedSharingPrivateKey: string
-  version: 1
+  version: 2
 }
 
 export interface EncryptedFormGrant {
@@ -18,14 +18,28 @@ export interface EncryptedFormGrant {
   encryptedFormPrivateKey: string
 }
 
+// Frozen. Changing it makes every account's sharing key unreadable to it.
+const SHARING_WRAP_DOMAIN = "krypta:sharing-key-wrap:v1"
+
+/** The sharing private key's own wrapping key, so nothing else the account
+ * key ever wrapped can stand in for it. */
+function sharingWrapKey(masterKey: string): string {
+  const domain = sodium.from_string(SHARING_WRAP_DOMAIN)
+  const accountKey = sodium.from_base64(masterKey)
+  const input = new Uint8Array(domain.length + accountKey.length)
+  input.set(domain, 0)
+  input.set(accountKey, domain.length)
+  return sodium.to_base64(sodium.crypto_generichash(32, input, null))
+}
+
 export function createAccountSharingKey(
   masterKey: string
 ): AccountSharingKeyRecord {
   const pair = generateSealKeyPair()
   return {
     sharingPublicKey: pair.publicKey,
-    wrappedSharingPrivateKey: wrapKey(pair.privateKey, masterKey),
-    version: 1,
+    wrappedSharingPrivateKey: wrapKey(pair.privateKey, sharingWrapKey(masterKey)),
+    version: 2,
   }
 }
 
@@ -33,7 +47,7 @@ export function openSharingPrivateKey(
   record: AccountSharingKeyRecord,
   masterKey: string
 ): string {
-  return unwrapKey(record.wrappedSharingPrivateKey, masterKey)
+  return unwrapKey(record.wrappedSharingPrivateKey, sharingWrapKey(masterKey))
 }
 
 const FORM_KEY_BYTES = 32

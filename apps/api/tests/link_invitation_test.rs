@@ -68,7 +68,7 @@ impl Suite {
         sqlx::query(
             "UPDATE users
              SET sharing_public_key = $2, wrapped_sharing_private_key = 'wrapped',
-                 sharing_key_version = 1, sharing_key_created_at = now()
+                 sharing_key_version = 2, sharing_key_created_at = now()
              WHERE id = $1",
         )
         .bind(id)
@@ -139,6 +139,7 @@ impl Suite {
                 owner,
                 "forms",
                 json!({
+                    "id": uuid::Uuid::new_v4(),
                     "title_ciphertext": "title",
                     "schema_ciphertext": "schema",
                     "form_public_key": "public-key",

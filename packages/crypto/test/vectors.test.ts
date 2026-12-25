@@ -37,6 +37,7 @@ import {
   unwrapKey,
   verifyInviteAcceptTag,
 } from "../reference";
+import { openOwnerGrant } from "../reference/owner-grant";
 import { paddedLength } from "../reference/pad";
 import { leadingZeroBits, powHash } from "../reference/pow";
 
@@ -189,6 +190,11 @@ describe("randomised values open", () => {
     expect(toB64(opened)).toBe(v.sealBox.bytes.bytes);
   });
 
+  it("refuses a sharing private key wrapped under the account key itself", () => {
+    const planted = { ...v.sharing.record, wrappedSharingPrivateKey: v.sharing.accountKeyWrap };
+    expect(() => openSharingPrivateKey(planted as never, v.sharing.accountKey)).toThrow();
+  });
+
   it("opens the sharing private key", () => {
     expect(openSharingPrivateKey(v.sharing.record as never, v.sharing.accountKey)).toBe(
       v.sharing.sharingPrivateKey,
@@ -206,10 +212,19 @@ describe("randomised values open", () => {
     const g = v.memberGrants;
     const cases = g.cases;
     const owner = cases.owner_master_wrap;
-    expect(unwrapKey(owner.grant.encrypted_form_data_key, g.accountKey)).toBe(owner.formDataKey);
-    expect(unwrapKey(owner.grant.encrypted_form_private_key, g.accountKey)).toBe(
-      owner.formPrivateKey,
-    );
+    expect(openOwnerGrant(owner.grant.encrypted_form_private_key, g.accountKey, g.formId)).toEqual({
+      formDataKey: owner.formDataKey,
+      formPrivateKey: owner.formPrivateKey,
+    });
+    for (const refused of [
+      cases.owner_other_form,
+      cases.owner_swapped_columns,
+      cases.owner_unbound_wrap,
+    ]) {
+      expect(() =>
+        openOwnerGrant(refused.grant.encrypted_form_private_key, g.accountKey, g.formId),
+      ).toThrow();
+    }
     expect(fingerprintOf(owner.formPrivateKey)).toBe(g.formKeyFingerprint);
 
     const pinned = cases.collaborator_pinned;

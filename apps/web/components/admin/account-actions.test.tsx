@@ -38,8 +38,10 @@ vi.mock("@/lib/auth-store", () => ({
   useAuthStore: { getState: () => ({ email: "admin@example.com" }) },
 }))
 vi.mock("@/lib/vault-access", () => ({ deriveVaultUnlockKey: vi.fn() }))
+const listEligibleOwnershipTransfers = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/admin", () => ({
   deleteAccount: vi.fn(),
+  listEligibleOwnershipTransfers,
   reactivateAccount: vi.fn(),
   suspendAccount: vi.fn(),
   transferAdminForm: vi.fn(),
@@ -66,23 +68,13 @@ const account = {
 }
 
 describe("AccountActions", () => {
-  it("renders transfer choices from the server-projected form and editor membership IDs", () => {
+  it("names no form of the account until the list is asked for", () => {
     const markup = renderToStaticMarkup(
-      <AccountActions
-        account={account}
-        eligibleTransfers={[
-          {
-            formId: "0198e904-aa65-7bd1-a2d2-b734286d8f71",
-            editorMemberIds: ["0198e904-aa65-7bd1-a2d2-b734286d8f72"],
-          },
-        ]}
-        onChanged={vi.fn()}
-      />
+      <AccountActions account={account} onChanged={vi.fn()} />
     )
-
-    expect(markup).toContain("0198e904-aa65-7bd1-a2d2-b734286d8f71")
-    expect(markup).toContain("0198e904-aa65-7bd1-a2d2-b734286d8f72")
-    expect(markup).not.toContain('name="editorId"')
+    expect(markup).toContain("Transfer a shared form")
+    expect(markup).not.toContain('aria-label="Shared form"')
+    expect(listEligibleOwnershipTransfers).not.toHaveBeenCalled()
   })
 
   it("returns deletion to the password-proof step after every failed delete", () => {

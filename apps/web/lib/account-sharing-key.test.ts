@@ -42,7 +42,7 @@ const storedRecord = {
   user_id: "user-one",
   sharing_public_key: "stored-public",
   wrapped_sharing_private_key: "stored-wrapped-private",
-  sharing_key_version: 1 as const,
+  sharing_key_version: 2 as const,
 }
 
 function signIn(userId: string): void {
@@ -60,7 +60,7 @@ describe("ensureAccountSharingKey", () => {
     mocks.createAccountSharingKey.mockReturnValue({
       sharingPublicKey: "new-public",
       wrappedSharingPrivateKey: "new-wrapped-private",
-      version: 1,
+      version: 2,
     })
     mocks.openSharingPrivateKey.mockReturnValue("opened-private")
     signIn("user-one")
@@ -78,7 +78,7 @@ describe("ensureAccountSharingKey", () => {
       sharingPublicKey: "new-public",
       wrappedSharingPrivateKey: "new-wrapped-private",
       sharingPrivateKey: "opened-private",
-      version: 1,
+      version: 2,
     })
     expect(second).toBe(first)
     expect(mocks.apiFetch).toHaveBeenCalledTimes(2)
@@ -89,7 +89,7 @@ describe("ensureAccountSharingKey", () => {
         expected_user_id: "user-one",
         sharing_public_key: "new-public",
         wrapped_sharing_private_key: "new-wrapped-private",
-        sharing_key_version: 1,
+        sharing_key_version: 2,
       }),
     })
     expect(mocks.createAccountSharingKey).toHaveBeenCalledTimes(1)
@@ -97,7 +97,7 @@ describe("ensureAccountSharingKey", () => {
       {
         sharingPublicKey: "new-public",
         wrappedSharingPrivateKey: "new-wrapped-private",
-        version: 1,
+        version: 2,
       },
       accountKey
     )
@@ -119,7 +119,7 @@ describe("ensureAccountSharingKey", () => {
       user_id: "user-one",
       sharing_public_key: "replacement-public",
       wrapped_sharing_private_key: "replacement-wrapped-private",
-      sharing_key_version: 1,
+      sharing_key_version: 2,
     })
     mocks.openSharingPrivateKey
       .mockReturnValueOnce("first-private")
@@ -140,7 +140,7 @@ describe("ensureAccountSharingKey", () => {
       user_id: "user-two",
       sharing_public_key: "user-two-public",
       wrapped_sharing_private_key: "user-two-wrapped-private",
-      sharing_key_version: 1,
+      sharing_key_version: 2,
     })
     mocks.openSharingPrivateKey
       .mockReturnValueOnce("user-one-private")
@@ -199,7 +199,7 @@ describe("ensureAccountSharingKey", () => {
       return {
         sharingPublicKey: "new-public",
         wrappedSharingPrivateKey: "new-wrapped-private",
-        version: 1,
+        version: 2,
       }
     })
 
@@ -260,7 +260,7 @@ describe("ensureAccountSharingKey", () => {
       {
         sharingPublicKey: "stored-public",
         wrappedSharingPrivateKey: "stored-wrapped-private",
-        version: 1,
+        version: 2,
       },
       accountKey
     )
@@ -295,7 +295,7 @@ describe("ensureAccountSharingKey", () => {
         expected_user_id: "user-one",
         sharing_public_key: "new-public",
         wrapped_sharing_private_key: "new-wrapped-private",
-        sharing_key_version: 1,
+        sharing_key_version: 2,
       }),
     })
     expect(mocks.openSharingPrivateKey).not.toHaveBeenCalled()
@@ -362,7 +362,7 @@ describe("ensureAccountSharingKey", () => {
       user_id: "user-one",
       sharing_public_key: "public-only",
       wrapped_sharing_private_key: null,
-      sharing_key_version: 1,
+      sharing_key_version: 2,
     })
 
     await expect(ensureAccountSharingKey(userOneMaster)).rejects.toThrow()

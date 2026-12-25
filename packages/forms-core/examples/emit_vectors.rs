@@ -62,6 +62,15 @@ fn emit(v: &Value) -> Result<Value> {
         s(&g["recipientPublicKey"]),
     )?;
 
+    let m = &v["memberGrants"];
+    let opened = &m["cases"]["owner_master_wrap"];
+    let owner_grant = seal_owner_grant(
+        &key(&opened["formDataKey"]),
+        &key(&opened["formPrivateKey"]),
+        &key(&m["accountKey"]),
+        s(&m["formId"]),
+    )?;
+
     let pin = form_key_pin(
         &key(&v["pin"]["accountKey"]),
         s(&v["pin"]["formId"]),
@@ -109,6 +118,7 @@ fn emit(v: &Value) -> Result<Value> {
             "encryptedFormDataKey": grant.encrypted_form_data_key,
             "encryptedFormPrivateKey": grant.encrypted_form_private_key,
         },
+        "ownerGrant": owner_grant.encrypted_form_private_key,
         "pin": pin,
         "approval": approval,
         "recoveryCode": generate_recovery_code().as_str(),

@@ -502,15 +502,36 @@ duplicate. `billing::quota::subscription_is_live` is that one predicate.
 the row it reads is written only by the webhook. Every session opened before
 the first `checkout.session.completed` used to pass it, so two clicks could
 sell two subscriptions. `pending_checkouts` (migration `0030`) holds the one
-session an account may have open: checkout locks that row, expires the
-recorded session if it is still open, answers `checkout_in_progress` if it
-has already been paid, and records the new one; the webhook deletes the row
-when that same session completes. The lock is on this row and not on `users`
-on purpose: `submit_response` locks the owner's `users` row, and a public
-form must never wait on a call to Stripe (see the rule below). The Stripe calls on this path
-cannot run in the suites, which make no outbound requests; the decision is a
-pure function with a unit test, and the claim's release is covered through
-the webhook.
+session an account may have open. Checkout expires the recorded session if it
+is still open, answers `checkout_in_progress` if it has already been paid, and
+records the new one; the webhook deletes the row when that same session
+completes.
+
+**No connection and no lock is held while Stripe is asked for anything.** What
+a held lock would do, a claim does: `claim_checkout` writes `claim:<uuid>`
+into the row and commits, Stripe creates the session, and the session is
+recorded, and its address returned, only while that claim is still there. So
+anyone who removes or replaces the claim has stopped that checkout: a newer
+checkout, a deletion or a conversion. A session whose claim is gone was never
+seen by anybody, so nobody can pay it. Four things to keep:
+
+- **A session's address leaves the server only after the claim check.**
+- **`claim_checkout` locks the `users` row `FOR SHARE` and refuses an account
+  whose deletion has started.** `close_open_checkout` runs again after the
+  deletion's barrier, so no claim can appear behind it. The lock is held for
+  local statements only, because `submit_response` locks the same row and a
+  public form must never wait on Stripe.
+- **It asks for a live subscription again under that lock**, since a completed
+  checkout removes its own row and leaves nothing to conflict with.
+- **`checkout.session.completed` for an account that is gone or being deleted
+  cancels the subscription at Stripe** (`cancel_orphaned_subscription`), after
+  rolling its transaction back. If that fails, the webhook fails, and Stripe
+  delivers it again. It does not refund: the log line names the subscription
+  for the operator.
+
+`billing/checkout_tests.rs` runs these races against a stand-in for Stripe on
+localhost, reached through the client's own `url` setting. The suites in
+`tests/` still make no outbound requests.
 
 **Closed forms are bounded by size and rate, not by count.** `max_forms` (below)
 counts open forms only, and a form can be created already closed, so on its
@@ -595,11 +616,7 @@ idempotency marker roll back together and Stripe's retry reprocesses it once
 checkout has recorded the new id. The finished case matters because checkout
 reuses a returning subscriber's customer: a plain existence check used to drop
 their new subscription's events, including a terminal deletion.
-`invoice.payment_failed` still matches on customer alone, deliberately: the
-crate does not expose an invoice's subscription link plainly, and that handler
-never touches `plan_id`, so the worst a stale invoice does is stamp `past_due`
-on a current subscription, which the next `customer.subscription.updated`
-corrects. `customer.subscription.deleted` is why the ordering case matters
+`customer.subscription.deleted` is why the ordering case matters
 most:
 `deleted` is terminal, so a silent no-op on a missing row would mean nothing
 ever corrects it, and the later-arriving `checkout.session.completed` would
@@ -613,6 +630,22 @@ that tier's subscribers. Entitlement bugs must undershoot, never overshoot.
 migration**; an operator sets them, and until they do, no subscription price
 ever resolves back to a plan by that path. The design's line that adding a
 tier is "just an INSERT" is not yet fully true because of this.
+
+**Two statuses are final: `canceled` and `incomplete_expired`.** Stripe never
+moves a subscription out of them, so `handle_subscription_updated` skips a row
+that holds the event's own subscription in either one: that snapshot was taken
+before the end and arrived after it. Such an event is acknowledged, since a
+retry would be no newer. A new subscription is unaffected, because
+`checkout.session.completed` puts its id in the row first. The deletion
+handler writes the subscription id for the same reason: a row that never
+learned its id could not tell the two apart.
+
+**`invoice.payment_failed` moves only a paid subscription, and only its own.**
+It matches the invoice's subscription id, read from `parent` or, for a webhook
+endpoint pinned to an older API version, from the plain `subscription` field,
+and it writes `past_due` over `active`, `trialing` or `past_due` alone.
+Written over `incomplete`, it would grant the paid plan for a first payment
+that failed.
 
 **Stripe is never called from a request path a respondent can reach.** The
 local mirror (`subscriptions`, `response_usage`) is the sole source of truth
@@ -709,6 +742,8 @@ has one definition. `past_due` counts as live on purpose. The check applies
 only where this instance bills: a row left from an earlier Stripe
 configuration must not make an account undeletable forever. The account
 holder cancels from the billing portal; no admin path cancels on their behalf.
+The one cancellation the API makes is for a payment that lands once the
+deletion has begun, when nobody is left who could sign in and do it.
 
 ## How `src` is laid out: accounts, products, and the shared plumbing
 
@@ -858,7 +893,10 @@ Three properties to preserve when touching `apps/api/src/accounts/totp.rs`:
   (`require_reauthentication` in `apps/api/src/accounts/admin/account_lifecycle.rs`).
   From a stolen session alone, enrolling a factor would lock the real owner out
   at their next login. Setup stays session-only because it stores an inactive
-  secret; the gate sits where the factor takes effect.
+  secret; the gate sits where the factor takes effect. Both writes carry their
+  condition: setup stores a secret only `AND NOT totp_enabled`, and enable
+  switches on only the secret its code proved, so whichever of two racing
+  requests loses is refused rather than locking the holder out.
 - **Recovery codes.** Eight, single use, Argon2 hashed so a database read yields
   nothing usable, marked `used_at` rather than deleted so a replay is
   distinguishable from an unknown code, and spent under a `used_at IS NULL`
@@ -1154,7 +1192,12 @@ Five properties to preserve:
   spelling to the same inbox and each spelling used to get its own counter.
   Registration refuses a padded address rather than trimming it, since the
   browser derived the account's salts from the string it holds; invitations
-  trim first, since no key is derived from an invited address.
+  trim first, since no key is derived from an invited address. A domain outside
+  ASCII is refused, since it has many spellings for one inbox; its `xn--` form
+  is accepted. Recovery alone still takes one (`recoverable_address`), for
+  accounts made before the rule, and counts its limit on the local part
+  (`limited_address`). It must not answer such an address differently when no
+  account exists.
 - **Resend does not extend the expiry.** The TTL is derived from the record's
   `expires_at` on every write, so a client cannot keep a password hash alive in
   Redis by resending. Attempts carry over across a resend too, or the attempt
@@ -1276,8 +1319,14 @@ address was a fresh counter against the same account. And `check_rate_limit`
 increments and sets the expiry in one Lua script, not two commands: a counter
 that gained its increment but lost its expiry would refuse that key forever.
 
-Login carries two limits (`check_login_rate_limits`): per source and address
-per minute, then one hourly budget (`LOGIN_EMAIL_RATE_LIMIT_PER_HOUR`, 30).
+Login carries three limits (`check_login_rate_limits`): per source and address
+per minute, then per source alone at ten times that
+(`LOGIN_ADDRESSES_PER_SOURCE`), then one hourly budget
+(`LOGIN_EMAIL_RATE_LIMIT_PER_HOUR`, 30). The second bounds the Argon2 work one
+source can ask for: an unknown address costs a hash too, so a caller naming a
+new address each time met no limit at all. It comes after the first so that
+hammering one address does not spend what a whole office shares, and it has no
+setting of its own because it follows `login_rate_limit_per_minute`.
 The hourly one exists because the per-source limit gave one account a fresh
 budget on every source. Which hourly budget an attempt spends is
 `hourly_login_budget_key`: the address's shared one, unless the browser
@@ -1300,6 +1349,13 @@ out of their own browsers. Four things to keep:
 - **Unknown addresses count exactly like real ones**, and always spend the
   shared budget, or the limit becomes an oracle for which addresses have
   accounts.
+
+**An invited address has one hourly budget across every form and sender**
+(`charge_recipient_limit` in `forms/sharing/invitations.rs`). It is charged
+last, after every check that can refuse the request and before the row is
+written, so only mail about to be sent spends it. Charged any earlier, one
+account could lock an address out for every other sender with requests that
+send nothing. The sender's own limits stay first.
 
 ## Client addresses and trusted proxies
 

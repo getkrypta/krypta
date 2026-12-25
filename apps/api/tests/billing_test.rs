@@ -50,6 +50,7 @@ async fn a_free_account_past_its_allowance_stops_collecting_without_saying_why()
     let form: serde_json::Value = client
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "t",
             "schema_ciphertext": "s",
             "form_public_key": "k",
@@ -884,4 +885,268 @@ async fn a_completed_checkout_releases_only_its_own_pending_claim() {
         .execute(&db)
         .await
         .unwrap();
+}
+
+fn payment_failed_payload(customer_id: &str, link: serde_json::Value) -> String {
+    let mut invoice = json!({
+        "id": format!("in_{}", uuid::Uuid::now_v7()),
+        "object": "invoice",
+        "customer": customer_id,
+        "amount_due": 1200,
+        "amount_overpaid": 0,
+        "amount_paid": 0,
+        "amount_remaining": 1200,
+        "amount_shipping": 0,
+        "attempt_count": 1,
+        "attempted": true,
+        "auto_advance": true,
+        "automatic_tax": { "enabled": false },
+        "collection_method": "charge_automatically",
+        "created": 1,
+        "currency": "usd",
+        "default_tax_rates": [],
+        "discounts": [],
+        "issuer": { "type": "self" },
+        "lines": { "object": "list", "has_more": false, "url": "/", "data": [] },
+        "livemode": false,
+        "payment_settings": {},
+        "period_end": 2,
+        "period_start": 1,
+        "post_payment_credit_notes_amount": 0,
+        "pre_payment_credit_notes_amount": 0,
+        "starting_balance": 0,
+        "status_transitions": {},
+        "subtotal": 1200,
+        "total": 1200
+    });
+    invoice
+        .as_object_mut()
+        .unwrap()
+        .extend(link.as_object().unwrap().clone());
+    json!({
+        "id": format!("evt_{}", uuid::Uuid::now_v7()),
+        "object": "event",
+        "type": "invoice.payment_failed",
+        "api_version": "2020-08-27",
+        "created": 1,
+        "livemode": false,
+        "pending_webhooks": 0,
+        "request": null,
+        "data": { "object": invoice }
+    })
+    .to_string()
+}
+
+/// One account with one recorded subscription, and the events Stripe sends
+/// about it.
+struct Subscriber {
+    db: sqlx::PgPool,
+    user_id: uuid::Uuid,
+    customer: String,
+    subscription: String,
+}
+
+impl Subscriber {
+    async fn new(plan: &str, status: &str) -> Self {
+        dotenvy::dotenv().ok();
+        let db = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+        let user_id = uuid::Uuid::now_v7();
+        sqlx::query("INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'events-test')")
+            .bind(user_id)
+            .bind(format!("events-{user_id}@example.com"))
+            .execute(&db)
+            .await
+            .unwrap();
+        let subscriber = Self {
+            db,
+            user_id,
+            customer: format!("cus_{user_id}"),
+            subscription: format!("sub_{user_id}"),
+        };
+        sqlx::query(
+            "INSERT INTO subscriptions (
+                 user_id, plan_id, stripe_customer_id, stripe_subscription_id, status
+             ) VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(user_id)
+        .bind(plan)
+        .bind(&subscriber.customer)
+        .bind(&subscriber.subscription)
+        .bind(status)
+        .execute(&subscriber.db)
+        .await
+        .unwrap();
+        subscriber
+    }
+
+    async fn set_status(&self, status: &str) {
+        sqlx::query("UPDATE subscriptions SET status = $2 WHERE user_id = $1")
+            .bind(self.user_id)
+            .bind(status)
+            .execute(&self.db)
+            .await
+            .unwrap();
+    }
+
+    /// Whether the server accepted the event. Refused means Stripe retries.
+    async fn deliver(&self, payload: String) -> bool {
+        let secret = std::env::var("STRIPE_WEBHOOK_SECRET")
+            .expect("STRIPE_WEBHOOK_SECRET must be set for this test, same as the running server");
+        let timestamp = time::OffsetDateTime::now_utc().unix_timestamp();
+        Client::new()
+            .post(format!("{}/api/v1/billing/webhook", common::base_url()))
+            .header("content-type", "application/json")
+            .header(
+                "stripe-signature",
+                sign_webhook_payload(&payload, &secret, timestamp),
+            )
+            .body(payload)
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .is_success()
+    }
+
+    async fn subscription_event(&self, kind: &str, subscription: &str, status: &str) -> bool {
+        let event_id = format!("evt_{}", uuid::Uuid::now_v7());
+        self.deliver(subscription_event(
+            &event_id,
+            kind,
+            &self.customer,
+            subscription,
+            status,
+        ))
+        .await
+    }
+
+    /// The plan its limits come from, and the recorded status.
+    async fn standing(&self) -> (String, String) {
+        sqlx::query_as(
+            "SELECT entitled_plan_id(status, plan_id), status
+             FROM subscriptions WHERE user_id = $1",
+        )
+        .bind(self.user_id)
+        .fetch_one(&self.db)
+        .await
+        .unwrap()
+    }
+
+    async fn remove(self) {
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(self.user_id)
+            .execute(&self.db)
+            .await
+            .unwrap();
+    }
+}
+
+fn standing(plan: &str, status: &str) -> (String, String) {
+    (plan.to_string(), status.to_string())
+}
+
+/// Stripe never moves a subscription out of these two statuses, so a snapshot
+/// saying otherwise is an old one that arrived late. A new subscription for
+/// the same customer still replaces the ended one.
+#[tokio::test]
+async fn a_late_snapshot_does_not_revive_an_ended_subscription() {
+    let subscriber = Subscriber::new("pro", "active").await;
+    let id = subscriber.subscription.clone();
+
+    assert!(
+        subscriber
+            .subscription_event("customer.subscription.deleted", &id, "canceled")
+            .await
+    );
+    for ended in ["canceled", "incomplete_expired"] {
+        subscriber.set_status(ended).await;
+        for kind in [
+            "customer.subscription.updated",
+            "customer.subscription.created",
+        ] {
+            assert!(
+                subscriber.subscription_event(kind, &id, "active").await,
+                "a retry would be no newer, so the event is accepted"
+            );
+            assert_eq!(subscriber.standing().await, standing("free", ended));
+        }
+    }
+
+    let mut completed: serde_json::Value = serde_json::from_str(&checkout_completed_payload(
+        &format!("evt_{}", uuid::Uuid::now_v7()),
+        &format!("cs_{}", uuid::Uuid::now_v7()),
+        subscriber.user_id,
+    ))
+    .unwrap();
+    completed["data"]["object"]["customer"] = json!(subscriber.customer);
+    completed["data"]["object"]["subscription"] = json!(format!("{id}_new"));
+    assert!(subscriber.deliver(completed.to_string()).await);
+    assert!(
+        subscriber
+            .subscription_event(
+                "customer.subscription.updated",
+                &format!("{id}_new"),
+                "active"
+            )
+            .await
+    );
+    assert_eq!(subscriber.standing().await, standing("pro", "active"));
+    subscriber.remove().await;
+}
+
+/// A row written before its subscription id was known learns it from the
+/// deletion, or a late snapshot could not be told from a new subscription.
+#[tokio::test]
+async fn a_deletion_records_which_subscription_ended() {
+    let subscriber = Subscriber::new("pro", "active").await;
+    let id = subscriber.subscription.clone();
+    sqlx::query("UPDATE subscriptions SET stripe_subscription_id = NULL WHERE user_id = $1")
+        .bind(subscriber.user_id)
+        .execute(&subscriber.db)
+        .await
+        .unwrap();
+
+    for (kind, status) in [
+        ("customer.subscription.deleted", "canceled"),
+        ("customer.subscription.updated", "active"),
+    ] {
+        assert!(subscriber.subscription_event(kind, &id, status).await);
+    }
+    assert_eq!(subscriber.standing().await, standing("free", "canceled"));
+    subscriber.remove().await;
+}
+
+#[tokio::test]
+async fn a_failed_payment_only_marks_a_paid_subscription_that_it_belongs_to() {
+    let subscriber = Subscriber::new("pro", "incomplete").await;
+    let id = subscriber.subscription.clone();
+    let current = |id: &str| {
+        json!({ "parent": {
+            "type": "subscription_details",
+            "subscription_details": { "subscription": id }
+        } })
+    };
+    let failed = |link| payment_failed_payload(&subscriber.customer, link);
+
+    for unpaid in ["incomplete", "incomplete_expired", "canceled"] {
+        subscriber.set_status(unpaid).await;
+        assert!(subscriber.deliver(failed(current(&id))).await);
+        assert_eq!(subscriber.standing().await.1, unpaid);
+    }
+
+    subscriber.set_status("active").await;
+    // An older subscription of the same customer, and a one-off invoice.
+    assert!(subscriber.deliver(failed(current("sub_older"))).await);
+    assert!(subscriber.deliver(failed(json!({}))).await);
+    assert_eq!(subscriber.standing().await, standing("pro", "active"));
+
+    // Both shapes Stripe sends, depending on the endpoint's API version.
+    for link in [current(&id), json!({ "subscription": id })] {
+        subscriber.set_status("active").await;
+        assert!(subscriber.deliver(failed(link)).await);
+        assert_eq!(subscriber.standing().await, standing("pro", "past_due"));
+    }
+    subscriber.remove().await;
 }

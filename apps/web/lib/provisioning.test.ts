@@ -31,7 +31,7 @@ const sharingMaterial: AccountSharingMaterial = {
   sharingPublicKey: "owner-sharing-public-key",
   wrappedSharingPrivateKey: "owner-wrapped-sharing-private-key",
   sharingPrivateKey: "owner-sharing-private-key",
-  version: 1,
+  version: 2,
 }
 
 const provisioningItem = {

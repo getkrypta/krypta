@@ -202,6 +202,7 @@ async fn create_test_form(client: &Client, base: &str, label: &str) -> Uuid {
     let response = client
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": format!("{label}-title"),
             "schema_ciphertext": format!("{label}-schema"),
             "form_public_key": format!("{label}-public-key"),
@@ -548,7 +549,7 @@ async fn account_sharing_key_is_initialized_once_and_retried_idempotently() {
         "expected_user_id": user_id,
         "sharing_public_key": public_key,
         "wrapped_sharing_private_key": wrapped_private,
-        "sharing_key_version": 1,
+        "sharing_key_version": 2,
     });
 
     let created = client
@@ -591,7 +592,7 @@ async fn account_sharing_key_is_initialized_once_and_retried_idempotently() {
         "expected_user_id": record["expected_user_id"],
         "sharing_public_key": sharing_public_key(8),
         "wrapped_sharing_private_key": wrapped_private,
-        "sharing_key_version": 1,
+        "sharing_key_version": 2,
     });
     let conflict = client
         .put(format!("{base}/api/v1/account/sharing-key"))
@@ -654,7 +655,7 @@ async fn malformed_sharing_keys_and_half_grants_are_generic_bad_requests() {
                 "expected_user_id": user_id,
                 "sharing_public_key": sharing_public_key,
                 "wrapped_sharing_private_key": wrapped_sharing_private_key,
-                "sharing_key_version": 1,
+                "sharing_key_version": 2,
             }))
             .send()
             .await
@@ -717,7 +718,7 @@ async fn sharing_key_put_rejects_mismatched_and_switched_authenticated_users() {
         "expected_user_id": first_user_id,
         "sharing_public_key": sharing_public_key(71),
         "wrapped_sharing_private_key": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([72_u8; 72]),
-        "sharing_key_version": 1,
+        "sharing_key_version": 2,
     });
 
     let mismatched = client
@@ -726,7 +727,7 @@ async fn sharing_key_put_rejects_mismatched_and_switched_authenticated_users() {
             "expected_user_id": Uuid::now_v7(),
             "sharing_public_key": record["sharing_public_key"],
             "wrapped_sharing_private_key": record["wrapped_sharing_private_key"],
-            "sharing_key_version": 1,
+            "sharing_key_version": 2,
         }))
         .send()
         .await
@@ -778,6 +779,7 @@ async fn role_matrix_controls_authenticated_form_content_and_key_access() {
     let create = owner
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "role-matrix-title",
             "schema_ciphertext": "role-matrix-schema",
             "form_public_key": "role-matrix-public-key",
@@ -940,6 +942,7 @@ async fn owner_invitation_lifecycle() {
     let create_form = owner
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "invitation-title-ciphertext",
             "schema_ciphertext": "invitation-schema-ciphertext",
             "form_public_key": "invitation-public-key",
@@ -965,7 +968,7 @@ async fn owner_invitation_lifecycle() {
             "expected_user_id": recipient_id,
             "sharing_public_key": recipient_public_key,
             "wrapped_sharing_private_key": wrapped_private_key,
-            "sharing_key_version": 1,
+            "sharing_key_version": 2,
         }))
         .send()
         .await
@@ -986,7 +989,7 @@ async fn owner_invitation_lifecycle() {
         lookup_body["data"]["sharing_public_key"],
         recipient_public_key
     );
-    assert_eq!(lookup_body["data"]["sharing_key_version"], 1);
+    assert_eq!(lookup_body["data"]["sharing_key_version"], 2);
     assert!(lookup_body["data"].get("account_exists").is_none());
 
     let unauthorized_lookup = recipient
@@ -1212,7 +1215,7 @@ async fn resend_revives_the_expired_path_invitation_id() {
             "sharing_public_key": recipient_public_key,
             "wrapped_sharing_private_key": base64::engine::general_purpose::URL_SAFE_NO_PAD
                 .encode([61_u8; 72]),
-            "sharing_key_version": 1,
+            "sharing_key_version": 2,
         }))
         .send()
         .await
@@ -2318,7 +2321,7 @@ async fn set_account_sharing_key(user_id: Uuid, public_key: &str, wrapped_privat
     sqlx::query!(
         "UPDATE users
          SET sharing_public_key = $1, wrapped_sharing_private_key = $2,
-             sharing_key_version = 1, sharing_key_created_at = now()
+             sharing_key_version = 2, sharing_key_created_at = now()
          WHERE id = $3",
         public_key,
         wrapped_private_key,

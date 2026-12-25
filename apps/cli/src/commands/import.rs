@@ -89,7 +89,7 @@ pub fn import(
         &source,
         ParseContext {
             fonts: fonts.as_deref(),
-            new_id: &mut new_question_id,
+            new_id: &mut new_uuid,
             local_to_utc: &local_to_utc,
         },
     );
@@ -111,7 +111,7 @@ pub fn import(
 
     let form = &result["form"];
     let title = form["title"].as_str().unwrap_or_default();
-    let Ok(request) = new_form_request(form, &account_key) else {
+    let Ok(request) = new_form_request(form, &account_key, &new_uuid()) else {
         let _ = writeln!(err, "{NOT_BUILT}");
         return 1;
     };
@@ -170,7 +170,7 @@ fn read_source(path: &Path) -> Result<String, Unreadable> {
 }
 
 /// A random (version 4) UUID, as `crypto.randomUUID()` gives the web.
-fn new_question_id() -> String {
+fn new_uuid() -> String {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).expect("the system random source is unavailable");
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -225,7 +225,7 @@ fn iso_string(instant: Timestamp) -> String {
 mod tests {
     use jiff::tz::TimeZone;
 
-    use super::{local_to_utc_in, new_question_id};
+    use super::{local_to_utc_in, new_uuid};
 
     fn new_york() -> TimeZone {
         TimeZone::get("America/New_York").unwrap()
@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn question_ids_are_version_4_uuids() {
-        let id = new_question_id();
+        let id = new_uuid();
         let parts: Vec<&str> = id.split('-').collect();
         assert_eq!(
             parts.iter().map(|p| p.len()).collect::<Vec<_>>(),
@@ -276,6 +276,6 @@ mod tests {
         assert!(id.chars().all(|c| c == '-' || c.is_ascii_hexdigit()));
         assert!(parts[2].starts_with('4'));
         assert!(matches!(parts[3].as_bytes()[0], b'8' | b'9' | b'a' | b'b'));
-        assert_ne!(id, new_question_id());
+        assert_ne!(id, new_uuid());
     }
 }

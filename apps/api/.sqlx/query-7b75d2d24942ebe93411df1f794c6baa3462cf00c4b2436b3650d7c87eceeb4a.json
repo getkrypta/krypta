@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM pending_checkouts\n             WHERE user_id = $1\n               AND (stripe_session_id IS NOT DISTINCT FROM $2\n                    OR stripe_session_id LIKE 'claim:%')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7b75d2d24942ebe93411df1f794c6baa3462cf00c4b2436b3650d7c87eceeb4a"
+}

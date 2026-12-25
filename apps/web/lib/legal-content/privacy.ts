@@ -28,7 +28,7 @@ export const PRIVACY: LocalizedDoc = {
               "If your account has a password, a hash of a verifier derived from it. Your password is not sent to the server and is not stored here in any form: the browser derives a key from it and sends a one-way verifier, which the server then hashes again with Argon2id.",
               "Wrapped copies of your account key, one for each way you unlock it. These are ciphertext that only your password, your vault recovery code, your account code or your passkey can open.",
               "If you enrol two-factor authentication, the TOTP secret, which has to be readable to check your codes, and hashes of your TOTP recovery codes. If you enrol a passkey, the credential it registered.",
-              "Session records, which hold a hash of the session token rather than the token. Sessions expire after 30 days of not being used, and 90 days after they were created whatever happens.",
+              "Session records, which hold a hash of the session token rather than the token. Sessions expire after 30 days of not being used, and 90 days after they were created whatever happens. A session record holds the exact time you signed in, so while the first session of a new private account lasts, it shows when the account was made and not only the day.",
               "If your account has an email address, a record of each browser that has signed in to it, held as a hash of a random value the browser keeps, for 90 days or until you sign out everywhere. It gives those browsers their own allowance of login attempts, so someone else guessing at your address cannot lock you out of them.",
             ],
           },
@@ -114,7 +114,7 @@ export const PRIVACY: LocalizedDoc = {
         blocks: [
           {
             kind: "text",
-            text: "Your forms, responses and uploads stay until you delete them. You can delete a response or a whole form from the dashboard, and deleting a form deletes the responses and files attached to it.",
+            text: "Your forms, responses and uploads stay until you delete them. You can delete a response or a whole form from the dashboard, and deleting a form deletes the responses and files attached to it. One thing stays: a hash of the form's random number, with no date and no owner, so that nobody can put another form behind the old link.",
           },
           {
             kind: "text",
@@ -175,7 +175,7 @@ export const PRIVACY: LocalizedDoc = {
               "إذا كانت لحسابك كلمة مرور: تجزئة لمُحقِّق مشتق منها. لا تُرسل كلمة المرور إلى الخادم ولا تُخزَّن هنا بأي صورة: يشتق المتصفح منها مفتاحًا ويرسل مُحقِّقًا أحادي الاتجاه، ثم يجزّئه الخادم مرة أخرى بخوارزمية Argon2id.",
               "نسخًا ملفوفة من مفتاح حسابك، واحدة لكل طريقة تفتح بها حسابك. هذه نصوص مشفرة لا يفتحها إلا كلمة مرورك أو رمز استرداد خزنتك أو رمز حسابك أو مفتاح المرور الخاص بك.",
               "إذا فعّلت المصادقة الثنائية: سر TOTP الذي يجب أن يكون مقروءًا للتحقق من رموزك، وتجزئات رموز استرداد TOTP. وإذا سجّلت مفتاح مرور: بيانات الاعتماد التي سجّلها.",
-              "سجلات الجلسات، وتحتوي تجزئة لرمز الجلسة لا الرمز نفسه. تنتهي الجلسات بعد 30 يومًا من عدم الاستخدام، وبعد 90 يومًا من إنشائها مهما حدث.",
+              "سجلات الجلسات، وتحتوي تجزئة لرمز الجلسة لا الرمز نفسه. تنتهي الجلسات بعد 30 يومًا من عدم الاستخدام، وبعد 90 يومًا من إنشائها مهما حدث. ويحمل سجل الجلسة وقت تسجيل دخولك بالضبط، لذا فإن الجلسة الأولى لحساب خاص جديد تُظهر، ما دامت قائمة، وقت إنشاء الحساب لا يومه فقط.",
               "إذا كان لحسابك بريد إلكتروني: سجل لكل متصفح سجّل الدخول إليه، محفوظ تجزئةً لقيمة عشوائية يحتفظ بها المتصفح، لمدة 90 يومًا أو إلى أن تسجّل الخروج من كل الأجهزة. يمنح هذه المتصفحات حصتها الخاصة من محاولات الدخول، فلا يستطيع شخص آخر يخمّن كلمة المرور لعنوانك أن يمنعك من الدخول منها.",
             ],
           },
@@ -261,7 +261,7 @@ export const PRIVACY: LocalizedDoc = {
         blocks: [
           {
             kind: "text",
-            text: "تبقى نماذجك وردودك وملفاتك المرفوعة حتى تحذفها. يمكنك حذف رد أو نموذج كامل من لوحة النماذج، ويؤدي حذف نموذج إلى حذف الردود والملفات المرتبطة به.",
+            text: "تبقى نماذجك وردودك وملفاتك المرفوعة حتى تحذفها. يمكنك حذف رد أو نموذج كامل من لوحة النماذج، ويؤدي حذف نموذج إلى حذف الردود والملفات المرتبطة به. ويبقى شيء واحد: تجزئة لرقم النموذج العشوائي، بلا تاريخ ولا مالك، كي لا يستطيع أحد وضع نموذج آخر خلف الرابط القديم.",
           },
           {
             kind: "text",

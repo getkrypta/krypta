@@ -40,7 +40,7 @@ crate is here.
 | `keys.rs` | The form functions of `keys.ts`: the public-key commitment and fingerprint, the quiz key, member approval tags and key pins, with their frozen domain strings |
 | `invite.rs` | `invite.ts`: the secret of an invitation link, the token the API knows it by, and the tag in which the recipient vouches for their own sharing key, with their frozen domain strings. Bound in the core module, because the recipient's page loads only that one |
 | `access.rs` | `form-access.ts`: `deriveFormAccessVerifier`, the check value a form's access password is verified by, with its two frozen domain strings. Bound in the core module (`krypta-core-wasm`), not the forms one, because a respondent's page derives it |
-| `grants.rs` | `openMemberGrant` as `apps/web/lib/form-grants.ts` wrote it in TypeScript. The reference has no counterpart; the browser calls this through `openMemberGrantKeys` in `packages/crypto/src/grants.ts` |
+| `grants.rs` | `openMemberGrant` as `apps/web/lib/form-grants.ts` wrote it in TypeScript, and the owner's grant (`seal_owner_grant`), whose reference is `owner-grant.ts`. The browser opens grants through `openMemberGrantKeys` in `packages/crypto/src/grants.ts` |
 | `markdown/mod.rs` | `parseFormMarkdown` as `apps/web/lib/form-markdown.ts` wrote it in TypeScript. That parser was replaced by a call into this module; `tests/markdown/fixtures.json` is the record of how it read every test input |
 | `markdown/settings.rs` | The settings block reader in `apps/web/lib/form-markdown-settings.ts`, replaced the same way |
 | `markdown/conditions.rs` | `resolveConditions` and `parseShowIf` from the same parser, with the rules of `apps/web/lib/form-visibility.ts` they relied on |

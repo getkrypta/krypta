@@ -20,7 +20,7 @@ describe("sendInvitation", () => {
         requests.length === 1
           ? {
               sharing_public_key: "recipient-public-key",
-              sharing_key_version: 1,
+              sharing_key_version: 2,
             }
           : {}
       ) as T
@@ -74,7 +74,7 @@ describe("sendInvitation", () => {
       name: "unsupported key version",
       lookup: {
         sharing_public_key: "future-public-key",
-        sharing_key_version: 2,
+        sharing_key_version: 1,
       },
     },
   ])("sends an explicit null grant for $name", async ({ lookup }) => {
@@ -108,13 +108,13 @@ describe("sendInvitation", () => {
     })
   })
 
-  it("falls back to an explicit null grant when a version-one key cannot be sealed", async () => {
+  it("falls back to an explicit null grant when a version-two key cannot be sealed", async () => {
     const requests: Array<{ path: string; init?: RequestInit }> = []
     const apiFetch = vi.fn(async <T>(path: string, init?: RequestInit) => {
       requests.push({ path, init })
       return (
         requests.length === 1
-          ? { sharing_public_key: "malformed-key", sharing_key_version: 1 }
+          ? { sharing_public_key: "malformed-key", sharing_key_version: 2 }
           : {}
       ) as T
     }) as InvitationApiFetch
@@ -150,7 +150,7 @@ describe("sendInvitation", () => {
       requests.push({ path, init })
       return (
         requests.length === 1
-          ? { sharing_public_key: "latest-public-key", sharing_key_version: 1 }
+          ? { sharing_public_key: "latest-public-key", sharing_key_version: 2 }
           : {}
       ) as T
     }) as InvitationApiFetch

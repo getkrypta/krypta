@@ -37,6 +37,7 @@ async fn create_then_list_forms() {
     let create_res = client
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title",
             "schema_ciphertext": "ct-schema",
             "form_public_key": "pubkey",
@@ -61,6 +62,54 @@ async fn create_then_list_forms() {
     assert!(forms.iter().any(|f| f["id"].as_str().unwrap() == form_id));
 }
 
+/// The owner's keys open for the id their browser chose, so the form is stored
+/// under exactly that id. Anything but a fresh random one is refused: a
+/// time-ordered id would tell whoever holds the link when the form was made.
+#[tokio::test]
+async fn a_form_takes_the_random_id_its_creator_chose() {
+    let base =
+        std::env::var("TEST_API_BASE").unwrap_or_else(|_| "http://localhost:8080".to_string());
+    let client = Client::builder().cookie_store(true).build().unwrap();
+    register_and_login(&client, &base).await;
+
+    let create = async |id: serde_json::Value| {
+        let mut body = json!({
+            "title_ciphertext": "ct-title",
+            "schema_ciphertext": "ct-schema",
+            "form_public_key": "pubkey",
+            "wrapped_form_private_key": "wrapped-priv",
+            "wrapped_form_data_key": "wrapped-data-key",
+        });
+        if !id.is_null() {
+            body["id"] = id;
+        }
+        client
+            .post(format!("{base}/api/v1/forms"))
+            .json(&body)
+            .send()
+            .await
+            .unwrap()
+    };
+
+    let chosen = Uuid::new_v4();
+    let created = create(json!(chosen)).await;
+    assert_eq!(created.status(), 200);
+    let created: serde_json::Value = created.json().await.unwrap();
+    assert_eq!(created["data"]["id"], json!(chosen));
+
+    let taken = create(json!(chosen)).await;
+    assert_eq!(taken.status(), 400);
+    let taken: serde_json::Value = taken.json().await.unwrap();
+    assert_eq!(taken["error"]["code"], "bad_request");
+
+    for refused in [json!(Uuid::now_v7()), json!(Uuid::nil())] {
+        assert_eq!(create(refused).await.status(), 400);
+    }
+    for unreadable in [serde_json::Value::Null, json!("not-an-id")] {
+        assert!(create(unreadable).await.status().is_client_error());
+    }
+}
+
 /// The dashboard renames a form using the version its list was read at, so a
 /// listed version has to work as `expected_version` and has to go stale as soon
 /// as anyone writes. Re-reading the version just before the write instead would
@@ -76,6 +125,7 @@ async fn a_listed_version_works_as_expected_version_and_goes_stale() {
     let create_res = client
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title",
             "schema_ciphertext": "ct-schema",
             "form_public_key": "pubkey",
@@ -142,6 +192,7 @@ async fn get_form_owner_vs_public() {
     let create_res = client
         .post(format!("{base}/api/v1/forms"))
         .json(&serde_json::json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title", "schema_ciphertext": "ct-schema",
             "form_public_key": "pubkey", "wrapped_form_private_key": "wrapped-priv",
             "wrapped_form_data_key": "wrapped-data-key",
@@ -208,6 +259,7 @@ async fn anonymous_can_submit_response() {
     let create_res = client
         .post(format!("{base}/api/v1/forms"))
         .json(&serde_json::json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title", "schema_ciphertext": "ct-schema",
             "form_public_key": "pubkey", "wrapped_form_private_key": "wrapped-priv",
             "wrapped_form_data_key": "wrapped-data-key",
@@ -243,6 +295,7 @@ async fn owner_can_list_responses_but_anon_cannot() {
     let create_res = client
         .post(format!("{base}/api/v1/forms"))
         .json(&serde_json::json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title", "schema_ciphertext": "ct-schema",
             "form_public_key": "pubkey", "wrapped_form_private_key": "wrapped-priv",
             "wrapped_form_data_key": "wrapped-data-key",
@@ -293,6 +346,7 @@ async fn owner_can_update_form_title_and_schema() {
     let create_res = client
         .post(format!("{base}/api/v1/forms"))
         .json(&serde_json::json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title", "schema_ciphertext": "ct-schema",
             "form_public_key": "pubkey", "wrapped_form_private_key": "wrapped-priv",
             "wrapped_form_data_key": "wrapped-data-key",
@@ -348,6 +402,7 @@ async fn non_owner_cannot_update_form() {
     let create_res = owner_client
         .post(format!("{base}/api/v1/forms"))
         .json(&serde_json::json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title", "schema_ciphertext": "ct-schema",
             "form_public_key": "pubkey", "wrapped_form_private_key": "wrapped-priv",
             "wrapped_form_data_key": "wrapped-data-key",
@@ -418,6 +473,7 @@ async fn editable_form_returns_token_and_accepts_edit() {
     let create_res = client
         .post(format!("{base}/api/v1/forms"))
         .json(&serde_json::json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title", "schema_ciphertext": "ct-schema",
             "form_public_key": "pubkey", "wrapped_form_private_key": "wrapped-priv",
             "wrapped_form_data_key": "wrapped-data-key",
@@ -561,6 +617,7 @@ async fn non_editable_form_returns_no_token_and_rejects_edit() {
     let create_res = client
         .post(format!("{base}/api/v1/forms"))
         .json(&serde_json::json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title", "schema_ciphertext": "ct-schema",
             "form_public_key": "pubkey", "wrapped_form_private_key": "wrapped-priv",
             "wrapped_form_data_key": "wrapped-data-key",
@@ -603,6 +660,7 @@ async fn stale_form_version_returns_conflict_without_overwriting_ciphertext() {
     let create_res = client
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title", "schema_ciphertext": "ct-schema",
             "form_public_key": "pubkey", "wrapped_form_private_key": "wrapped-priv",
             "wrapped_form_data_key": "wrapped-data-key",
@@ -664,6 +722,7 @@ async fn closed_form_remains_publicly_readable_but_rejects_submissions() {
     let create_res = client
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title", "schema_ciphertext": "ct-schema",
             "form_public_key": "pubkey", "wrapped_form_private_key": "wrapped-priv",
             "wrapped_form_data_key": "wrapped-data-key",
@@ -724,6 +783,7 @@ async fn a_form_larger_than_its_ceiling_is_refused_on_create_and_edit() {
     let created = client
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "title",
             "schema_ciphertext": oversized_schema,
             "form_public_key": "public-key",
@@ -760,6 +820,7 @@ async fn create_test_form(client: &Client, base: &str) -> String {
     let created: serde_json::Value = client
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "title",
             "schema_ciphertext": "schema",
             "form_public_key": "public-key",
@@ -1749,6 +1810,7 @@ async fn a_form_can_be_created_with_an_answer_key() {
     let created: serde_json::Value = client
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "title",
             "schema_ciphertext": "schema",
             "form_public_key": "public-key",
@@ -1806,6 +1868,7 @@ async fn a_form_can_be_created_with_its_settings_already_chosen() {
     let created: serde_json::Value = client
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "title",
             "schema_ciphertext": "schema",
             "form_public_key": "public-key",
@@ -1856,6 +1919,7 @@ async fn a_form_cannot_be_created_with_a_response_limit_below_one() {
     let response = client
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "title",
             "schema_ciphertext": "schema",
             "form_public_key": "public-key",
@@ -1879,6 +1943,7 @@ async fn locked_form_fixture(base: &str) -> (Client, String) {
     let created: serde_json::Value = owner
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title",
             "schema_ciphertext": "ct-schema",
             "form_public_key": "pubkey",

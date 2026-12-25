@@ -112,9 +112,8 @@ mod tests {
     use krypta_core::{
         SecretKey, create_account_sharing_key, encrypt_with_key, generate_account_key,
         generate_seal_key_pair, generate_symmetric_key, open_sharing_private_key, seal_form_grant,
-        wrap_key,
     };
-    use krypta_forms_core::{MemberGrant, form_key_fingerprint, form_key_pin};
+    use krypta_forms_core::{MemberGrant, form_key_fingerprint, form_key_pin, seal_owner_grant};
 
     use super::*;
     use crate::api::FormListItem;
@@ -122,6 +121,7 @@ mod tests {
     fn owner_item(id: &str, title: &str, account_key: &SecretKey) -> FormListItem {
         let data_key = generate_symmetric_key();
         let private_key = generate_seal_key_pair().private_key;
+        let grant = seal_owner_grant(&data_key, &private_key, account_key, id).unwrap();
         FormListItem {
             id: id.into(),
             role: "owner".into(),
@@ -131,8 +131,8 @@ mod tests {
             grant: MemberGrant {
                 membership_state: "active".into(),
                 key_scheme: Some("master_wrap_v1".into()),
-                encrypted_form_data_key: Some(wrap_key(&data_key, account_key)),
-                encrypted_form_private_key: Some(wrap_key(&private_key, account_key)),
+                encrypted_form_data_key: Some(grant.encrypted_form_data_key),
+                encrypted_form_private_key: Some(grant.encrypted_form_private_key),
                 key_pin: None,
             },
         }

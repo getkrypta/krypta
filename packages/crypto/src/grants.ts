@@ -34,7 +34,7 @@ export class GrantError extends Error {
 }
 
 /**
- * Opens a member's form keys: an owner's master wrap under the account key,
+ * Opens a member's form keys: an owner's own grant, which names its form,
  * or a collaborator's sealed grant under the sharing private key, refused
  * unless its pin matches. Every refusal is a GrantError.
  */

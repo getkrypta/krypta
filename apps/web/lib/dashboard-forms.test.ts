@@ -25,7 +25,7 @@ const sharingMaterial: AccountSharingMaterial = {
   sharingPublicKey: "sharing-public-key",
   wrappedSharingPrivateKey: "wrapped-sharing-private-key",
   sharingPrivateKey: "sharing-private-key",
-  version: 1,
+  version: 2,
 }
 
 const ownerForm: FormListWireItem = {

@@ -50,7 +50,7 @@ function interop(name: string, write: Api, read: Api) {
     it("opens an account sharing key", () => {
       const accountKey = write.generateAccountKey();
       const record = write.createAccountSharingKey(accountKey);
-      expect(record.version).toBe(1);
+      expect(record.version).toBe(2);
       const opened = read.openSharingPrivateKey(record, accountKey);
       expect(read.sealPublicKeyFromPrivate(opened)).toBe(record.sharingPublicKey);
     });

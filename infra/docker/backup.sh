@@ -21,13 +21,9 @@
 # uploaded there with the AWS CLI; use a separate bucket and a key that can
 # write but not delete, so a compromised server cannot erase its history.
 #
-# Restore, on a stopped stack with an empty postgres volume:
-#   aws --endpoint-url "$BACKUP_S3_ENDPOINT" s3 cp "s3://$BACKUP_S3_BUCKET/postgres-<ts>.dump.age" .
-#   age -d -i key.txt postgres-<ts>.dump.age > /tmp/krypta.dump
-#   docker compose up -d postgres
-#   docker compose exec -T postgres \
-#       pg_restore -U krypta -d krypta --clean --if-exists < /tmp/krypta.dump
-#   docker compose up -d
+# To restore, follow "Backups" in README.md beside this script. A restored
+# database also brings back removed collaborators, old passwords and open
+# invitations, and the steps there deal with those before the stack reopens.
 set -eu
 
 cd "$(dirname "$0")"
@@ -48,13 +44,18 @@ BACKUP_DIR="${BACKUP_DIR:-./backups}"
 KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 
-mkdir -p "$BACKUP_DIR"
 umask 077
+mkdir -p "$BACKUP_DIR"
 
 OUT="$BACKUP_DIR/postgres-$STAMP.dump.age"
-docker compose exec -T postgres \
-  pg_dump -U krypta -Fc krypta \
+# The shell reports only the last command of a pipeline, so on its own a dump
+# that died halfway would be encrypted, called "ok" and, night after night,
+# outlive the good ones. This file exists only once pg_dump has succeeded.
+DUMPED="$OUT.dumped"
+trap 'rm -f "$OUT.partial" "$DUMPED"' EXIT
+{ docker compose exec -T postgres pg_dump -U krypta -Fc krypta && : > "$DUMPED"; } \
   | age -r "$BACKUP_AGE_RECIPIENT" > "$OUT.partial"
+[ -e "$DUMPED" ] || { echo "backup: $STAMP FAILED, pg_dump did not finish; nothing was saved and older backups were kept" >&2; exit 1; }
 mv "$OUT.partial" "$OUT"
 
 if [ -n "${BACKUP_S3_BUCKET:-}" ]; then

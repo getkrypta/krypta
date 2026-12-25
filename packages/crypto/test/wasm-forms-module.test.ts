@@ -18,6 +18,8 @@ beforeAll(async () => {
   await core.default({ module_or_path: readFileSync(join(generated, "krypta_core_wasm_bg.wasm")) });
 });
 
+const formId = "8f14e45f-ceea-4e7a-9b1d-2c6f0a3b5d71";
+
 describe("wasm markdown and create-form errors", () => {
   const id = () => "q1";
   const noClock = () => null;
@@ -53,8 +55,8 @@ describe("wasm markdown and create-form errors", () => {
 
   it("refuses a form start that is not the parsed shape, without quoting it", () => {
     const account = core.generateAccountKey();
-    expect(() => w.newFormRequest("{not json, secret", account)).toThrow(/^malformed data$/);
-    expect(() => w.newFormRequest(JSON.stringify({ title: "Hi" }), account)).toThrow(
+    expect(() => w.newFormRequest("{not json, secret", account, formId)).toThrow(/^malformed data$/);
+    expect(() => w.newFormRequest(JSON.stringify({ title: "Hi" }), account, formId)).toThrow(
       /^malformed data$/,
     );
   });
@@ -79,9 +81,22 @@ describe("the forms module and the core", () => {
       maxResponses: null,
       notifyOnResponse: true,
     };
-    const { bodyJson, formDataKey } = w.newFormRequest(JSON.stringify(form), account);
+    const { bodyJson, formDataKey } = w.newFormRequest(JSON.stringify(form), account, formId);
     const body = JSON.parse(bodyJson);
-    expect(core.unwrapKey(body.wrapped_form_data_key, account)).toBe(formDataKey);
+    expect(body.id).toBe(formId);
+    const open = (id: string) =>
+      core.openMemberGrant(
+        "active",
+        "master_wrap_v1",
+        body.wrapped_form_data_key,
+        body.wrapped_form_private_key,
+        null,
+        account,
+        null,
+        id,
+      ) as { formDataKey: string };
+    expect(open(formId).formDataKey).toBe(formDataKey);
+    expect(() => open("0e5b1a52-3f0c-4c9e-8a64-7d1f2b9c4e10")).toThrow("key_mismatch");
     expect(core.decryptWithKey(body.title_ciphertext, formDataKey)).toBe("Survey");
   });
 });

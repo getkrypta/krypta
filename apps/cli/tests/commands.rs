@@ -7,7 +7,7 @@ use krypta_cli::store::{MemoryStore, SecretStore, Session, StoreError};
 use krypta_core::{
     SecretKey, canonical_email, create_account_sharing_key, derive_auth_verifier,
     derive_unlock_key, derive_vault_salt, encrypt_with_key, generate_account_key,
-    generate_seal_key_pair, generate_symmetric_key, wrap_account_key, wrap_key,
+    generate_seal_key_pair, generate_symmetric_key, wrap_account_key,
 };
 use serde_json::{Value, json};
 
@@ -60,12 +60,13 @@ fn form_json(id: &str, title: &str, archived: Option<&str>) -> Value {
     let key = account_key();
     let data_key = generate_symmetric_key();
     let private_key = generate_seal_key_pair().private_key;
+    let grant = krypta_forms_core::seal_owner_grant(&data_key, &private_key, &key, id).unwrap();
     json!({
         "id": id, "role": "owner", "membership_state": "active",
         "title_ciphertext": encrypt_with_key(title, &data_key),
         "key_scheme": "master_wrap_v1",
-        "encrypted_form_data_key": wrap_key(&data_key, &key),
-        "encrypted_form_private_key": wrap_key(&private_key, &key),
+        "encrypted_form_data_key": grant.encrypted_form_data_key,
+        "encrypted_form_private_key": grant.encrypted_form_private_key,
         "key_pin": null,
         // What the API emits for a `time::OffsetDateTime`: year, ordinal day
         // (63 is 4 March in 2026), hour, minute, second, nanosecond and the
