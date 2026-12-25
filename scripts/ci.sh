@@ -659,14 +659,15 @@ probe_and_remove() {
   return $status
 }
 
-# The API runs on the dev stack's network against its Postgres and Redis, the
-# same database the dev server uses, with its migrations already applied and
-# idempotent. Any S3 values will do: boot constructs the client and contacts
+# The API runs on the dev stack's network against its Postgres and Redis, on the
+# test database: booting applies this branch's migrations and starts the
+# background sweeps, which must not reach the developer's data. Any S3 values will do: boot constructs the client and contacts
 # nothing.
 api_image_boots() {
+  create_test_database || return 1
   boot_container krypta-ci-api http://127.0.0.1:8090/health \
     --network krypta-dev_default -p 127.0.0.1:8090:8080 \
-    -e DATABASE_URL=postgres://krypta:krypta_dev_password@postgres:5432/krypta \
+    -e DATABASE_URL=postgres://krypta:krypta_dev_password@postgres:5432/krypta_test \
     -e REDIS_URL=redis://redis:6379 \
     -e S3_ENDPOINT=http://garage:3900 -e S3_ACCESS_KEY=ci -e S3_SECRET_KEY=ci -e S3_BUCKET=krypta \
     -e SMTP_HOST=mailpit -e SMTP_PORT=1025 -e SMTP_TLS=none \
