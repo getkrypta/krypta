@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE instance_bootstrap SET claimed_user_id = NULL, claimed_at = NULL\n             WHERE id = TRUE",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "0a4634ee0370acb8adb2a9488c6b65ea1fa834545a1a452668bc294d628b80d7"
+}

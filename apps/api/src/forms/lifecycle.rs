@@ -15,7 +15,8 @@ use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
 use crate::forms::sharing::{
-    access::lock_and_require_owner_for_deletion, link_invitations::end_for_transfer,
+    access::lock_and_require_owner_for_deletion, invitations::delete_email_invitations,
+    link_invitations::end_for_transfer,
 };
 use crate::{
     accounts::auth::extractor::SessionUser,
@@ -100,6 +101,18 @@ pub(crate) async fn apply_ownership_transfer(
 ) -> Result<(Uuid, Uuid), ApiError> {
     // Before anything below locks a `users` row.
     end_for_transfer(transaction, form_id).await?;
+    // Read without a lock: converting to a private account locks every form
+    // the account is on first, and this transaction holds this one.
+    let to_private_account = sqlx::query_scalar!(
+        r#"SELECT code_hash IS NOT NULL AS "private!" FROM users WHERE id = $1"#,
+        prepared.target_user_id,
+    )
+    .fetch_one(&mut **transaction)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
+    if to_private_account {
+        delete_email_invitations(transaction, &[form_id]).await?;
+    }
     crate::accounts::admin::settings::transfer_form_usage(
         transaction,
         prepared.current_owner_user_id,

@@ -19,7 +19,7 @@ use common::{Requests, Scripted, http, serve};
 const CODE: &str = "0123-4567-89AB-CDEF-GHJK-MNPQ-RSTV-WXYZ";
 const OTHER_CODE: &str = "ZYXW-VTSR-QPNM-KJHG-FEDC-BA98-7654-3210";
 const USER_ID: &str = "3f9a1c2e-7b1d-4c55-9a2e-0d6f1b2c3d4e";
-const LABEL: &str = "Private account 3f9a1c2e";
+const LABEL: &str = "Private account 1b2c3d4e";
 const TOKEN: &str = "tok-new-secret-session";
 const OLD_TOKEN: &str = "tok-old-secret-session";
 const PENDING: &str = "pend-secret-handle";

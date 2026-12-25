@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM account_key_wrappers\n         WHERE user_id = $1 AND method IN ('password', 'recovery_code')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2fc8a5a9af363d15f8d358e6105827a4a4932c1bf92934a8ce0fdb696ab718c0"
+}

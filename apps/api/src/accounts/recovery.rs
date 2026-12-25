@@ -31,11 +31,10 @@ return cjson.encode({ status = 'authorized', record = record })
 /// Like `PendingSignup` this lives in Redis and never in Postgres, so an
 /// abandoned or bot-driven recovery leaves nothing behind. It holds no key
 /// material at all (the account key, the recovery code, and every unlock key
-/// stay in the browser); only the address, the user it resolved to, and the
-/// hash of the six-digit code that was mailed.
+/// stay in the browser), and not the address either: only the user it resolved
+/// to and the hash of the six-digit code that was mailed.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct PendingRecovery {
-    pub email: String,
     /// `None` for a decoy. A decoy is never redeemable, so the absence of a
     /// user is not something a caller can distinguish from a wrong code.
     pub user_id: Option<Uuid>,
@@ -165,7 +164,6 @@ mod tests {
 
     fn sample() -> PendingRecovery {
         PendingRecovery {
-            email: "someone@example.com".to_string(),
             user_id: Some(Uuid::now_v7()),
             code_hash: hash_code("123456"),
             attempts: 0,
@@ -187,7 +185,6 @@ mod tests {
         for _ in 0..2 {
             match verify_code(&mut redis, &token, "123456", 5).await.unwrap() {
                 VerifyCodeResult::Authorized(loaded) => {
-                    assert_eq!(loaded.email, record.email);
                     assert_eq!(loaded.user_id, record.user_id);
                 }
                 VerifyCodeResult::Rejected => {

@@ -221,7 +221,10 @@ async fn check_limit(
 /// Email invitations are for email accounts. One sent by a private account
 /// would store a real person's address beside its form, and looking an address
 /// up is only of use for sending one.
-async fn require_email_account(db: &PgPool, user_id: Uuid) -> Result<(), ApiError> {
+async fn require_email_account(
+    db: impl sqlx::PgExecutor<'_>,
+    user_id: Uuid,
+) -> Result<(), ApiError> {
     let private = sqlx::query_scalar!(
         r#"SELECT code_hash IS NOT NULL AS "private!" FROM users WHERE id = $1"#,
         user_id,
@@ -235,6 +238,24 @@ async fn require_email_account(db: &PgPool, user_id: Uuid) -> Result<(), ApiErro
     } else {
         Ok(())
     }
+}
+
+/// Removes every email invitation on these forms, whatever its state, because
+/// their owner is, or is becoming, a private account: it may not hold other
+/// people's addresses, and a spent invitation holds one as an open one does.
+/// The caller holds the forms, and has not locked a `users` row yet.
+pub(crate) async fn delete_email_invitations(
+    transaction: &mut Transaction<'_, Postgres>,
+    form_ids: &[Uuid],
+) -> Result<(), ApiError> {
+    sqlx::query!(
+        "DELETE FROM form_invitations WHERE form_id = ANY($1) AND kind = 'email'",
+        form_ids,
+    )
+    .execute(&mut **transaction)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
+    Ok(())
 }
 
 pub(super) struct AcceptingAccount {
@@ -385,6 +406,9 @@ async fn send_invitation(
         .await
         .map_err(|error| ApiError::Internal(error.into()))?;
     lock_and_require_owner(&mut transaction, form_id, owner_id).await?;
+    // Again under the form's lock: the owner may have become a private
+    // account since, and that deleted the invitations of this form.
+    require_email_account(&mut *transaction, owner_id).await?;
 
     if let Some(invitation_id) = requested_invitation_id {
         let requested = sqlx::query!(
@@ -475,9 +499,11 @@ async fn send_invitation(
         return Err(ApiError::Conflict);
     }
 
+    // Locked, so an account turning private either waits and then removes this
+    // invitation, or has already given up the address.
     let recipient = sqlx::query!(
         "SELECT id, sharing_public_key, sharing_key_version
-         FROM users WHERE email = $1",
+         FROM users WHERE email = $1 FOR SHARE",
         email,
     )
     .fetch_optional(&mut *transaction)
@@ -798,6 +824,7 @@ async fn decide_invitation(
     // Every invitation mutation takes the parent form first. Owner workflows
     // already use this order, so recipient decisions must not lock the child
     // invitation before an FK-backed membership insert reaches for the form.
+    // A form whose owner is being deleted takes nobody new.
     let form_id = sqlx::query_scalar!(
         "SELECT form_id FROM form_invitations WHERE id = $1",
         invitation_id,
@@ -809,6 +836,12 @@ async fn decide_invitation(
     let form_exists = sqlx::query_scalar!(
         "SELECT id FROM forms
          WHERE id = $1 AND deletion_started_at IS NULL
+           AND NOT EXISTS (
+               SELECT 1 FROM form_members owner
+               JOIN users ON users.id = owner.user_id
+               WHERE owner.form_id = forms.id AND owner.role = 'owner'
+                 AND users.deletion_started_at IS NOT NULL
+           )
          FOR UPDATE",
         form_id,
     )

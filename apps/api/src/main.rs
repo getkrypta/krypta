@@ -487,11 +487,13 @@ async fn main() -> anyhow::Result<()> {
             axum::routing::get(forms::attachments::routes::download_header_image),
         );
 
+    accounts::deletion::spawn_deletion_sweep(state.clone());
     accounts::deletion::spawn_unused_account_sweep(state.db.clone(), state.redis.clone());
     let app = app
         .merge(accounts::auth::code_routes::router())
         .merge(accounts::auth::passkey_routes::reauthentication_router())
-        .merge(accounts::deletion::router());
+        .merge(accounts::deletion::router())
+        .merge(forms::conversion::router());
 
     // Merged in only when Stripe is configured, so a self-hosted instance
     // with no billing settings has no billing routes at all rather than

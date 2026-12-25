@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users\n         SET code_hash = $2, email = NULL, password_hash = NULL, email_verified_at = NULL,\n             language = DEFAULT,\n             created_at = date_trunc('day', created_at, 'UTC'),\n             sharing_key_created_at = date_trunc('day', sharing_key_created_at, 'UTC'),\n             session_generation = session_generation + 1\n         WHERE id = $1\n         RETURNING session_generation",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "session_generation",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "session_generation"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d971c54c9d00b6ae5a46e3f2e44ab45670a1d5bcaf275a7323725fc00ae0fa56"
+}

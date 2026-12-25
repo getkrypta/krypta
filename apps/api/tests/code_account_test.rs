@@ -439,7 +439,7 @@ async fn signing_up_makes_a_signed_in_account_that_records_only_the_day() {
     assert!(me["email"].is_null());
     assert_eq!(
         me["display_name"],
-        format!("Private account {}", &account.id.to_string()[..8])
+        format!("Private account {}", &account.id.to_string()[28..])
     );
 
     assert_eq!(account.id.get_version_num(), 4);
@@ -922,7 +922,7 @@ async fn a_code_account_can_use_two_factor() {
     assert!(
         uri.contains(&format!(
             "Private%20account%20{}",
-            &account.id.to_string()[..8]
+            &account.id.to_string()[28..]
         )),
         "the authenticator entry names no account"
     );
@@ -1226,14 +1226,17 @@ async fn an_admin_finds_private_accounts_and_controls_their_signup() {
         let path = format!("admin/accounts?search={term}");
         data(suite.get(&admin, &path).await).await["accounts"].take()
     };
-    let found = search(&account.id.to_string()[..8]).await;
-    let found = found
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|row| row["id"] == account.id.to_string())
-        .expect("the private account is found by the start of its id");
-    assert_eq!(found["account_type"], "code");
+    let id = account.id.to_string();
+    for (term, what) in [(&id[..8], "the start of its id"), (&id[28..], "its name")] {
+        let found = search(term).await;
+        let found = found
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .unwrap_or_else(|| panic!("the private account is not found by {what}"));
+        assert_eq!(found["account_type"], "code");
+    }
     assert_eq!(search(&email).await[0]["account_type"], "email");
     for path in ["admin/accounts", "admin/health", "admin/audit"] {
         assert_eq!(suite.get(&admin, path).await.status(), 200, "{path}");

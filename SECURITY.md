@@ -169,6 +169,9 @@ to function at all, and pretending otherwise would be dishonest:
   server cannot read is a limit it cannot enforce.
 - Whether a form is accepting responses, and who collaborates on it in what
   role.
+- The address each email invitation was sent to. A private account cannot send
+  one, and a form handed over to a private account loses all of those its
+  previous owner sent.
 - Whether a form asks for a password, and how many times that password has
   been set, changed or removed. The password itself never reaches the server
   (see "Password-locked forms" below).
@@ -187,6 +190,40 @@ to function at all, and pretending otherwise would be dishonest:
 - On an instance that bills, each account's plan, its subscription status and
   how many responses it received this month. Payment details stay with Stripe
   and never reach the instance.
+
+## Making an account private
+
+An account with an email address can be turned into a private account, which
+has none. It cannot be turned back. It takes a fresh confirmation with the
+password or a passkey, the second factor if two-factor is on, and a code
+mailed to the address, which expires after 15 minutes or five wrong attempts.
+
+In one step, the server removes the address, the password hash, the date the
+address was verified, the email language, the password and vault recovery
+wrappers and every recovery code. It deletes every invitation that names the
+address, and the email invitations sent from forms the account owns, since
+those name other people. It cuts the date the account was created to a day,
+forgets when passkeys were last used, turns off response mail, and deletes the
+billing record unless a subscription is still running. Every session ends,
+every browser marked as known is forgotten, and the browser that asked gets a
+new session. Forms, responses, passkeys and two-factor stay as they were. The
+address can then sign up again as an unrelated account.
+
+It is refused for an instance admin, and while the account is waiting for the
+owner of a form to hand over its keys.
+
+What it cannot remove:
+
+- Copies made before: database backups until they expire (14 days by default),
+  and what the database keeps on disk until it is overwritten.
+- What others hold: the mail provider's records, Stripe's if the account ever
+  paid, and anyone who already saw the address as a collaborator.
+- The ids of the account, its passkeys and its form memberships, which show
+  when each was first made.
+- For a short time, in the server's memory store: a signup for the address
+  started or finished in the last 15 minutes, and rate-limit counters keyed by
+  a hash of the address, for up to an hour. A guessed address can be checked
+  against such a hash. None of these can open the account.
 
 ## Password-locked forms
 
@@ -298,7 +335,7 @@ What it keeps, and who can use it:
 - With no `--server`, it signs in to `https://getkrypta.com`, or to the
   server it used last. That server's address, and while you are signed in your
   account's address (for a private account, its label: "Private account" and
-  the first eight characters of its id), are kept in a plain settings file
+  the last eight characters of its id), are kept in a plain settings file
   that holds no secret; signing out removes the account from it and keeps the
   server.
 - `krypta logout` removes the entry, even when the server cannot be reached.
@@ -402,6 +439,8 @@ change:
 | Confirming your identity with a passkey | 10 per minute per account from each IP |
 | Vault recovery start | 5 per hour |
 | Vault recovery verify | 5 per minute |
+| Asking to make an account private | 5 per hour per account |
+| Confirming it with the mailed code | 5 per minute per account, and 5 wrong attempts per code |
 | Invitations sent, by email or as a link | 20 per hour and 100 per day per sender; by email also 3 per hour per recipient |
 | Invitation continuation | 30 per hour |
 | Opening or accepting an invitation link | 30 per hour per account, counted together |
@@ -490,6 +529,11 @@ creation time and the order of creation.
 Logs carry identifiers only. Passwords, tokens, secrets, keys, personal data
 and request bodies are never logged, and errors returned to clients are generic
 so they cannot leak stack traces, SQL or paths.
+
+Deleting an account ends its sessions first and then removes its forms, files
+and rows. If that stops partway, the server tries again every few minutes
+until it is done. It waits if the account has a running subscription or if
+someone else has joined one of its forms, and logs the account's id.
 
 ## Deployment
 

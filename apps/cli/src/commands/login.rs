@@ -63,15 +63,14 @@ fn is_second_factor(answer: &str) -> bool {
     }
 }
 
-/// What the server and the web app call a private account: the start of its
+/// What the server and the web app call a private account: the end of its
 /// id, which is neither secret nor a way in. `None` for an id that is not one,
 /// since this goes to the terminal and names the keychain entry.
 fn private_account_label(user_id: &str) -> Option<String> {
-    let start = user_id.get(..8)?;
-    start
-        .chars()
+    let end = user_id.get(user_id.len().checked_sub(8)?..)?;
+    end.chars()
         .all(|c| c.is_ascii_hexdigit())
-        .then(|| format!("Private account {start}"))
+        .then(|| format!("Private account {end}"))
 }
 
 /// What a failed prompt says. Only the terminal refusal has words of its own;

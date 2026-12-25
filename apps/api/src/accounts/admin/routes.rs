@@ -224,7 +224,8 @@ fn parse_cursor(
 
 enum AccountSearch {
     ExactEmail(String),
-    UuidPrefix(String),
+    /// The start of an account id, or a private account's short name.
+    IdPart(String),
 }
 
 fn parse_account_search(search: Option<String>) -> Result<Option<AccountSearch>, ApiError> {
@@ -257,7 +258,7 @@ fn parse_account_search(search: Option<String>) -> Result<Option<AccountSearch>,
         return Err(ApiError::BadRequest("Invalid account search".to_string()));
     }
 
-    Ok(Some(AccountSearch::UuidPrefix(normalized)))
+    Ok(Some(AccountSearch::IdPart(normalized)))
 }
 
 fn settings_response(
@@ -323,8 +324,8 @@ pub async fn list_accounts(
         Some(AccountSearch::ExactEmail(email)) => Some(email.as_str()),
         _ => None,
     };
-    let id_prefix = match &search {
-        Some(AccountSearch::UuidPrefix(prefix)) => Some(format!("{prefix}%")),
+    let id_part = match &search {
+        Some(AccountSearch::IdPart(part)) => Some(part.as_str()),
         _ => None,
     };
     let cursor_created_at = cursor.map(|(created_at, _)| created_at);
@@ -348,7 +349,10 @@ pub async fn list_accounts(
          LEFT JOIN account_quotas ON account_quotas.user_id = users.id
          LEFT JOIN account_usage ON account_usage.user_id = users.id
          WHERE ($1::text IS NULL OR users.email = $1)
-           AND ($2::text IS NULL OR users.id::text LIKE $2)
+           AND ($2::text IS NULL
+                OR starts_with(users.id::text, $2)
+                -- The short name a private account goes by.
+                OR (users.code_hash IS NOT NULL AND right(users.id::text, 8) = $2))
            AND (
                 $3::timestamptz IS NULL
                 OR $4::uuid IS NULL
@@ -357,7 +361,7 @@ pub async fn list_accounts(
          ORDER BY users.created_at DESC, users.id DESC
          LIMIT $5",
         exact_email,
-        id_prefix,
+        id_part,
         cursor_created_at,
         cursor_id,
         query_limit,

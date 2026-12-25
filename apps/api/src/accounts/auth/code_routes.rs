@@ -66,7 +66,7 @@ pub(super) fn code_hash(raw: &str) -> Result<Vec<u8>, ApiError> {
     Ok(Sha256::digest(verifier).to_vec())
 }
 
-async fn load_settings(state: &AppState) -> Result<InstanceSettings, ApiError> {
+pub(super) async fn load_settings(state: &AppState) -> Result<InstanceSettings, ApiError> {
     settings::load(&state.db)
         .await
         .map_err(|error| ApiError::Internal(error.into()))
@@ -256,7 +256,7 @@ async fn create_code_account(
 
 /// A code that is already in use is answered like any malformed request. Two
 /// random codes never meet, so this is a client sending one twice.
-fn taken_code_is_a_bad_request(error: sqlx::Error) -> ApiError {
+pub(super) fn taken_code_is_a_bad_request(error: sqlx::Error) -> ApiError {
     match &error {
         sqlx::Error::Database(database) if database.is_unique_violation() => {
             ApiError::BadRequest("Invalid request".into())

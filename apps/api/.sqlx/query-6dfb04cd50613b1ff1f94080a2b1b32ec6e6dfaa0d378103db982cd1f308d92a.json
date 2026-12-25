@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM forms\n         WHERE id = $1 AND deletion_started_at IS NULL\n           AND NOT EXISTS (\n               SELECT 1 FROM form_members owner\n               JOIN users ON users.id = owner.user_id\n               WHERE owner.form_id = forms.id AND owner.role = 'owner'\n                 AND users.deletion_started_at IS NOT NULL\n           )\n         FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "forms",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6dfb04cd50613b1ff1f94080a2b1b32ec6e6dfaa0d378103db982cd1f308d92a"
+}

@@ -248,11 +248,15 @@ fn previous_checkout_action(
 }
 
 /// Makes sure a checkout this account left open can no longer be paid, before
-/// the account is deleted: a payment that lands afterwards would start a
-/// subscription nobody can cancel.
-pub async fn close_open_checkout(state: &AppState, user_id: Uuid) -> Result<(), ApiError> {
+/// the account is deleted or made private: a payment that lands afterwards
+/// would start a subscription nobody can cancel, or that nobody expects.
+/// Returns the checkout it closed.
+pub async fn close_open_checkout(
+    state: &AppState,
+    user_id: Uuid,
+) -> Result<Option<String>, ApiError> {
     let Some(stripe) = state.stripe.as_deref() else {
-        return Ok(());
+        return Ok(None);
     };
     let open_session = sqlx::query_scalar!(
         "SELECT stripe_session_id FROM pending_checkouts WHERE user_id = $1",
@@ -262,10 +266,10 @@ pub async fn close_open_checkout(state: &AppState, user_id: Uuid) -> Result<(), 
     .await
     .map_err(|error| ApiError::Internal(error.into()))?
     .flatten();
-    match open_session {
-        Some(session_id) => close_previous_checkout(&stripe.client, session_id).await,
-        None => Ok(()),
+    if let Some(session_id) = &open_session {
+        close_previous_checkout(&stripe.client, session_id.clone()).await?;
     }
+    Ok(open_session)
 }
 
 async fn close_previous_checkout(

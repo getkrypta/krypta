@@ -242,22 +242,24 @@ async fn mark_account_deletion_started(
     Ok(())
 }
 
-async fn move_bootstrap_claim_if_needed(
+/// Hands the claim on the first admin's place to another admin, if this
+/// account holds it. False when it does and there is nobody to take it.
+pub async fn move_bootstrap_claim(
     transaction: &mut Transaction<'_, Postgres>,
-    deleted_user_id: Uuid,
-) -> Result<(), ApiError> {
+    leaving_user_id: Uuid,
+) -> Result<bool, ApiError> {
     let claimed = sqlx::query_scalar::<_, Uuid>(
         "SELECT claimed_user_id
          FROM instance_bootstrap
          WHERE id = TRUE AND claimed_user_id = $1
          FOR UPDATE",
     )
-    .bind(deleted_user_id)
+    .bind(leaving_user_id)
     .fetch_optional(&mut **transaction)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
     if claimed.is_none() {
-        return Ok(());
+        return Ok(true);
     }
 
     let replacement_admin = sqlx::query_scalar::<_, Uuid>(
@@ -265,13 +267,17 @@ async fn move_bootstrap_claim_if_needed(
          FROM users
          WHERE instance_admin = TRUE
            AND id <> $1
+           AND deletion_started_at IS NULL
          ORDER BY created_at, id
          LIMIT 1",
     )
-    .bind(deleted_user_id)
+    .bind(leaving_user_id)
     .fetch_optional(&mut **transaction)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
+    let Some(replacement_admin) = replacement_admin else {
+        return Ok(false);
+    };
 
     sqlx::query(
         "UPDATE instance_bootstrap
@@ -282,7 +288,7 @@ async fn move_bootstrap_claim_if_needed(
     .execute(&mut **transaction)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
-    Ok(())
+    Ok(true)
 }
 
 pub async fn suspend_account(
@@ -638,6 +644,73 @@ pub async fn run_account_deletion(
     )
     .await?;
 
+    let finished = finish_account_deletion(state, actor_user_id, target_user_id).await;
+    if finished.is_err() {
+        record_deletion_failure(state, actor_user_id, target_user_id).await;
+    }
+    finished
+}
+
+/// Finishes a deletion whose request never did: the server stopped, the
+/// client went away, or a step failed. Called by the sweep in
+/// `accounts/deletion.rs`.
+///
+/// Refuses what the request would have refused, if it has become true since.
+/// Writes nothing to the audit log until it succeeds, because the log is
+/// append-only and this is tried again every few minutes.
+pub async fn resume_account_deletion(
+    state: &AppState,
+    target_user_id: Uuid,
+) -> Result<(), ApiError> {
+    let mut transaction = state
+        .db
+        .begin()
+        .await
+        .map_err(|error| ApiError::Internal(error.into()))?;
+    let Some((_, _, deletion_started)) =
+        fetch_locked_user(&mut transaction, target_user_id).await?
+    else {
+        return Ok(());
+    };
+    if !deletion_started {
+        return Err(ApiError::Conflict);
+    }
+    if state.billing_enabled()
+        && crate::accounts::billing::quota::has_live_subscription(&mut transaction, target_user_id)
+            .await?
+    {
+        return Err(ApiError::ActiveSubscription);
+    }
+    let requested_by = sqlx::query_scalar!(
+        "SELECT actor_user_id FROM admin_audit_events
+         WHERE target_user_id = $1 AND action = 'account_deletion_started'
+         ORDER BY created_at DESC, id DESC
+         LIMIT 1",
+        target_user_id,
+    )
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
+    transaction
+        .commit()
+        .await
+        .map_err(|error| ApiError::Internal(error.into()))?;
+    finish_account_deletion(
+        state,
+        requested_by.unwrap_or(target_user_id),
+        target_user_id,
+    )
+    .await
+}
+
+/// Everything after the barrier. Safe to repeat, and to run twice at once:
+/// each step commits whole, and finding a form or the account already gone
+/// means another run did that part.
+async fn finish_account_deletion(
+    state: &AppState,
+    actor_user_id: Uuid,
+    target_user_id: Uuid,
+) -> Result<(), ApiError> {
     let mut redis = state.redis.clone();
     if let Err(error) = session::revoke_all_for_user(&mut redis, target_user_id).await {
         tracing::warn!(
@@ -647,10 +720,52 @@ pub async fn run_account_deletion(
         );
     }
 
+    // Asked again under the forms' locks: an acceptance or a transfer to this
+    // account that was under way when the barrier went up may have committed
+    // since, and a form other people are on is not this account's to delete.
+    let mut transaction = state
+        .db
+        .begin()
+        .await
+        .map_err(|error| ApiError::Internal(error.into()))?;
+    let owned_form_ids = sqlx::query_scalar!(
+        "SELECT forms.id FROM forms
+         JOIN form_members owner ON owner.form_id = forms.id
+         WHERE owner.user_id = $1 AND owner.role = 'owner' AND owner.state = 'active'
+         ORDER BY forms.id
+         FOR UPDATE OF forms",
+        target_user_id,
+    )
+    .fetch_all(&mut *transaction)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
+    let shared = sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM form_members WHERE form_id = ANY($1) AND user_id <> $2
+           ) AS "shared!""#,
+        &owned_form_ids,
+        target_user_id,
+    )
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
+    drop(transaction);
+    if shared {
+        return Err(ApiError::SharedForms);
+    }
+
     for form_id in owned_form_ids {
         if let Err(error) = lifecycle::delete_owned_form(state, form_id, target_user_id).await {
-            record_deletion_failure(state, actor_user_id, target_user_id).await;
-            return Err(error);
+            let remains = sqlx::query_scalar!(
+                r#"SELECT EXISTS (SELECT 1 FROM forms WHERE id = $1) AS "remains!""#,
+                form_id,
+            )
+            .fetch_one(&state.db)
+            .await
+            .map_err(|error| ApiError::Internal(error.into()))?;
+            if remains {
+                return Err(error);
+            }
         }
     }
 
@@ -677,13 +792,10 @@ pub async fn run_account_deletion(
     .execute(&mut *transaction)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
-    if fetch_locked_user(&mut transaction, target_user_id)
-        .await?
-        .is_none()
-    {
-        drop(transaction);
-        record_deletion_failure(state, actor_user_id, target_user_id).await;
-        return Err(ApiError::NotFound);
+    match fetch_locked_user(&mut transaction, target_user_id).await? {
+        None => return Ok(()),
+        Some((_, _, false)) => return Err(ApiError::Conflict),
+        Some((_, _, true)) => {}
     }
 
     // The unscoped membership delete below would strip the Owner from any form
@@ -699,18 +811,19 @@ pub async fn run_account_deletion(
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
     if still_owned > 0 {
-        audit_and_commit(
-            transaction,
-            actor_user_id,
-            Some(target_user_id),
-            AuditAction::AccountDeleted,
-            AuditResult::Failed,
-        )
-        .await?;
         return Err(ApiError::Conflict);
     }
 
-    move_bootstrap_claim_if_needed(&mut transaction, target_user_id).await?;
+    if !move_bootstrap_claim(&mut transaction, target_user_id).await? {
+        // The instance has no admin left, so its first place is open again.
+        sqlx::query!(
+            "UPDATE instance_bootstrap SET claimed_user_id = NULL, claimed_at = NULL
+             WHERE id = TRUE",
+        )
+        .execute(&mut *transaction)
+        .await
+        .map_err(|error| ApiError::Internal(error.into()))?;
+    }
 
     sqlx::query(
         "DELETE FROM form_invitations

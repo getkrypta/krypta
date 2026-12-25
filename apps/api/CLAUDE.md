@@ -756,6 +756,12 @@ common, only a helper and a base64 constant. It is now, under
   not proof: the proof is the owner's browser checking the tag. A transfer
   ends pending links and removes members still waiting on one, because only
   the account key that made a link can check its tag.
+- **A private account holds nobody's address, so a form it is given loses its
+  email invitations**, in every state, since a spent one still names somebody
+  (`delete_email_invitations`, called by `apply_ownership_transfer` and by the
+  conversion below). `send_invitation` asks whether the owner is private again
+  under the form's lock, and reads the recipient `FOR SHARE`, so neither can
+  slip an address in behind a conversion.
 - **Lock order: the form, then its members and invitations, then `users`.**
   Accepting takes `users` last (`lock_accepting_account`), so an account being
   deleted or swept is waited for and then refused. The hourly cleanup holds
@@ -876,7 +882,10 @@ A private account has one wrapper, `account_code`, and no recovery code.
 Losing the code with no passkey enrolled loses the vault. `primary_wrapper`
 in `accounts/identity.rs` picks the wrapper for the account's type, and
 `account_label` is the only name such an account has ("Private account" and
-eight characters of its id), used where an address would otherwise go.
+the last eight characters of its id), used where an address would otherwise
+go. The last eight and never the first: a converted account keeps its v7 id,
+which begins with the time it was made. The CLI builds the same name, and the
+admin account search finds an account by it.
 
 Six things to preserve:
 
@@ -919,12 +928,49 @@ transaction locks the forms the account belongs to before its `users` row,
 because every other path locks form, then members, then `users`; the other
 order deadlocks with an ownership transfer.
 
+A deletion that stops partway has already signed its holder out for good, so
+`resume_deletions` in `accounts/deletion.rs` finishes it: every five minutes,
+for any account whose `deletion_started_at` is more than five minutes old.
+Everything after the barrier is `finish_account_deletion`, which the request
+runs too. Each of its steps has to stay repeatable, since a request and a
+sweep may both be in it. The sweep logs ids to the server log and writes to
+the audit log only when it succeeds, because that log can never be trimmed.
+It waits while the account has a live subscription or somebody else is on one
+of its forms, and goes on by itself once neither is so. The accept paths refuse
+a form whose owner is being deleted, so only an acceptance or transfer already
+under way can cause the second.
+
 `delete_unused_accounts` in `accounts/deletion.rs` removes private accounts
 older than 90 days with no form, shared form, passkey or payment, every hour.
 It locks each candidate and asks the same question again in the statement that
 deletes, so an account making its first form at that moment is kept. A new
 way of using an account has to join that question
 (`unused_private_account!`), or people will lose accounts they use.
+
+An account made by conversion is old already, so the question also wants its
+`account_code` wrapper, dated to the day it was made, to be 90 days old.
+
+### Converting an email account
+
+`forms/conversion.rs` has the routes and everything on forms tables,
+`accounts/auth/conversion.rs` the mailed code and the account's own rows: it
+is composed from the forms side because accounts may not import a product.
+
+- **The mailed code is bound to the account, the session and its generation**,
+  and another session's guesses are refused without being counted. A right
+  code is not spent until the conversion commits, since a refusal may be
+  something the person can fix. The record holds no address.
+- **Everything is asked again under the locks**, in the order forms, then
+  members and invitations, then `users`. Which forms to lock is read before
+  the account is locked, so it is read again afterwards, and if a form has
+  joined the list the transaction starts over.
+- **A new table or column that holds an address has to be cleared here.** The
+  scan in `tests/convert_test.rs` reads every text column in the database, but
+  only finds what its account was made to fill.
+- **`instance_bootstrap` may not be left pointing at the account**, or nothing
+  could delete it. The claim moves to another admin, and with none the
+  conversion is refused: releasing it would let the next signup with
+  `INITIAL_ADMIN_EMAIL` become an admin.
 
 ## Passkeys
 

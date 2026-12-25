@@ -577,6 +577,77 @@ pub fn recovery_code_mail(to: &str, code: &str, ttl_minutes: u64, lang: Language
     }
 }
 
+/// The code that confirms turning this account into a private one.
+///
+/// The last mail the address gets if the person goes on, and the only warning
+/// if someone else asked: whoever did already has the password or a
+/// passkey, so ignoring this mail is not enough.
+pub fn conversion_code_mail(to: &str, code: &str, ttl_minutes: u64, lang: Language) -> Mail {
+    match lang {
+        Language::En => Mail {
+            to: to.to_string(),
+            subject: "Confirm making your krypta account private".to_string(),
+            text: format!(
+                "Your code to make your krypta account private is {code}\n\n\
+                 It expires in {ttl_minutes} minutes. Entering it removes this address \
+                 from your account for good. Email sign-in, your password and your vault \
+                 recovery code stop working, and only your new account code or a passkey \
+                 opens the account.\n\n\
+                 If you did not ask for this, do not share the code. Someone is signed in to \
+                 your account and has your password or one of your passkeys. Change your \
+                 password now by recovering your vault, which also signs everyone out, then \
+                 remove any passkey you do not know."
+            ),
+            html: letter(
+                lang,
+                "Make your account private",
+                &[&format!(
+                    "Enter this code to confirm. It expires in {ttl_minutes} minutes."
+                )],
+                Payload::Code(code),
+                &[
+                    "Entering it removes this address from your account for good. Email \
+                     sign-in, your password and your vault recovery code stop working, and \
+                     only your new account code or a passkey opens the account.",
+                    "If you did not ask for this, do not share the code. Someone is signed \
+                     in to your account and has your password or one of your passkeys. Change \
+                     your password now by recovering your vault, which also signs everyone out, \
+                     then remove any passkey you do not know.",
+                ],
+            ),
+        },
+        Language::Ar => Mail {
+            to: to.to_string(),
+            subject: "أكد تحويل حسابك في krypta إلى حساب خاص".to_string(),
+            text: format!(
+                "رمز تحويل حسابك في krypta إلى حساب خاص هو {code}\n\n\
+                 تنتهي صلاحيته خلال {ttl_minutes} دقيقة. إدخاله يزيل هذا العنوان من حسابك \
+                 نهائيًا. يتوقف الدخول بالبريد الإلكتروني وكلمة المرور ورمز استرداد الخزنة، \
+                 ولا يفتح الحساب بعدها إلا رمز الحساب الجديد أو مفتاح مرور.\n\n\
+                 إذا لم تطلب ذلك فلا تشارك الرمز مع أحد. هناك من دخل إلى حسابك ومعه كلمة \
+                 مرورك أو أحد مفاتيح مرورك. غيّر كلمة مرورك الآن عن طريق استرداد خزنتك، \
+                 وهذا يسجل خروج الجميع أيضًا، ثم أزل أي مفتاح مرور لا تعرفه."
+            ),
+            html: letter(
+                lang,
+                "تحويل حسابك إلى حساب خاص",
+                &[&format!(
+                    "أدخل هذا الرمز للتأكيد. تنتهي صلاحيته خلال {ttl_minutes} دقيقة."
+                )],
+                Payload::Code(code),
+                &[
+                    "إدخاله يزيل هذا العنوان من حسابك نهائيًا. يتوقف الدخول بالبريد \
+                     الإلكتروني وكلمة المرور ورمز استرداد الخزنة، ولا يفتح الحساب بعدها إلا \
+                     رمز الحساب الجديد أو مفتاح مرور.",
+                    "إذا لم تطلب ذلك فلا تشارك الرمز مع أحد. هناك من دخل إلى حسابك ومعه \
+                     كلمة مرورك أو أحد مفاتيح مرورك. غيّر كلمة مرورك الآن عن طريق استرداد \
+                     خزنتك، وهذا يسجل خروج الجميع أيضًا، ثم أزل أي مفتاح مرور لا تعرفه.",
+                ],
+            ),
+        },
+    }
+}
+
 /// Sent instead of a code when no account exists for the address.
 ///
 /// The mirror of `account_exists_mail`: the HTTP response to `recover/start` is
@@ -943,6 +1014,7 @@ mod tests {
             verification_mail("someone@example.com", "007007", 15, lang),
             account_exists_mail("someone@example.com", lang),
             recovery_code_mail("someone@example.com", "424242", 15, lang),
+            conversion_code_mail("someone@example.com", "135790", 15, lang),
             no_account_mail("someone@example.com", lang),
             invitation_mail(
                 "someone@example.com",
@@ -999,7 +1071,7 @@ mod tests {
     }
 
     /// The only URL any mail may carry is the one the reader is being asked
-    /// to follow, and four of the eight ask for nothing at all.
+    /// to follow, and five of the nine ask for nothing at all.
     #[test]
     fn a_mail_links_only_where_it_asks_the_reader_to_go() {
         for mail in every_mail() {
@@ -1064,6 +1136,26 @@ mod tests {
         for leak in ["form", "title", "wrapped", "verifier", "account key"] {
             assert!(!mail.text.to_lowercase().contains(leak), "leaked {leak}");
             assert!(!mail.html.to_lowercase().contains(leak), "leaked {leak}");
+        }
+    }
+
+    #[test]
+    fn conversion_code_mail_says_what_the_code_ends_and_what_to_do() {
+        for (lang, removes, warning) in [
+            (
+                Language::En,
+                "removes this address",
+                "Change your password now",
+            ),
+            (Language::Ar, "يزيل هذا العنوان", "غيّر كلمة مرورك الآن"),
+        ] {
+            let mail = conversion_code_mail("someone@example.com", "135790", 15, lang);
+            for body in [&mail.text, &mail.html] {
+                for said in ["135790", "15", removes, warning] {
+                    assert!(body.contains(said), "{} lost {said}", mail.subject);
+                }
+                assert!(!body.contains("http"));
+            }
         }
     }
 

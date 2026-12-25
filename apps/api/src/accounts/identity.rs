@@ -24,7 +24,7 @@ impl AccountType {
 }
 
 /// What an account is called where people see a name: its address, or for a
-/// private account the start of its id, which is neither secret nor a login.
+/// private account the end of its id, which is neither secret nor a login.
 pub fn account_label(user_id: Uuid, email: Option<&str>) -> String {
     match email {
         Some(email) => email.to_string(),
@@ -32,8 +32,12 @@ pub fn account_label(user_id: Uuid, email: Option<&str>) -> String {
     }
 }
 
+/// The last eight characters, which are random in every id. The first eight of
+/// a converted account's are a clock: accounts made in the same minute would
+/// share a name, and the name would say when they were made.
 fn short_name(user_id: Uuid) -> String {
-    user_id.to_string()[..8].to_string()
+    let id = user_id.simple().to_string();
+    id[id.len() - 8..].to_string()
 }
 
 /// The short name alone, for a page that words the rest in its own language.
@@ -69,9 +73,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_private_account_is_called_by_the_start_of_its_id() {
+    fn a_private_account_is_called_by_the_end_of_its_id() {
         let id = "3f9a1c2e-7b1d-4c55-9a2e-0d6f1b2c3d4e".parse().unwrap();
-        assert_eq!(account_label(id, None), "Private account 3f9a1c2e");
+        assert_eq!(account_label(id, None), "Private account 1b2c3d4e");
         assert_eq!(account_label(id, Some("a@example.com")), "a@example.com");
+    }
+
+    #[test]
+    fn time_ordered_ids_made_together_get_different_names() {
+        let made_together = || {
+            Uuid::new_v7(uuid::Timestamp::from_unix(
+                uuid::NoContext,
+                1_700_000_000,
+                0,
+            ))
+        };
+        let (one, other) = (made_together(), made_together());
+        assert_eq!(one.to_string()[..8], other.to_string()[..8]);
+        assert_ne!(short_name(one), short_name(other));
     }
 }

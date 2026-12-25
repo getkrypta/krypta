@@ -157,10 +157,17 @@ pub async fn accept(
         .map_err(|error| ApiError::Internal(error.into()))?;
     // Form, invitation, member, account: the order every path here takes. The
     // form lock is also what lets only one of two simultaneous accepts find
-    // the invitation still pending.
+    // the invitation still pending. A form whose owner is being deleted is
+    // about to go too, so it takes nobody new.
     sqlx::query_scalar!(
         "SELECT id FROM forms
          WHERE id = $1 AND deletion_started_at IS NULL
+           AND NOT EXISTS (
+               SELECT 1 FROM form_members owner
+               JOIN users ON users.id = owner.user_id
+               WHERE owner.form_id = forms.id AND owner.role = 'owner'
+                 AND users.deletion_started_at IS NOT NULL
+           )
          FOR UPDATE",
         body.form_id,
     )
