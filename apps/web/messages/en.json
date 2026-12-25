@@ -312,7 +312,7 @@
     },
     "keysUnreadable": {
       "title": "This form could not be opened",
-      "description": "Its keys did not open with your account. Reloading usually clears this; if it keeps happening, ask the owner to share the form with you again."
+      "description": "Its keys did not open with your account. Reload the page first. If that does not help, ask the owner to share the form with you again. A form made with an older version of krypta no longer opens for anyone, and has to be made again."
     },
     "keysMismatch": {
       "title": "This form's keys do not match",

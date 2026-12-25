@@ -43,7 +43,8 @@ function wellFormed(_key: string, value: unknown): unknown {
  * command-line client runs, through the crypto package's forms module, the
  * only one this needs: it generates the form data key and the form key pair,
  * commits the schema to that public key (so a key swapped in the database is
- * refused), wraps both keys under the account key, and seals any answer key
+ * refused), wraps both keys under a key made from
+ * the account key and the form id, and seals any answer key
  * under the quiz key rather than the form data key, which is the one in the
  * link. The form goes to the core as JSON, so its numbers keep their exact
  * values, and the body comes back as the JSON that is posted.

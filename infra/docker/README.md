@@ -417,10 +417,12 @@ The release after 0.3.0 adds accounts that have no email address (migration 37)
 and refuses to use a deleted form's id again (migration 38). It also replaces
 every account's sharing key (migration 39). 0.3.0 refuses to start on a
 database that has these. The script below undoes them. A form made with the
-new release does not open in 0.3.0, and one made before opens again for its
-owner, but not for the people it was shared with: only the backup you took
-before upgrading brings their access back. It works only until one of the new features has been used: it
-stops, changing nothing, if a private account, an invitation link, a member who
+new release does not open in 0.3.0. One made before opens again for whoever
+made it, who can remove the people it was shared with and invite them again. If
+it had been transferred, only the backup you took before upgrading brings back
+its current owner's access.
+
+The script works only until one of the new features has been used: it stops, changing nothing, if a private account, an invitation link, a member who
 joined through one, or an audit record of a blocked form exists. Past that
 point, keep the new release and turn off new private accounts instead, or
 restore the backup you took before upgrading, which loses everything since.

@@ -30,9 +30,10 @@ pub struct SharingKeyResponse {
     pub sharing_key_version: Option<i16>,
 }
 
-/// Version 1 means X-Wing. No version-1 X25519 key survived the clean break,
-/// so the number buys nothing on its own: algorithm identity lives in the blob
-/// tag, and the length check below is what actually rejects an old key.
+/// Version 2 is an X-Wing key whose private half has a wrapping key of its
+/// own. Migration 0039 cleared every earlier one, and the check on this number
+/// refuses one from a page loaded before the upgrade, which its account could
+/// not open afterwards.
 pub(crate) const SHARING_KEY_VERSION: i16 = 2;
 /// X-Wing's public key: ML-KEM-768's 1184 bytes plus the 32-byte X25519 half.
 /// Swapping the sealing primitive changes this constant.
