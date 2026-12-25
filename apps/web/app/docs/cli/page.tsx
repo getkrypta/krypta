@@ -20,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const COMMANDS = [
-  ["krypta login", "asks for your address, password and any 2FA code"],
+  ["krypta login", "asks for your email and password, or your account code, and any 2FA code"],
   ["krypta forms list", "the forms you own or collaborate on"],
   ["krypta import form.md", "creates a form from a markdown form file"],
   ["krypta logout", "ends the session and forgets it"],
