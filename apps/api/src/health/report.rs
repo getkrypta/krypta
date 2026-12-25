@@ -44,6 +44,15 @@ struct InvitationsReport {
     delivery_failed: i64,
 }
 
+/// How private signup is holding up. Null counts mean Redis did not answer,
+/// which the dependency list above already says.
+#[derive(Serialize)]
+struct PrivateSignup {
+    enabled: bool,
+    signups_this_hour: Option<u32>,
+    difficulty: Option<u32>,
+}
+
 #[derive(Serialize)]
 struct Configuration {
     billing: &'static str,
@@ -97,6 +106,22 @@ pub async fn handler(
         .await
         .map_err(|error| ApiError::Internal(error.into()))?;
 
+    let settings = crate::accounts::admin::settings::load(&state.db)
+        .await
+        .map_err(|error| ApiError::Internal(error.into()))?;
+    let pressure = crate::accounts::pow::Pressure::load(
+        &mut state.redis.clone(),
+        settings.pow_difficulty.unsigned_abs(),
+        settings.register_rate_limit_per_hour.unsigned_abs(),
+    )
+    .await
+    .ok();
+    let private_signup = PrivateSignup {
+        enabled: settings.registration_enabled && settings.code_accounts_enabled,
+        signups_this_hour: pressure.map(|pressure| pressure.instance_signups),
+        difficulty: pressure.map(|pressure| pressure.difficulty_for(1)),
+    };
+
     let checked_at = time::OffsetDateTime::now_utc()
         .format(&Rfc3339)
         .map_err(|error| ApiError::Internal(error.into()))?;
@@ -120,6 +145,7 @@ pub async fn handler(
                     delivery_failed: invitations.delivery_failed,
                 },
             },
+            "private_signup": private_signup,
             "configuration": Configuration {
                 billing: state.config.billing_status(),
                 mail: state.config.mail_status(),

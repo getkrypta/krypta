@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET language = $2 WHERE id = $1 AND code_hash IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a2a2ec5d8b56be364ba7de06ee5e06f57b28eb5b66cefc75ae894cd5a617d2bb"
+}

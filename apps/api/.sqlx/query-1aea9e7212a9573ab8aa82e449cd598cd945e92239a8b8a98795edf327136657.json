@@ -1,0 +1,110 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n            registration_enabled,\n            code_accounts_enabled,\n            pow_difficulty,\n            register_rate_limit_per_hour,\n            login_rate_limit_per_minute,\n            default_max_forms,\n            default_max_attachment_bytes,\n            default_max_responses_per_period\n         FROM instance_settings\n         WHERE id = TRUE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "registration_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "registration_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "code_accounts_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "code_accounts_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "pow_difficulty",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "pow_difficulty"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "register_rate_limit_per_hour",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "register_rate_limit_per_hour"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "login_rate_limit_per_minute",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "login_rate_limit_per_minute"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "default_max_forms",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "default_max_forms"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "default_max_attachment_bytes",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "default_max_attachment_bytes"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "default_max_responses_per_period",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "default_max_responses_per_period"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "1aea9e7212a9573ab8aa82e449cd598cd945e92239a8b8a98795edf327136657"
+}

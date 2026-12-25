@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET password_hash = $2, session_generation = session_generation + 1 WHERE id = $1 AND code_hash IS NULL AND suspended_at IS NULL AND deletion_started_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "22876a57685a33b8ffd3ab5db99e29e2f9c0d19ceb09f3af1f5d6b1490871095"
+}

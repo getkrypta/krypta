@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO passkey_credentials\n            (id, user_id, credential_id, credential, nickname, created_at)\n         VALUES ($1, $2, $3, $4, $5,\n            CASE WHEN $6 THEN date_trunc('day', now(), 'UTC') ELSE now() END)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d482f3105f70943e5b959fc48fff3bf4527cfc7c361c7e6aa491b4a68d2cff38"
+}

@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::{
     accounts::admin::{guard::InstanceAdmin, settings},
+    accounts::identity::AccountType,
     error::{ApiError, ApiPath, ApiResponse},
     state::AppState,
 };
@@ -89,6 +90,8 @@ impl AuditResult {
 #[derive(Serialize)]
 struct SettingsResponse {
     registration_enabled: bool,
+    code_accounts_enabled: bool,
+    pow_difficulty: i32,
     register_rate_limit_per_hour: i32,
     login_rate_limit_per_minute: i32,
     default_max_forms: i32,
@@ -138,6 +141,7 @@ struct AccountSummary {
     id: Uuid,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
+    account_type: AccountType,
     instance_admin: bool,
     suspended: bool,
     totp_enabled: bool,
@@ -263,6 +267,8 @@ fn settings_response(
 ) -> SettingsResponse {
     SettingsResponse {
         registration_enabled: settings.registration_enabled,
+        code_accounts_enabled: settings.code_accounts_enabled,
+        pow_difficulty: settings.pow_difficulty,
         register_rate_limit_per_hour: settings.register_rate_limit_per_hour,
         login_rate_limit_per_minute: settings.login_rate_limit_per_minute,
         default_max_forms: settings.default_max_forms,
@@ -329,6 +335,7 @@ pub async fn list_accounts(
         "SELECT
             users.id,
             users.created_at,
+            (users.code_hash IS NOT NULL) AS \"has_code!\",
             users.instance_admin,
             (users.suspended_at IS NOT NULL) AS \"suspended!\",
             users.totp_enabled,
@@ -369,6 +376,7 @@ pub async fn list_accounts(
         .map(|row| AccountSummary {
             id: row.id,
             created_at: row.created_at,
+            account_type: AccountType::from_has_code(row.has_code),
             instance_admin: row.instance_admin,
             suspended: row.suspended,
             totp_enabled: row.totp_enabled,

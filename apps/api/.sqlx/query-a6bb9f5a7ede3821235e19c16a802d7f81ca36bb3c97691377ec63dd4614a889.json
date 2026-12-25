@@ -1,0 +1,120 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE instance_settings\n         SET registration_enabled = COALESCE($1, registration_enabled),\n             register_rate_limit_per_hour = COALESCE($2, register_rate_limit_per_hour),\n             login_rate_limit_per_minute = COALESCE($3, login_rate_limit_per_minute),\n             default_max_forms = COALESCE($4, default_max_forms),\n             default_max_attachment_bytes = COALESCE($5, default_max_attachment_bytes),\n             default_max_responses_per_period = CASE\n                 WHEN $6 THEN $7\n                 ELSE default_max_responses_per_period\n             END,\n             code_accounts_enabled = COALESCE($8, code_accounts_enabled),\n             pow_difficulty = COALESCE($9, pow_difficulty),\n             updated_at = now()\n         WHERE id = TRUE\n         RETURNING\n             registration_enabled,\n             code_accounts_enabled,\n             pow_difficulty,\n             register_rate_limit_per_hour,\n             login_rate_limit_per_minute,\n             default_max_forms,\n             default_max_attachment_bytes,\n             default_max_responses_per_period",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "registration_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "registration_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "code_accounts_enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "code_accounts_enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "pow_difficulty",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "pow_difficulty"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "register_rate_limit_per_hour",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "register_rate_limit_per_hour"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "login_rate_limit_per_minute",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "login_rate_limit_per_minute"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "default_max_forms",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "default_max_forms"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "default_max_attachment_bytes",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "default_max_attachment_bytes"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "default_max_responses_per_period",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "instance_settings",
+            "name": "default_max_responses_per_period"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int8",
+        "Bool",
+        "Int4",
+        "Bool",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "a6bb9f5a7ede3821235e19c16a802d7f81ca36bb3c97691377ec63dd4614a889"
+}

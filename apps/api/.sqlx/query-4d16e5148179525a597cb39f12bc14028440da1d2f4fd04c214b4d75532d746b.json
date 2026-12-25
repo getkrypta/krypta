@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO users (id, code_hash, email_verified_at, created_at)\n         VALUES ($1, $2, NULL, date_trunc('day', now(), 'UTC'))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4d16e5148179525a597cb39f12bc14028440da1d2f4fd04c214b4d75532d746b"
+}

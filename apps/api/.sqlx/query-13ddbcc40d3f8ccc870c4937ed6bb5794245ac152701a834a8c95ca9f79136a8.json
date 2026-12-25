@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT w.wrapped_account_key\n         FROM account_key_wrappers w\n         JOIN users u ON u.id = w.user_id\n         WHERE w.user_id = $1\n           AND w.method = CASE WHEN u.code_hash IS NULL THEN 'password' ELSE 'account_code' END",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "wrapped_account_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account_key_wrappers",
+            "name": "wrapped_account_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "13ddbcc40d3f8ccc870c4937ed6bb5794245ac152701a834a8c95ca9f79136a8"
+}

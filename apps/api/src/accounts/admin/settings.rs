@@ -8,6 +8,8 @@ const REGISTER_RATE_LIMIT_MIN: i32 = 1;
 const REGISTER_RATE_LIMIT_MAX: i32 = 1000;
 const LOGIN_RATE_LIMIT_MIN: i32 = 1;
 const LOGIN_RATE_LIMIT_MAX: i32 = 1000;
+const POW_DIFFICULTY_MIN: i32 = 1;
+const POW_DIFFICULTY_MAX: i32 = 20;
 const DEFAULT_MAX_FORMS_MIN: i32 = 1;
 const DEFAULT_MAX_FORMS_MAX: i32 = 100_000;
 const DEFAULT_MAX_ATTACHMENT_BYTES_MIN: i64 = 0;
@@ -18,6 +20,11 @@ const DEFAULT_MAX_RESPONSES_MAX: i32 = 100_000_000;
 #[derive(Clone, Debug, Serialize)]
 pub struct InstanceSettings {
     pub registration_enabled: bool,
+    /// Whether accounts with no email may be created. `registration_enabled`
+    /// off closes these too: it closes signup, not one kind of it.
+    pub code_accounts_enabled: bool,
+    /// The signup puzzle's leading zero bits before anything raises them.
+    pub pow_difficulty: i32,
     pub register_rate_limit_per_hour: i32,
     pub login_rate_limit_per_minute: i32,
     pub default_max_forms: i32,
@@ -50,6 +57,8 @@ where
 )]
 pub struct UpdateInstanceSettingsBody {
     pub registration_enabled: Option<bool>,
+    pub code_accounts_enabled: Option<bool>,
+    pub pow_difficulty: Option<i32>,
     pub register_rate_limit_per_hour: Option<i32>,
     pub login_rate_limit_per_minute: Option<i32>,
     pub default_max_forms: Option<i32>,
@@ -71,6 +80,12 @@ impl UpdateInstanceSettingsBody {
             LOGIN_RATE_LIMIT_MIN,
             LOGIN_RATE_LIMIT_MAX,
             "login_rate_limit_per_minute",
+        )?;
+        validate_range(
+            self.pow_difficulty,
+            POW_DIFFICULTY_MIN,
+            POW_DIFFICULTY_MAX,
+            "pow_difficulty",
         )?;
         validate_range(
             self.default_max_forms,
@@ -122,6 +137,8 @@ pub async fn load(pool: &PgPool) -> Result<InstanceSettings, sqlx::Error> {
     let row = sqlx::query!(
         "SELECT
             registration_enabled,
+            code_accounts_enabled,
+            pow_difficulty,
             register_rate_limit_per_hour,
             login_rate_limit_per_minute,
             default_max_forms,
@@ -135,6 +152,8 @@ pub async fn load(pool: &PgPool) -> Result<InstanceSettings, sqlx::Error> {
 
     Ok(InstanceSettings {
         registration_enabled: row.registration_enabled,
+        code_accounts_enabled: row.code_accounts_enabled,
+        pow_difficulty: row.pow_difficulty,
         register_rate_limit_per_hour: row.register_rate_limit_per_hour,
         login_rate_limit_per_minute: row.login_rate_limit_per_minute,
         default_max_forms: row.default_max_forms,
@@ -160,10 +179,14 @@ pub async fn update(
                  WHEN $6 THEN $7
                  ELSE default_max_responses_per_period
              END,
+             code_accounts_enabled = COALESCE($8, code_accounts_enabled),
+             pow_difficulty = COALESCE($9, pow_difficulty),
              updated_at = now()
          WHERE id = TRUE
          RETURNING
              registration_enabled,
+             code_accounts_enabled,
+             pow_difficulty,
              register_rate_limit_per_hour,
              login_rate_limit_per_minute,
              default_max_forms,
@@ -176,6 +199,8 @@ pub async fn update(
         patch.default_max_attachment_bytes,
         patch.default_max_responses_per_period.is_some(),
         patch.default_max_responses_per_period.flatten(),
+        patch.code_accounts_enabled,
+        patch.pow_difficulty,
     )
     .fetch_one(pool)
     .await
@@ -183,6 +208,8 @@ pub async fn update(
 
     Ok(InstanceSettings {
         registration_enabled: row.registration_enabled,
+        code_accounts_enabled: row.code_accounts_enabled,
+        pow_difficulty: row.pow_difficulty,
         register_rate_limit_per_hour: row.register_rate_limit_per_hour,
         login_rate_limit_per_minute: row.login_rate_limit_per_minute,
         default_max_forms: row.default_max_forms,

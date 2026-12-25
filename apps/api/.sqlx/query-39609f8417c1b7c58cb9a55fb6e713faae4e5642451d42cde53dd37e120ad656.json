@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO account_key_wrappers\n            (id, user_id, method, wrapped_account_key, credential_id, created_at, updated_at)\n         VALUES ($1, $2, 'passkey', $3, $4,\n            CASE WHEN $5 THEN date_trunc('day', now(), 'UTC') ELSE now() END,\n            CASE WHEN $5 THEN date_trunc('day', now(), 'UTC') ELSE now() END)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "39609f8417c1b7c58cb9a55fb6e713faae4e5642451d42cde53dd37e120ad656"
+}

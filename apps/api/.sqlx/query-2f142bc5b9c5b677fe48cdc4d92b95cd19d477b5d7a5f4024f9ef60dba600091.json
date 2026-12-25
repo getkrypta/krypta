@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users\n         SET sharing_public_key = $1,\n             wrapped_sharing_private_key = $2,\n             sharing_key_version = 1,\n             -- Written straight after signup, so for a private account the\n             -- exact time would be its signup time.\n             sharing_key_created_at = CASE\n                 WHEN code_hash IS NULL THEN now()\n                 ELSE date_trunc('day', now(), 'UTC')\n             END\n         WHERE id = $3\n           AND (\n             sharing_public_key IS NULL\n             OR (sharing_public_key = $1 AND wrapped_sharing_private_key = $2\n                 AND sharing_key_version = 1)\n           )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2f142bc5b9c5b677fe48cdc4d92b95cd19d477b5d7a5f4024f9ef60dba600091"
+}

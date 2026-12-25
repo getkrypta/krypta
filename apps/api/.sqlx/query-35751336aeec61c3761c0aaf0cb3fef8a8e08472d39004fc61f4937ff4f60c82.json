@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE passkey_credentials\n         SET credential = $2,\n             last_used_at = CASE WHEN users.code_hash IS NULL THEN now() END\n         FROM users\n         WHERE passkey_credentials.id = $1 AND users.id = passkey_credentials.user_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "35751336aeec61c3761c0aaf0cb3fef8a8e08472d39004fc61f4937ff4f60c82"
+}
