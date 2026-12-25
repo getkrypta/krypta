@@ -117,6 +117,15 @@ either way.
 invitation or transferring ownership stops future API access. It cannot erase
 keys, ciphertext or plaintext they already copied.
 
+**An administrator stopping a form.** An instance administrator can block one
+form by its id, which stops everyone who has the link from opening it,
+answering it, editing an answer or uploading to it. Suspending an account does
+the same to every form it owns. Neither lets the administrator read the form:
+the browser cuts the key off a pasted link before anything is sent, and the
+server answers and records the form's id without naming its owner. Members of a
+blocked form can still read, export and delete what they have, and see that it
+was blocked. Only an administrator can undo it.
+
 **One response per person.** Submission is anonymous by design, so this is a
 browser-side courtesy and nothing more. It is not enforced, and it cannot be
 without collecting something identifying.

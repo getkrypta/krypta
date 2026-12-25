@@ -1247,6 +1247,29 @@ edit would break by accident:
   refused with `404`, like everything else that must not reveal a form exists.
   A first write racing another returns `409` rather than retrying.
 
+## Taking a form down
+
+`forms.blocked_at` (migration `0037`), the check and the two admin routes in
+`src/forms/takedown.rs`. The routes live under `forms` because accounts may
+not import a product.
+
+- **One check for two reasons.** `require_available` refuses a blocked form
+  and a suspended owner's form with `403 form_unavailable`. All six public
+  routes call it, before the password gate, so a blocked form does not even
+  serve its lock screen. A new public route must call it too.
+- **Again under the lock.** `submit_response`, `update_response` and both
+  upload transactions repeat it after `FOR UPDATE` on the form and the owner's
+  `users` row, as a statement of its own, so it sees whatever was committed
+  while the lock was awaited. Dropping the owner from a lock list lets a suspension overtake the write.
+- **A member's session admits to the header image only**, which the workspace
+  and Duplicate read through the public route. It is then `private, no-store`.
+  Everything else a member needs has its own route, and those never check.
+- **The audit row's `target_user_id` holds the form id** for `form_blocked`
+  and `form_unblocked`; the column has no foreign key. Never put the owner
+  there or in the answer.
+- **`version` does not move**, so a member's open save is not a false conflict,
+  and no member route writes `blocked_at`.
+
 ## Password-locked forms
 
 `forms.access_password_hash`, `access_generation` and `lock_ciphertext`

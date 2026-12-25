@@ -70,6 +70,8 @@ interface FormWorkspace {
   hasHeaderImage: boolean
   /** A password is required before the public form opens. */
   accessLocked: boolean
+  /** Taken down by an instance administrator; only they can undo it. */
+  blocked: boolean
   responses: WorkspaceResponse[]
   /**
    * The responses that did not decrypt, or decrypted to something that is not
@@ -111,6 +113,7 @@ interface FormWire {
   version: number
   header_image?: boolean
   access_locked?: boolean
+  blocked?: boolean
   answer_key_ciphertext?: string | null
 }
 
@@ -190,6 +193,7 @@ export async function loadFormDefinition(
     notifyOnResponse: form.notify_on_response,
     hasHeaderImage: form.header_image === true,
     accessLocked: form.access_locked === true,
+    blocked: form.blocked === true,
     answerKey: openAnswerKey(form.answer_key_ciphertext, formPrivateKey),
   }
 }

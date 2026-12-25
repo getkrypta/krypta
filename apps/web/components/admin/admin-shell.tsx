@@ -8,6 +8,7 @@ import {
   ClipboardIcon,
   Pulse01Icon,
   Settings02Icon,
+  UnavailableIcon,
   UserMultiple02Icon,
 } from "@hugeicons/core-free-icons"
 import { AppHeader } from "@/components/app-header"
@@ -24,6 +25,7 @@ interface AdminSessionMe extends AdminMe {
 
 const navigation = [
   { href: "/admin", key: "accounts", icon: UserMultiple02Icon },
+  { href: "/admin/forms", key: "forms", icon: UnavailableIcon },
   { href: "/admin/instance", key: "instance", icon: Settings02Icon },
   { href: "/admin/audit", key: "audit", icon: ClipboardIcon },
   { href: "/admin/health", key: "health", icon: Pulse01Icon },
@@ -95,7 +97,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <Separator className="my-4 lg:hidden" />
           <nav
             aria-label={t("admin.title")}
-            className="flex gap-1 lg:mt-5 lg:flex-col"
+            className="flex flex-wrap gap-1 lg:mt-5 lg:flex-col"
           >
             {navigation.map((item) => {
               const active = pathname === item.href

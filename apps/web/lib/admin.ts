@@ -107,12 +107,15 @@ export type AdminAuditAction =
   | "form_transferred"
   | "account_deletion_started"
   | "account_deleted"
+  | "form_blocked"
+  | "form_unblocked"
 
 export type AdminAuditResult = "succeeded" | "rejected" | "failed"
 
 export interface AdminAuditEvent {
   id: string
   actorUserId: string
+  /** A form rather than an account for the two takedown actions. */
   targetUserId: string | null
   action: AdminAuditAction
   result: AdminAuditResult
@@ -287,6 +290,27 @@ export async function suspendAccount(accountId: string): Promise<void> {
 
 export async function reactivateAccount(accountId: string): Promise<void> {
   await apiFetch(`/admin/accounts/${accountId}/reactivate`, { method: "POST" })
+}
+
+/** Stops every public use of a form. Members keep what they had. */
+export async function blockForm(
+  formId: string,
+  reauthenticationReceipt: string
+): Promise<void> {
+  await apiFetch(`/admin/forms/${formId}/block`, {
+    method: "POST",
+    body: JSON.stringify({ reauthentication_receipt: reauthenticationReceipt }),
+  })
+}
+
+export async function unblockForm(
+  formId: string,
+  reauthenticationReceipt: string
+): Promise<void> {
+  await apiFetch(`/admin/forms/${formId}/unblock`, {
+    method: "POST",
+    body: JSON.stringify({ reauthentication_receipt: reauthenticationReceipt }),
+  })
 }
 
 export async function transferAdminForm(

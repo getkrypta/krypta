@@ -21,6 +21,8 @@ interface FormLockScreenProps {
   /** The pass ran out while the respondent was filling the form in. */
   expired?: boolean
   onUnlocked: () => void
+  /** The form was taken down while this screen was open. */
+  onUnavailable: (error: ApiClientError) => void
 }
 
 /**
@@ -44,6 +46,7 @@ function LockCard({
   formId,
   expired = false,
   onUnlocked,
+  onUnavailable,
 }: Omit<FormLockScreenProps, "theme" | "mode">) {
   // Inside the surface, so it reads the form's language from it.
   const t = useFormT()
@@ -60,6 +63,10 @@ function LockCard({
       await unlockForm(formId, password)
       onUnlocked()
     } catch (err) {
+      if (err instanceof ApiClientError && err.code === "form_unavailable") {
+        onUnavailable(err)
+        return
+      }
       if (err instanceof ApiClientError && err.code === "form_locked") {
         setError("lockWrong")
       } else if (err instanceof ApiClientError && err.code === "rate_limited") {

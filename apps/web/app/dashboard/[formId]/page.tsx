@@ -58,6 +58,8 @@ import { SharingDialog } from "@/components/sharing/sharing-dialog"
 import { ConflictDialog } from "@/components/sharing/conflict-dialog"
 import { FormQuestionCard } from "@/components/form-question-card"
 import { FormHeaderCard } from "@/components/form-header-card"
+import { FormBlockedNotice } from "@/components/form-blocked-notice"
+import { useOperatorContact } from "@/components/operator-contact"
 import { useHeaderImage } from "@/hooks/use-header-image"
 import { FormThemeSurface } from "@/components/form-theme-surface"
 import { WorkspaceUnavailable } from "@/components/workspace-unavailable"
@@ -151,6 +153,8 @@ export default function FormDetailPage() {
   const [formDataKey, setFormDataKey] = useState<string | null>(null)
   const [hasHeaderImage, setHasHeaderImage] = useState(false)
   const [accessLocked, setAccessLocked] = useState(false)
+  const [blocked, setBlocked] = useState(false)
+  const operatorContact = useOperatorContact()
   const [headerImageBusy, setHeaderImageBusy] = useState(false)
   const [headerImageError, setHeaderImageError] = useState<string | null>(null)
   const headerImageUrl = useHeaderImage(formId, formDataKey, hasHeaderImage)
@@ -247,6 +251,7 @@ export default function FormDetailPage() {
         setFormDataKey(workspace.formDataKey)
         setHasHeaderImage(workspace.hasHeaderImage)
         setAccessLocked(workspace.accessLocked)
+        setBlocked(workspace.blocked)
         setFormPrivateKey(workspace.formPrivateKey)
         setFormRole(workspace.role)
         setLoadIdentity({ formId, userId: expectedUserId, status: "ready" })
@@ -910,6 +915,7 @@ export default function FormDetailPage() {
               </div>
             </div>
           </div>
+          {blocked && <FormBlockedNotice contactEmail={operatorContact} />}
           {error && title && (
             <p
               className="mx-auto mt-4 w-full max-w-7xl px-4 text-sm text-destructive"

@@ -43,7 +43,11 @@ const ACTIONS: AdminAuditAction[] = [
   "form_transferred",
   "account_deletion_started",
   "account_deleted",
+  "form_blocked",
+  "form_unblocked",
 ]
+
+const FORM_TARGETS: AdminAuditAction[] = ["form_blocked", "form_unblocked"]
 
 const RESULTS: AdminAuditResult[] = ["succeeded", "rejected", "failed"]
 
@@ -196,10 +200,15 @@ export function AuditLog({
                   {event.targetUserId && (
                     <>
                       {" · "}
-                      {t.rich("admin.audit.target", {
-                        id: event.targetUserId,
-                        code: (chunks) => <code dir="ltr">{chunks}</code>,
-                      })}
+                      {t.rich(
+                        FORM_TARGETS.includes(event.action)
+                          ? "admin.audit.targetForm"
+                          : "admin.audit.target",
+                        {
+                          id: event.targetUserId,
+                          code: (chunks) => <code dir="ltr">{chunks}</code>,
+                        }
+                      )}
                     </>
                   )}
                   {" · "}

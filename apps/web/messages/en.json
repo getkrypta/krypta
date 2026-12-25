@@ -249,6 +249,10 @@
       "title": "This form no longer exists",
       "description": "Its owner has deleted it, or the address is wrong. Nothing you submitted earlier is affected."
     },
+    "formBlocked": {
+      "title": "This form is not available",
+      "description": "It cannot be opened or answered."
+    },
     "wrongKey": {
       "title": "This key does not open this form",
       "description": "The form loaded, but the key in the link could not decrypt it. The link was probably altered when it was copied. Ask for it to be sent again."
@@ -654,7 +658,11 @@
     "selectAllResponses": "Select all shown responses",
     "selectedCount": "{count, plural, one {# response selected} other {# responses selected}}",
     "clearSelection": "Clear selection",
-    "deleteSelected": "Delete selected"
+    "deleteSelected": "Delete selected",
+    "blockedTitle": "This form was taken down by this instance’s administrators",
+    "blockedBody": "Nobody can open or answer it, and only an administrator can undo this. You can still read and export its responses, and delete what your role allows.",
+    "blockedContact": "Questions? Write to <link>{email}</link>.",
+    "blockedContactOperator": "Questions? Contact whoever runs this instance."
   },
   "summary": {
     "responses": "Responses",
@@ -978,6 +986,7 @@
     "title": "Administration",
     "nav": {
       "accounts": "Accounts",
+      "forms": "Forms",
       "instance": "Instance",
       "audit": "Audit",
       "health": "Health"
@@ -1038,6 +1047,23 @@
       "deleting": "Deleting...",
       "deleteConfirm": "Delete account"
     },
+    "forms": {
+      "title": "Take down a form",
+      "body": "Block a form that breaks the rules of this instance. Nobody can open, answer or upload to a blocked form. Its members can still read, export and delete what they have. You cannot read the form, and you are not told who owns it.",
+      "linkLabel": "Form link or id",
+      "linkHint": "Only the form’s id is kept. The key after the # is removed as soon as you paste.",
+      "linkInvalid": "No form id found in this text.",
+      "block": "Block form",
+      "unblock": "Unblock form",
+      "blockQuestion": "Block this form?",
+      "unblockQuestion": "Unblock this form?",
+      "blockBody": "The form stops for everyone who has its link until an administrator unblocks it. Its members see a notice in their dashboard; no email is sent. Enter your password to confirm.",
+      "unblockBody": "Everyone who has the link can use the form again, as its own settings allow. Enter your password to confirm.",
+      "blocked": "Form blocked",
+      "unblocked": "Form unblocked",
+      "notFound": "No form with this id exists here",
+      "failed": "Could not change the form"
+    },
     "audit": {
       "title": "Audit log",
       "body": "Administrative actions only. Events exclude content, email, IP, credentials, and deployment secrets.",
@@ -1051,13 +1077,16 @@
       "none": "No audit events found.",
       "actor": "Actor <code>{id}</code>",
       "target": "Target <code>{id}</code>",
+      "targetForm": "Form <code>{id}</code>",
       "actions": {
         "settings_updated": "Settings updated",
         "account_suspended": "Account suspended",
         "account_reactivated": "Account reactivated",
         "form_transferred": "Form transferred",
         "account_deletion_started": "Account deletion started",
-        "account_deleted": "Account deleted"
+        "account_deleted": "Account deleted",
+        "form_blocked": "Form blocked",
+        "form_unblocked": "Form unblocked"
       },
       "results": {
         "succeeded": "Succeeded",

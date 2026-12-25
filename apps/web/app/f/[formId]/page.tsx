@@ -78,6 +78,7 @@ export default function PublicFormPage() {
       forgetFormPass(formId)
       setLocked("expired")
     },
+    onUnavailable: (error) => setLoadError(describeFormLoadFailure(error)),
   })
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -192,6 +193,14 @@ export default function PublicFormPage() {
         setLocked("expired")
         return
       }
+      if (
+        error instanceof ApiClientError &&
+        error.code === "form_unavailable"
+      ) {
+        // Taken down while it was being filled in. The draft stays.
+        setLoadError(describeFormLoadFailure(error))
+        return
+      }
       if (error instanceof ResponseTooLargeError) {
         setSubmitError("tooLong")
         return
@@ -214,6 +223,7 @@ export default function PublicFormPage() {
         mode={mode}
         expired={locked === "expired"}
         onUnlocked={handleUnlocked}
+        onUnavailable={(error) => setLoadError(describeFormLoadFailure(error))}
       />
     )
   }

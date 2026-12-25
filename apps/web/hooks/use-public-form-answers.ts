@@ -60,7 +60,12 @@ export function usePublicFormAnswers(
    * or the password changed while the form was open). The answers stay as
    * they are; the page asks for the password again.
    */
-  access: { editToken?: string | null; onLocked?: () => void } = {}
+  access: {
+    editToken?: string | null
+    onLocked?: () => void
+    /** The form was taken down while it was open. */
+    onUnavailable?: (error: ApiClientError) => void
+  } = {}
 ) {
   /*
    * Restored during the first render rather than in an effect, so the fields
@@ -250,6 +255,12 @@ export function usePublicFormAnswers(
     } catch (error) {
       if (error instanceof ApiClientError && error.code === "form_locked") {
         access.onLocked?.()
+      }
+      if (
+        error instanceof ApiClientError &&
+        error.code === "form_unavailable"
+      ) {
+        access.onUnavailable?.(error)
       }
       setUploadErrors((prev) => ({
         ...prev,

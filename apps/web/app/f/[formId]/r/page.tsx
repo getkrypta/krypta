@@ -46,6 +46,7 @@ export default function EditResponsePage() {
     missingRequired,
   } = usePublicFormAnswers(formId, publicKey, false, undefined, {
     editToken: token,
+    onUnavailable: (error) => setLoadError(describeFormLoadFailure(error)),
   })
   const visible = visibleQuestions(questions, answers)
   const [loading, setLoading] = useState(true)
@@ -117,6 +118,13 @@ export default function EditResponsePage() {
     } catch (error) {
       if (error instanceof ApiClientError && error.code === "form_closed") {
         setSubmitError("editClosed")
+        return
+      }
+      if (
+        error instanceof ApiClientError &&
+        error.code === "form_unavailable"
+      ) {
+        setLoadError(describeFormLoadFailure(error))
         return
       }
       if (error instanceof ResponseTooLargeError) {

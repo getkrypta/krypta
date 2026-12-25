@@ -2,6 +2,8 @@ import type { Metadata } from "next"
 import type { ReactNode } from "react"
 import { appTranslator } from "@/lib/app-translator"
 import { getAppLanguage } from "@/lib/app-locale-server"
+import { legalIdentity } from "@/lib/legal"
+import { OperatorContactProvider } from "@/components/operator-contact"
 import { ReloadOnRestore } from "@/components/reload-on-restore"
 
 // The page itself is a client component and cannot declare metadata, so the
@@ -16,9 +18,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function Layout({ children }: { children: ReactNode }) {
   return (
-    <>
+    <OperatorContactProvider email={legalIdentity()?.contactEmail ?? null}>
       <ReloadOnRestore />
       {children}
-    </>
+    </OperatorContactProvider>
   )
 }

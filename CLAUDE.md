@@ -492,7 +492,8 @@ work touches that directory. Read it before changing the subsystem:
   layout, the two kinds of form authorization, TOTP, passkeys, email
   verification, sessions, password reset with both kinds of recovery code,
   the rate limiter's keys, client addresses behind a proxy, quizzes (the
-  answer key and grades storage), and password-locked forms.
+  answer key and grades storage), taking a form down, and password-locked
+  forms.
 - `apps/web/CLAUDE.md`: the Classic and Focus layouts and the step machine
   they share, on-device drafts, self-hosted fonts, the respondent-written
   "Other" answer encoding, why the web image carries no domain, and quiz

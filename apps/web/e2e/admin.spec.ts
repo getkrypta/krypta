@@ -282,7 +282,7 @@ test("a verified bootstrap admin completes TOTP login and manages only account m
       if (!accountSuspended) {
         throw new Error("A suspended owner's public submission was accepted.")
       }
-      await route.fulfill(response({}, 404))
+      await route.fulfill(response({}, 403))
       return
     }
 
@@ -384,7 +384,7 @@ test("a verified bootstrap admin completes TOTP login and manages only account m
     },
     { apiBase: API_BASE, formId: ownedFormId }
   )
-  expect(suspendedSubmission.status).toBe(404)
+  expect(suspendedSubmission.status).toBe(403)
   expect(suspendedSubmission.body.success).toBe(false)
 
   const reactivate = page.getByRole("button", {

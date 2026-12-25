@@ -12,6 +12,7 @@ export type FailureKey =
   | "incompleteLink"
   | "incompleteEditLink"
   | "formGone"
+  | "formBlocked"
   | "wrongKey"
   | "keyMismatch"
   | "unreachable"
@@ -54,6 +55,10 @@ export const INCOMPLETE_EDIT_LINK: FormLoadFailure = {
 
 const FORM_GONE: FormLoadFailure = { key: "formGone", retryable: false }
 
+// Blocked by an administrator, or its owner is suspended. The server does not
+// say which, and the page does not guess.
+const FORM_BLOCKED: FormLoadFailure = { key: "formBlocked", retryable: false }
+
 const WRONG_KEY: FormLoadFailure = { key: "wrongKey", retryable: false }
 
 const KEY_MISMATCH: FormLoadFailure = { key: "keyMismatch", retryable: false }
@@ -66,6 +71,7 @@ export function describeFormLoadFailure(error: unknown): FormLoadFailure {
   if (error instanceof FormKeyMismatchError) return KEY_MISMATCH
   if (error instanceof ApiClientError) {
     if (error.code === "not_found") return FORM_GONE
+    if (error.code === "form_unavailable") return FORM_BLOCKED
     if (error.code === "rate_limited") return RATE_LIMITED
     return UNREACHABLE
   }

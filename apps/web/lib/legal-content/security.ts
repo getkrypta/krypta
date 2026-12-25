@@ -73,6 +73,10 @@ export const SECURITY: LocalizedDoc = {
                 body: "A password on a form is checked by the server before it serves the form, takes an answer or accepts a file. The content is still protected by the key in the link, exactly as on a form without one. An operator, or anyone who can write the database, can open the gate, and a weak form password can be guessed offline from a copy of the database. Anyone who got in once keeps what they saw, and the lock does not hide that a form exists.",
               },
               {
+                title: "An administrator stopping a form",
+                body: "An administrator of an instance can block a form, or suspend the account that owns it. Either stops everyone who has the link from opening or answering it. It never lets the administrator read the form. Members of a blocked form can still read, export and delete what they have.",
+              },
+              {
                 title: "One response per person",
                 body: "Submission is anonymous by design, so this is a courtesy enforced in the browser and nothing more. It cannot be enforced without collecting something identifying.",
               },
@@ -176,6 +180,10 @@ export const SECURITY: LocalizedDoc = {
               {
                 title: "كلمة مرور النموذج بوابة لا تشفير",
                 body: "يتحقق الخادم من كلمة مرور النموذج قبل أن يقدّم النموذج أو يقبل إجابة أو ملفًا. أما المحتوى فيبقى محميًا بالمفتاح الذي في الرابط، تمامًا كما في نموذج بلا كلمة مرور. يستطيع المشغّل، أو أي أحد يستطيع الكتابة في قاعدة البيانات، فتح هذه البوابة، ويمكن تخمين كلمة مرور ضعيفة دون اتصال من نسخة من قاعدة البيانات. ومن دخل مرة يحتفظ بما رآه، والقفل لا يخفي وجود النموذج.",
+              },
+              {
+                title: "إيقاف المسؤول لنموذج",
+                body: "يستطيع مسؤول النسخة حجب نموذج، أو إيقاف الحساب الذي يملكه. وكلاهما يمنع كل من لديه الرابط من فتح النموذج أو الإجابة عنه. ولا يتيح ذلك للمسؤول قراءة النموذج أبدًا. ويبقى بإمكان أعضاء النموذج المحجوب قراءة ما لديهم وتصديره وحذفه.",
               },
               {
                 title: "رد واحد لكل شخص",

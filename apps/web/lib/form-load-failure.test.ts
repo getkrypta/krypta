@@ -21,6 +21,17 @@ describe("describeFormLoadFailure", () => {
     expect(failure.retryable).toBe(false)
   })
 
+  test("a form that was taken down says so, gives no reason and offers no retry", () => {
+    const failure = describeFormLoadFailure(
+      new ApiClientError("form_unavailable", "This form is not available")
+    )
+    expect(failure.key).toBe("formBlocked")
+    expect(failure.retryable).toBe(false)
+    expect(failureText(appTranslator("en"), failure).title).toBe(
+      "This form is not available"
+    )
+  })
+
   test("a network failure is the one case worth retrying", () => {
     expect(
       describeFormLoadFailure(new TypeError("fetch failed")).retryable

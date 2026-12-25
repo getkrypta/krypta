@@ -130,6 +130,15 @@ describe("loadFormDefinition key check", () => {
 })
 
 describe("loadFormWorkspace", () => {
+  it("still opens a form that was taken down, and says that it was", async () => {
+    respondWith(formWire({ blocked: true }), [])
+
+    const workspace = await loadFormWorkspace("form-1", "account-key", sharing)
+
+    expect(workspace.title).toBe("My form")
+    expect(workspace.blocked).toBe(true)
+  })
+
   it("opens the grant, decrypts the form and unseals every response", async () => {
     respondWith(formWire(), [
       { id: "r1", ciphertext: "ct-1" },
@@ -148,6 +157,7 @@ describe("loadFormWorkspace", () => {
     expect(workspace.questions).toEqual(schema.questions)
     expect(workspace.version).toBe(4)
     expect(workspace.hasHeaderImage).toBe(true)
+    expect(workspace.blocked).toBe(false)
     expect(workspace.responses).toEqual([
       { id: "r1", answers: { q1: "an answer" } },
       { id: "r2", answers: { q1: "an answer" } },

@@ -11,6 +11,7 @@ vi.mock("./api", async (importOriginal) => {
 })
 
 import {
+  blockForm,
   canOpenAdmin,
   deleteAccount,
   listEligibleOwnershipTransfers,
@@ -19,12 +20,28 @@ import {
   reactivateAccount,
   suspendAccount,
   transferAdminForm,
+  unblockForm,
   updateAdminSettings,
 } from "./admin"
 
 describe("admin client seam", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it.each([
+    ["block", blockForm],
+    ["unblock", unblockForm],
+  ] as const)("sends a form id and a fresh proof to %s", async (path, act) => {
+    mocks.apiFetch.mockResolvedValue({})
+    await act("form-1", "receipt")
+    expect(mocks.apiFetch).toHaveBeenCalledExactlyOnceWith(
+      `/admin/forms/form-1/${path}`,
+      {
+        method: "POST",
+        body: JSON.stringify({ reauthentication_receipt: "receipt" }),
+      }
+    )
   })
 
   it("opens the admin UI only for an instance administrator with TOTP enabled", () => {
