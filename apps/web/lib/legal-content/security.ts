@@ -26,7 +26,7 @@ export const SECURITY: LocalizedDoc = {
           {
             kind: "list",
             items: [
-              "Which account owns each form, and so the email address of its owner, if the account has one. A private account has no email address: the server holds a random account number and the day it was created.",
+              "Which account owns each form, and so the email address of its owner, if the account has one. A private account has no email address: the server holds an account number and the day it was created. The number is random, unless the account began with an email address and was made private later: then the number shows when it was first made.",
               "That an account exists for an address, and when it was created. The API never confirms this to an unauthenticated caller: registering an address that already exists returns the same response as a fresh signup.",
               "When forms and responses were created, and how many of each exist.",
               "The size of uploaded files, because storage quotas are counted against it. Ciphertext lengths for titles, questions and responses are padded to a floor of 1024 bytes, so those sizes reveal close to nothing.",
@@ -147,7 +147,7 @@ export const SECURITY: LocalizedDoc = {
           {
             kind: "list",
             items: [
-              "أي حساب يملك كل نموذج، ومن ثم عنوان بريد مالكه إن كان للحساب بريد. ليس للحساب الخاص بريد إلكتروني: يحتفظ الخادم برقم حساب عشوائي ويوم إنشائه.",
+              "أي حساب يملك كل نموذج، ومن ثم عنوان بريد مالكه إن كان للحساب بريد. ليس للحساب الخاص بريد إلكتروني: يحتفظ الخادم برقم حساب ويوم إنشائه. الرقم عشوائي، إلا إذا بدأ الحساب ببريد إلكتروني ثم حُوّل إلى حساب خاص: عندها يُظهر الرقم متى أُنشئ أول مرة.",
               "أن لعنوان بريد حسابًا، ومتى أُنشئ. لا يؤكد الواجهة البرمجية ذلك أبدًا لمن لم يسجّل الدخول: التسجيل بعنوان موجود يعيد الاستجابة نفسها لتسجيل جديد.",
               "متى أُنشئت النماذج والردود، وكم يوجد من كل منهما.",
               "حجم الملفات المرفوعة، لأن حصص التخزين تُحتسب عليه. أما أطوال النصوص المشفرة للعناوين والأسئلة والردود فتُحشى إلى حد أدنى قدره 1024 بايت، لذا لا تكشف أحجامها شيئًا يُذكر.",

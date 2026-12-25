@@ -23,7 +23,7 @@ export const PRIVACY: LocalizedDoc = {
           {
             kind: "list",
             items: [
-              "For an account with an email, that address. It identifies the account, receives the six-digit code that verifies it, and receives collaboration invitations and response notifications. A private account has none: we hold a random account number, the day it was created, and a hash of a verifier derived from its account code. The code itself is never sent.",
+              "For an account with an email, that address. It identifies the account, receives the six-digit code that verifies it, and receives collaboration invitations and response notifications. A private account has none: we hold an account number, the day it was created, and a hash of a verifier derived from its account code. The code itself is never sent. The number is random, unless the account began with an email address: then it is the one it was given at the start, which shows when that was.",
               "If you gave an email address, which language, English or Arabic, our emails to you are written in. It is a display preference, set from the language your browser was showing and changed when you pick another one, and it says nothing about your forms.",
               "If your account has a password, a hash of a verifier derived from it. Your password is not sent to the server and is not stored here in any form: the browser derives a key from it and sends a one-way verifier, which the server then hashes again with Argon2id.",
               "Wrapped copies of your account key, one for each way you unlock it. These are ciphertext that only your password, your vault recovery code, your account code or your passkey can open.",
@@ -170,7 +170,7 @@ export const PRIVACY: LocalizedDoc = {
           {
             kind: "list",
             items: [
-              "عنوان البريد الإلكتروني، للحساب الذي له بريد. يعرّف الحساب، ويستقبل الرمز المكوّن من ست خانات الذي يتحقق منه، ويستقبل دعوات التعاون وإشعارات الردود. أما الحساب الخاص فليس له بريد: نحتفظ برقم حساب عشوائي، ويوم إنشائه، وتجزئة لمُحقِّق مشتق من رمز الحساب. أما الرمز نفسه فلا يُرسل أبدًا.",
+              "عنوان البريد الإلكتروني، للحساب الذي له بريد. يعرّف الحساب، ويستقبل الرمز المكوّن من ست خانات الذي يتحقق منه، ويستقبل دعوات التعاون وإشعارات الردود. أما الحساب الخاص فليس له بريد: نحتفظ برقم حساب، ويوم إنشائه، وتجزئة لمُحقِّق مشتق من رمز الحساب. أما الرمز نفسه فلا يُرسل أبدًا. الرقم عشوائي، إلا إذا بدأ الحساب ببريد إلكتروني: عندها يبقى الرقم الذي أُعطي له في البداية، وهو يُظهر متى كان ذلك.",
               "إذا أعطيتنا بريدًا إلكترونيًا: اللغة، الإنجليزية أو العربية، التي تُكتب بها رسائلنا إليك. هي تفضيل للعرض، تُضبط من اللغة التي كان متصفحك يعرضها وتتغير عندما تختار لغة أخرى، ولا تقول شيئًا عن نماذجك.",
               "إذا كانت لحسابك كلمة مرور: تجزئة لمُحقِّق مشتق منها. لا تُرسل كلمة المرور إلى الخادم ولا تُخزَّن هنا بأي صورة: يشتق المتصفح منها مفتاحًا ويرسل مُحقِّقًا أحادي الاتجاه، ثم يجزّئه الخادم مرة أخرى بخوارزمية Argon2id.",
               "نسخًا ملفوفة من مفتاح حسابك، واحدة لكل طريقة تفتح بها حسابك. هذه نصوص مشفرة لا يفتحها إلا كلمة مرورك أو رمز استرداد خزنتك أو رمز حسابك أو مفتاح المرور الخاص بك.",

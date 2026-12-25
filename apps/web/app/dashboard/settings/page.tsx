@@ -11,6 +11,7 @@ import {
   ShieldKeyIcon,
   SmartPhone01Icon,
   UserCircleIcon,
+  ViewOffIcon,
 } from "@hugeicons/core-free-icons"
 import { apiFetch } from "@/lib/api"
 import { privateAccountLabel } from "@/lib/account-label"
@@ -22,6 +23,7 @@ import { AppHeader } from "@/components/app-header"
 import { FullPageSpinner } from "@/components/spinner"
 import { PasskeyPanel } from "@/components/settings/passkey-panel"
 import { AccountCodePanel } from "@/components/settings/account-code-panel"
+import { ConvertAccountPanel } from "@/components/settings/convert-account"
 import { DeleteAccountPanel } from "@/components/settings/delete-account-panel"
 import { PlanPanel } from "@/components/settings/plan-panel"
 import { RecoveryCodePanel } from "@/components/settings/recovery-code-panel"
@@ -68,9 +70,10 @@ export default function AccountSettingsPage() {
     }
   }, [])
 
-  // The account code, recovery code and TOTP panels keep a code they have just shown in
-  // their own state. Unmounting them here, as sign-out clears the session,
-  // takes that code out of the document before the browser leaves it.
+  // The account code, recovery code, conversion and TOTP panels keep a code
+  // they have just shown in their own state. Unmounting them here, as sign-out
+  // clears the session, takes that code out of the document before the browser
+  // leaves it.
   if (signedOut) return <FullPageSpinner />
 
   async function handleSignOutEverywhere() {
@@ -261,6 +264,22 @@ export default function AccountSettingsPage() {
         </section>
 
         <Separator className="my-8" />
+
+        {accountType === "email" && (
+          <>
+            <section>
+              <h2 className="flex items-center gap-1.5 text-sm font-medium">
+                <HugeiconsIcon icon={ViewOffIcon} size={15} />
+                {t("account.convert.heading")}
+              </h2>
+              <div className="mt-3">
+                <ConvertAccountPanel onSignedOut={leave} />
+              </div>
+            </section>
+
+            <Separator className="my-8" />
+          </>
+        )}
 
         <section>
           <h2 className="flex items-center gap-1.5 text-sm font-medium">
