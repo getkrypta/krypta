@@ -212,7 +212,7 @@ fn signed_in(origin: &str, store: &MemoryStore, dir: &Path) {
     store
         .save(&Session {
             server: origin.into(),
-            email: EMAIL.into(),
+            account: EMAIL.into(),
             session_token: TOKEN.into(),
             account_key: zeroize::Zeroizing::new(account().account_key.clone()),
         })
@@ -221,7 +221,7 @@ fn signed_in(origin: &str, store: &MemoryStore, dir: &Path) {
         dir,
         &Config {
             server: origin.into(),
-            email: Some(EMAIL.into()),
+            account: Some(EMAIL.into()),
         },
     )
     .unwrap();
@@ -259,7 +259,7 @@ fn login_without_totp_stores_session_and_config() {
     assert_eq!(*session.account_key, account().account_key);
     let config = load_config(dir.path()).unwrap();
     assert_eq!(
-        (config.server.as_str(), config.email.as_deref().unwrap()),
+        (config.server.as_str(), config.account.as_deref().unwrap()),
         (origin.as_str(), EMAIL)
     );
 }
@@ -461,7 +461,7 @@ fn forms_list_when_signed_out_says_to_log_in() {
         dir.path(),
         &Config {
             server: "http://127.0.0.1:1".into(),
-            email: Some(EMAIL.into()),
+            account: Some(EMAIL.into()),
         },
     )
     .unwrap();
@@ -512,7 +512,7 @@ fn logout_calls_the_api_then_wipes_everything() {
     // The account is forgotten and the server is kept for the next sign-in.
     let config = load_config(dir.path()).unwrap();
     assert_eq!(config.server, origin);
-    assert!(config.email.is_none());
+    assert!(config.account.is_none());
     let requests = seen.lock().unwrap();
     assert!(requests[0].starts_with("POST /api/v1/auth/logout "));
 }
@@ -529,7 +529,7 @@ fn logout_wipes_even_when_the_server_is_unreachable() {
     let ran = run_logout(&store, dir.path());
     assert_eq!((ran.code, ran.out.as_str()), (0, "Signed out.\n"));
     assert!(stored(&store, &origin).is_none());
-    assert!(load_config(dir.path()).unwrap().email.is_none());
+    assert!(load_config(dir.path()).unwrap().account.is_none());
 }
 
 #[test]
@@ -609,7 +609,7 @@ fn signing_in_as_another_address_leaves_only_the_new_session() {
     assert!(store.load(&other_origin, OTHER_EMAIL).unwrap().is_some());
     let config = load_config(dir.path()).unwrap();
     assert_eq!(
-        (config.server.as_str(), config.email.as_deref().unwrap()),
+        (config.server.as_str(), config.account.as_deref().unwrap()),
         (other_origin.as_str(), OTHER_EMAIL)
     );
     assert!(
@@ -686,7 +686,7 @@ fn a_failed_second_sign_in_leaves_the_first_session_alone() {
     assert!(stored(&store, &origin).is_some());
     let config = load_config(dir.path()).unwrap();
     assert_eq!(
-        (config.server.as_str(), config.email.as_deref().unwrap()),
+        (config.server.as_str(), config.account.as_deref().unwrap()),
         (origin.as_str(), EMAIL)
     );
 }

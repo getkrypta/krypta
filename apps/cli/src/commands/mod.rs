@@ -22,19 +22,19 @@ const NOT_SIGNED_IN: &str = "Not signed in. Run krypta login.";
 /// key.
 struct SignedIn {
     server: String,
-    email: String,
+    account: String,
     session: Session,
     account_key: SecretKey,
 }
 
 /// The signed-in account, or `None` after saying why there is none.
 fn signed_in(store: &dyn SecretStore, config_dir: &Path, err: &mut dyn Write) -> Option<SignedIn> {
-    let signed_in = load_config(config_dir).and_then(|c| Some((c.server, c.email?)));
-    let Some((server, email)) = signed_in else {
+    let signed_in = load_config(config_dir).and_then(|c| Some((c.server, c.account?)));
+    let Some((server, account)) = signed_in else {
         let _ = writeln!(err, "{NOT_SIGNED_IN}");
         return None;
     };
-    let session = match store.load(&server, &email) {
+    let session = match store.load(&server, &account) {
         Ok(Some(session)) => session,
         Ok(None) => {
             let _ = writeln!(err, "{NOT_SIGNED_IN}");
@@ -51,7 +51,7 @@ fn signed_in(store: &dyn SecretStore, config_dir: &Path, err: &mut dyn Write) ->
     };
     Some(SignedIn {
         server,
-        email,
+        account,
         session,
         account_key,
     })

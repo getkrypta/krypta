@@ -125,7 +125,7 @@ pub fn login(
 
     let session = Session {
         server: server.clone(),
-        email: email.clone(),
+        account: email.clone(),
         session_token,
         account_key: Zeroizing::new(account_key.to_base64().to_string()),
     };
@@ -140,7 +140,7 @@ pub fn login(
     }
     let config = Config {
         server: server.clone(),
-        email: Some(email.clone()),
+        account: Some(email.clone()),
     };
     if save_config(config_dir, &config).is_err() {
         // A keychain entry nothing points at could never be signed out, and
@@ -170,8 +170,8 @@ fn retire(server: &str, email: &str, store: &dyn SecretStore) {
     let _ = store.delete(server, email);
 }
 
-/// The server and address the config says are signed in, if any.
+/// The server and account the config says are signed in, if any.
 fn signed_in_account(config_dir: &Path) -> Option<(String, String)> {
     let config = load_config(config_dir)?;
-    Some((config.server, config.email?))
+    Some((config.server, config.account?))
 }

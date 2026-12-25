@@ -43,7 +43,7 @@ pub fn import(
 ) -> i32 {
     let Some(SignedIn {
         server,
-        email,
+        account,
         session,
         account_key,
     }) = signed_in(store, config_dir, err)
@@ -128,7 +128,7 @@ pub fn import(
         Err(ApiError::Unauthorized) => {
             // A token the server no longer honours is a credential that does
             // nothing, beside an account key that is still worth stealing.
-            let _ = store.delete(&server, &email);
+            let _ = store.delete(&server, &account);
             report(&ApiError::Unauthorized, &server, err);
             1
         }

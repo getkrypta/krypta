@@ -16,7 +16,11 @@ const SERVICE: &str = "krypta";
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 pub struct Session {
     pub server: String,
-    pub email: String,
+    /// The address, or for a private account its label ("Private account
+    /// 3f9a1c2e"). Stored under the name entries have always used, so a session
+    /// kept by an earlier version still loads.
+    #[serde(rename = "email")]
+    pub account: String,
     pub session_token: String,
     pub account_key: Zeroizing<String>,
 }
@@ -36,8 +40,8 @@ impl std::error::Error for StoreError {}
 
 pub trait SecretStore {
     fn save(&self, session: &Session) -> Result<(), StoreError>;
-    fn load(&self, server: &str, email: &str) -> Result<Option<Session>, StoreError>;
-    fn delete(&self, server: &str, email: &str) -> Result<(), StoreError>;
+    fn load(&self, server: &str, account: &str) -> Result<Option<Session>, StoreError>;
+    fn delete(&self, server: &str, account: &str) -> Result<(), StoreError>;
 }
 
 /// Turns a stored value back into a session. A value that is not one (a
@@ -46,37 +50,38 @@ pub fn parse_session(raw: &str) -> Option<Session> {
     serde_json::from_str(raw).ok()
 }
 
-fn account(server: &str, email: &str) -> String {
-    format!("{email} {server}")
+fn entry_name(server: &str, account: &str) -> String {
+    format!("{account} {server}")
 }
 
 /// The operating system keychain, through the `keyring` crate.
 pub struct KeychainStore;
 
 impl KeychainStore {
-    fn entry(server: &str, email: &str) -> Result<keyring::Entry, StoreError> {
-        keyring::Entry::new(SERVICE, &account(server, email)).map_err(|_| StoreError::Unavailable)
+    fn entry(server: &str, account: &str) -> Result<keyring::Entry, StoreError> {
+        keyring::Entry::new(SERVICE, &entry_name(server, account))
+            .map_err(|_| StoreError::Unavailable)
     }
 }
 
 impl SecretStore for KeychainStore {
     fn save(&self, session: &Session) -> Result<(), StoreError> {
         let raw = serde_json::to_string(session).map_err(|_| StoreError::Unavailable)?;
-        Self::entry(&session.server, &session.email)?
+        Self::entry(&session.server, &session.account)?
             .set_password(&raw)
             .map_err(|_| StoreError::Unavailable)
     }
 
-    fn load(&self, server: &str, email: &str) -> Result<Option<Session>, StoreError> {
-        match Self::entry(server, email)?.get_password() {
+    fn load(&self, server: &str, account: &str) -> Result<Option<Session>, StoreError> {
+        match Self::entry(server, account)?.get_password() {
             Ok(raw) => Ok(parse_session(&raw)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(_) => Err(StoreError::Unavailable),
         }
     }
 
-    fn delete(&self, server: &str, email: &str) -> Result<(), StoreError> {
-        match Self::entry(server, email)?.delete_credential() {
+    fn delete(&self, server: &str, account: &str) -> Result<(), StoreError> {
+        match Self::entry(server, account)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(_) => Err(StoreError::Unavailable),
         }
@@ -104,18 +109,21 @@ impl MemoryStore {
 impl SecretStore for MemoryStore {
     fn save(&self, session: &Session) -> Result<(), StoreError> {
         let mut sessions = self.sessions.lock().map_err(|_| StoreError::Unavailable)?;
-        sessions.insert(account(&session.server, &session.email), session.clone());
+        sessions.insert(
+            entry_name(&session.server, &session.account),
+            session.clone(),
+        );
         Ok(())
     }
 
-    fn load(&self, server: &str, email: &str) -> Result<Option<Session>, StoreError> {
+    fn load(&self, server: &str, account: &str) -> Result<Option<Session>, StoreError> {
         let sessions = self.sessions.lock().map_err(|_| StoreError::Unavailable)?;
-        Ok(sessions.get(&account(server, email)).cloned())
+        Ok(sessions.get(&entry_name(server, account)).cloned())
     }
 
-    fn delete(&self, server: &str, email: &str) -> Result<(), StoreError> {
+    fn delete(&self, server: &str, account: &str) -> Result<(), StoreError> {
         let mut sessions = self.sessions.lock().map_err(|_| StoreError::Unavailable)?;
-        sessions.remove(&account(server, email));
+        sessions.remove(&entry_name(server, account));
         Ok(())
     }
 }
@@ -127,7 +135,7 @@ mod tests {
     fn session() -> Session {
         Session {
             server: "https://k.example".into(),
-            email: "a@b.example".into(),
+            account: "a@b.example".into(),
             session_token: "tok".into(),
             account_key: Zeroizing::new("key".into()),
         }
@@ -154,6 +162,17 @@ mod tests {
                 .load("https://k.example", "a@b.example")
                 .unwrap()
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn an_entry_kept_by_an_earlier_version_still_loads() {
+        let raw = r#"{"server":"https://k.example","email":"a@b.example","session_token":"tok","account_key":"key"}"#;
+        assert!(parse_session(raw).unwrap() == session());
+        assert_eq!(serde_json::to_string(&session()).unwrap(), raw);
+        assert_eq!(
+            entry_name("https://k.example", "a@b.example"),
+            "a@b.example https://k.example"
         );
     }
 

@@ -139,7 +139,7 @@ pub mod import_fixture {
         store
             .save(&Session {
                 server: origin.to_string(),
-                email: EMAIL.to_string(),
+                account: EMAIL.to_string(),
                 session_token: TOKEN.to_string(),
                 account_key: key.to_base64(),
             })
@@ -148,7 +148,7 @@ pub mod import_fixture {
             dir,
             &Config {
                 server: origin.to_string(),
-                email: Some(EMAIL.to_string()),
+                account: Some(EMAIL.to_string()),
             },
         )
         .unwrap();

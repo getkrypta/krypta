@@ -16,7 +16,7 @@ pub fn forms_list(
 ) -> i32 {
     let Some(SignedIn {
         server,
-        email,
+        account,
         session,
         account_key,
     }) = signed_in(store, config_dir, err)
@@ -28,7 +28,7 @@ pub fn forms_list(
     let expired = |err: &mut dyn Write| {
         // The server no longer honours this token, so keeping it is only a
         // credential that does nothing.
-        let _ = store.delete(&server, &email);
+        let _ = store.delete(&server, &account);
         report(&ApiError::Unauthorized, &server, err);
         1
     };

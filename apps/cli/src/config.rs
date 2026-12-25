@@ -1,5 +1,5 @@
 //! The non-secret facts the CLI remembers between runs: which server it talks
-//! to, and which address the keychain entry belongs to while signed in.
+//! to, and which account the keychain entry belongs to while signed in.
 
 use std::path::{Path, PathBuf};
 
@@ -14,10 +14,11 @@ pub const DEFAULT_SERVER: &str = "https://getkrypta.com";
 #[derive(Serialize, Deserialize)]
 pub struct Config {
     pub server: String,
-    /// The signed-in address. Absent after signing out, which forgets the
-    /// account and keeps the server.
-    #[serde(default)]
-    pub email: Option<String>,
+    /// The signed-in address, or a private account's label. Absent after
+    /// signing out, which forgets the account and keeps the server. Stored
+    /// under the name the file has always used.
+    #[serde(default, rename = "email")]
+    pub account: Option<String>,
 }
 
 /// The server a sign-in should use: the one asked for, else the one
@@ -47,15 +48,15 @@ pub fn clear_config(dir: &Path) {
     let _ = std::fs::remove_file(dir.join(FILE));
 }
 
-/// Forgets the signed-in address and keeps the server, so the next sign-in
+/// Forgets the signed-in account and keeps the server, so the next sign-in
 /// goes to the same place without being told again.
 pub fn forget_account(dir: &Path, server: &str) {
     let kept = Config {
         server: server.to_string(),
-        email: None,
+        account: None,
     };
     if save_config(dir, &kept).is_err() {
-        // A config still naming an address whose entry is gone would read as
+        // A config still naming an account whose entry is gone would read as
         // signed out anyway; removing it is the tidier failure.
         clear_config(dir);
     }
@@ -80,12 +81,12 @@ mod tests {
         assert!(load_config(dir.path()).is_none());
         let config = Config {
             server: "https://k.example".into(),
-            email: Some("a@b.example".into()),
+            account: Some("a@b.example".into()),
         };
         save_config(dir.path(), &config).unwrap();
         let loaded = load_config(dir.path()).unwrap();
         assert_eq!(loaded.server, config.server);
-        assert_eq!(loaded.email, config.email);
+        assert_eq!(loaded.account, config.account);
         std::fs::write(dir.path().join("config.json"), "garbage").unwrap();
         assert!(load_config(dir.path()).is_none());
         save_config(dir.path(), &config).unwrap();
@@ -98,13 +99,25 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let config = Config {
             server: "https://k.example".into(),
-            email: Some("a@b.example".into()),
+            account: Some("a@b.example".into()),
         };
         save_config(dir.path(), &config).unwrap();
         forget_account(dir.path(), &config.server);
         let loaded = load_config(dir.path()).unwrap();
         assert_eq!(loaded.server, "https://k.example");
-        assert!(loaded.email.is_none());
+        assert!(loaded.account.is_none());
+    }
+
+    #[test]
+    fn a_config_written_by_an_earlier_version_still_names_the_account() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("config.json"),
+            r#"{"server":"https://k.example","email":"a@b.example"}"#,
+        )
+        .unwrap();
+        let loaded = load_config(dir.path()).unwrap();
+        assert_eq!(loaded.account.as_deref(), Some("a@b.example"));
     }
 
     #[test]
@@ -117,14 +130,14 @@ mod tests {
         .unwrap();
         let loaded = load_config(dir.path()).unwrap();
         assert_eq!(loaded.server, "https://k.example");
-        assert!(loaded.email.is_none());
+        assert!(loaded.account.is_none());
     }
 
     #[test]
     fn the_server_is_the_flag_then_the_remembered_one_then_the_default() {
         let saved = Config {
             server: "https://saved.example".into(),
-            email: None,
+            account: None,
         };
         assert_eq!(
             resolve_server(Some("https://flag.example"), Some(&saved)),
