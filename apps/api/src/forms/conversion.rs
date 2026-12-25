@@ -190,9 +190,10 @@ async fn lock_and_clean_forms(
     .map_err(internal)?;
     delete_email_invitations(transaction, &owned).await?;
     // The approval was made from the address. Response mail has nowhere to go.
+    // `updated_at` stays: it would record the moment of the conversion.
     sqlx::query!(
         "UPDATE form_members
-         SET approval_tag = NULL, notify_on_response = FALSE, updated_at = now()
+         SET approval_tag = NULL, notify_on_response = FALSE
          WHERE form_id = ANY($1) AND user_id = $2",
         &forms,
         user_id,

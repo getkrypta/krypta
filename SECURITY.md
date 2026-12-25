@@ -209,7 +209,8 @@ What it cannot remove:
   and what the database keeps on disk until it is overwritten.
 - What others hold: the mail provider's records, Stripe's if the account ever
   paid, and anyone who already saw the address as a collaborator.
-- The account's id, which shows when the account was first made.
+- The ids of the account, its passkeys and its form memberships, which show
+  when each was first made.
 - For a short time, in the server's memory store: a signup for the address
   started or finished in the last 15 minutes, and rate-limit counters keyed by
   a hash of the address, for up to an hour. A guessed address can be checked

@@ -400,6 +400,14 @@ async fn a_converted_account_keeps_its_forms_and_loses_its_address() {
             id,
         )
         .await;
+    let token = common::latest_invitation_token_for(&email).await;
+    let body = json!({ "token": token });
+    data(
+        suite
+            .post(&person.client, "invitations/continue", body)
+            .await,
+    )
+    .await;
     let recovery = common::recover_start(&suite.base, &email).await;
     assert_eq!(recovery.0, 200);
 
@@ -563,6 +571,53 @@ async fn every_old_way_in_is_closed() {
     assert!(suite.is_private(person.id()).await);
 }
 
+/// The receipt of a signup can be used again for a while, and it holds both the
+/// address and the password's verifier.
+#[tokio::test]
+async fn a_signup_receipt_does_not_bring_the_password_back() {
+    let suite = suite().await;
+    let client = browser();
+    let email = format!("convert-{}@example.com", Uuid::new_v4());
+    let body = json!({
+        "email": email,
+        "verifier": common::auth_verifier(&email, TEST_PASSWORD),
+    });
+    let registered = data(suite.post(&client, "auth/register", body).await).await;
+    let receipt = json!({
+        "pending_token": registered["pending_token"],
+        "code": common::latest_code_for(&email).await,
+        "wrapped_account_key_password": common::opaque_wrapped_account_key(),
+        "wrapped_account_key_recovery": common::opaque_wrapped_account_key(),
+        "recovery_verifier": base64_of(&[5; 32]),
+    });
+    let first = suite
+        .post(&client, "auth/verify-email", receipt.clone())
+        .await;
+    let user_id: Uuid = data(first).await["user_id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+
+    let proof = common::reauthentication_receipt(&suite.base, &client, TEST_PASSWORD).await;
+    let (previous, _) = common::latest_delivery_for(&email).await;
+    let body = json!({ "reauthentication_receipt": proof });
+    data(suite.start(&client, body).await).await;
+    let (_, code) = common::next_delivery_for(&email, &previous).await;
+    data(suite.finish(&client, &code, &new_account_code()).await).await;
+
+    let again = suite.post(&browser(), "auth/verify-email", receipt).await;
+    assert_refused(again, 401, "unauthorized").await;
+    assert_eq!(suite.columns_holding(&email).await, [""; 0]);
+    let methods: Vec<String> =
+        sqlx::query_scalar("SELECT method FROM account_key_wrappers WHERE user_id = $1")
+            .bind(user_id)
+            .fetch_all(&suite.db)
+            .await
+            .unwrap();
+    assert_eq!(methods, ["account_code"]);
+}
+
 #[tokio::test]
 async fn the_address_can_sign_up_again_as_someone_else() {
     let suite = suite().await;
@@ -651,6 +706,11 @@ async fn starting_wants_a_fresh_proof_and_a_second_factor_when_one_is_on() {
     )
     .await;
 
+    // A password sign-in left at the second step when the account converts.
+    let phone = browser();
+    let halfway = data(suite.sign_in_with_password(&phone, &person.account).await).await;
+    assert_eq!(halfway["totp_required"], json!(true));
+
     let receipt =
         common::reauthentication_receipt(&suite.base, &person.client, TEST_PASSWORD).await;
     let (previous, _) = common::latest_delivery_for(person.email()).await;
@@ -662,6 +722,19 @@ async fn starting_wants_a_fresh_proof_and_a_second_factor_when_one_is_on() {
     let (_, code) = common::next_delivery_for(person.email(), &previous).await;
     let account_code = new_account_code();
     data(suite.finish(&person.client, &code, &account_code).await).await;
+
+    for key in redis_holding(person.email()).await {
+        assert!(
+            key.starts_with("pending_signup:"),
+            "{key} holds the address"
+        );
+    }
+    let body = json!({
+        "pending_token": halfway["pending_token"],
+        "code": common::code_from_next_step(&totp).await,
+    });
+    let finished = suite.post(&phone, "auth/2fa/verify", body).await;
+    assert_refused(finished, 401, "unauthorized").await;
 
     // Two-factor is still on, and still asked for.
     let client = browser();
@@ -808,6 +881,47 @@ async fn a_bootstrap_claim_moves_to_another_admin_or_stops_the_conversion() {
     assert!(!private);
     assert_eq!(converted.status(), 200);
     assert_eq!(holder, Some(admin.id()));
+}
+
+/// With no admin left to take it, the claim is released whole: half of it
+/// would break the table's own rule and stop the deletion.
+#[tokio::test]
+async fn the_last_holder_of_the_bootstrap_claim_can_be_deleted() {
+    let suite = suite().await;
+    let person = suite.person().await;
+    let earlier: (Option<Uuid>, Option<time::OffsetDateTime>) =
+        sqlx::query_as("SELECT claimed_user_id, claimed_at FROM instance_bootstrap")
+            .fetch_one(&suite.db)
+            .await
+            .unwrap();
+    let receipt =
+        common::reauthentication_receipt(&suite.base, &person.client, TEST_PASSWORD).await;
+    suite
+        .run(
+            "UPDATE instance_bootstrap SET claimed_user_id = $1, claimed_at = now()",
+            person.id(),
+        )
+        .await;
+    let deleted = person
+        .client
+        .delete(format!("{}/api/v1/account", suite.base))
+        .json(&json!({ "reauthentication_receipt": receipt }))
+        .send()
+        .await
+        .unwrap();
+    let claim: (Option<Uuid>, bool) =
+        sqlx::query_as("SELECT claimed_user_id, claimed_at IS NULL FROM instance_bootstrap")
+            .fetch_one(&suite.db)
+            .await
+            .unwrap();
+    sqlx::query("UPDATE instance_bootstrap SET claimed_user_id = $1, claimed_at = $2")
+        .bind(earlier.0)
+        .bind(earlier.1)
+        .execute(&suite.db)
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), 200);
+    assert_eq!(claim, (None, true));
 }
 
 #[tokio::test]
