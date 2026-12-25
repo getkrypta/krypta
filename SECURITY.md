@@ -285,7 +285,7 @@ What it keeps, and who can use it:
 - With no `--server`, it signs in to `https://getkrypta.com`, or to the
   server it used last. That server's address, and while you are signed in your
   account's address (for a private account, its label: "Private account" and
-  the first eight characters of its id), are kept in a plain settings file
+  the last eight characters of its id), are kept in a plain settings file
   that holds no secret; signing out removes the account from it and keeps the
   server.
 - `krypta logout` removes the entry, even when the server cannot be reached.

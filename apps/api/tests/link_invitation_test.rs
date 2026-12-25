@@ -28,7 +28,7 @@ struct Person {
 
 impl Person {
     fn short_name(&self) -> String {
-        self.id.to_string()[..8].to_string()
+        self.id.to_string()[28..].to_string()
     }
 }
 

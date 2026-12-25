@@ -127,7 +127,7 @@ not been run.
 The entry's service name is `krypta` and its account string is
 `"<account> <server>"`, both built in `src/store.rs`. The account is the
 address, or for a private account the label the API gives it ("Private account"
-and the first eight characters of its id), which `login` builds from the login
+and the last eight characters of its id), which `login` builds from the login
 reply's `user_id`. Its value is JSON holding
 the server, the account, the session token and the account key in base64url.
 The struct has no `Debug` or `Display`, on purpose: every field is a bearer

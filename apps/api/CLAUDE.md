@@ -876,7 +876,10 @@ A private account has one wrapper, `account_code`, and no recovery code.
 Losing the code with no passkey enrolled loses the vault. `primary_wrapper`
 in `accounts/identity.rs` picks the wrapper for the account's type, and
 `account_label` is the only name such an account has ("Private account" and
-eight characters of its id), used where an address would otherwise go.
+the last eight characters of its id), used where an address would otherwise
+go. The last eight and never the first: a converted account keeps its v7 id,
+which begins with the time it was made. The CLI builds the same name, and the
+admin account search finds an account by it.
 
 Six things to preserve:
 

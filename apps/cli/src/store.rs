@@ -17,7 +17,7 @@ const SERVICE: &str = "krypta";
 pub struct Session {
     pub server: String,
     /// The address, or for a private account its label ("Private account
-    /// 3f9a1c2e"). Stored under the name entries have always used, so a session
+    /// 1b2c3d4e"). Stored under the name entries have always used, so a session
     /// kept by an earlier version still loads.
     #[serde(rename = "email")]
     pub account: String,

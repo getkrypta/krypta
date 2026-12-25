@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT\n            users.id,\n            users.created_at,\n            (users.code_hash IS NOT NULL) AS \"has_code!\",\n            users.instance_admin,\n            (users.suspended_at IS NOT NULL) AS \"suspended!\",\n            users.totp_enabled,\n            account_quotas.max_forms,\n            account_quotas.max_attachment_bytes,\n            account_quotas.max_responses,\n            COALESCE(account_usage.forms_used, 0) AS \"forms_used!\",\n            COALESCE(account_usage.attachment_bytes_used, 0) AS \"attachment_bytes_used!\"\n         FROM users\n         LEFT JOIN account_quotas ON account_quotas.user_id = users.id\n         LEFT JOIN account_usage ON account_usage.user_id = users.id\n         WHERE ($1::text IS NULL OR users.email = $1)\n           AND ($2::text IS NULL OR users.id::text LIKE $2)\n           AND (\n                $3::timestamptz IS NULL\n                OR $4::uuid IS NULL\n                OR (users.created_at, users.id) < ($3, $4)\n           )\n         ORDER BY users.created_at DESC, users.id DESC\n         LIMIT $5",
+  "query": "SELECT\n            users.id,\n            users.created_at,\n            (users.code_hash IS NOT NULL) AS \"has_code!\",\n            users.instance_admin,\n            (users.suspended_at IS NOT NULL) AS \"suspended!\",\n            users.totp_enabled,\n            account_quotas.max_forms,\n            account_quotas.max_attachment_bytes,\n            account_quotas.max_responses,\n            COALESCE(account_usage.forms_used, 0) AS \"forms_used!\",\n            COALESCE(account_usage.attachment_bytes_used, 0) AS \"attachment_bytes_used!\"\n         FROM users\n         LEFT JOIN account_quotas ON account_quotas.user_id = users.id\n         LEFT JOIN account_usage ON account_usage.user_id = users.id\n         WHERE ($1::text IS NULL OR users.email = $1)\n           AND ($2::text IS NULL\n                OR starts_with(users.id::text, $2)\n                -- The short name a private account goes by.\n                OR (users.code_hash IS NOT NULL AND right(users.id::text, 8) = $2))\n           AND (\n                $3::timestamptz IS NULL\n                OR $4::uuid IS NULL\n                OR (users.created_at, users.id) < ($3, $4)\n           )\n         ORDER BY users.created_at DESC, users.id DESC\n         LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -128,5 +128,5 @@
       null
     ]
   },
-  "hash": "15892a1f6be0aed1bca66b47b78b395c2d90c78a689f35651a10618dc5893bc1"
+  "hash": "4122fd6927fb232b7cc0aedbf35dc2b4aa57173a3b2c93d65442e956bf07bd84"
 }
