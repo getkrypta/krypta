@@ -97,6 +97,12 @@ test("admin keeps content APIs outside its request boundary and resets every con
 
   await page.goto("/admin")
   await expect(page.getByRole("heading", { name: "Accounts" })).toBeVisible()
+  // Which forms are whose is not on the page until it is asked for.
+  await expect(page.getByText(formId)).toHaveCount(0)
+  expect(paths).not.toContain(
+    `/admin/accounts/${accountId}/eligible-transfers`
+  )
+  await page.getByRole("button", { name: "Transfer a shared form" }).click()
   await expect(page.getByRole("combobox", { name: "Shared form" })).toHaveText(
     formId
   )
@@ -203,7 +209,8 @@ test("admin transfer refresh replaces stale form and editor membership selection
   })
 
   await page.goto("/admin")
-  const transferButton = page.getByRole("button", { name: "Transfer" })
+  await page.getByRole("button", { name: "Transfer a shared form" }).click()
+  const transferButton = page.getByRole("button", { name: "Transfer", exact: true })
   await expect(transferButton).toBeEnabled()
   await transferButton.click()
   await expect(page.getByRole("combobox", { name: "Shared form" })).toHaveText(

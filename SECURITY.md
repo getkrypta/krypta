@@ -144,6 +144,13 @@ server answers and records the form's id without naming its owner. Members of a
 blocked form can still read, export and delete what they have, and see that it
 was blocked. Only an administrator can undo it.
 
+**One busy form using up the month.** Where an account has a monthly response
+allowance, all its forms share it. Anyone holding the link to one form can use
+it up by sending responses, and the other forms then stop accepting them until
+the next month. A response limit or a password on a widely shared form bounds
+that. An instance without an allowance has no total: only the rate limits
+below slow down how fast responses fill its database.
+
 **One response per person.** Submission is anonymous by design, so this is a
 browser-side courtesy and nothing more. It is not enforced, and it cannot be
 without collecting something identifying.
@@ -159,7 +166,9 @@ to function at all, and pretending otherwise would be dishonest:
 - Which account owns each form, and so the email address of its owner, if the
   account has one. For a private account the server holds an id and the day the
   account was created. The id is random, unless the account began with an
-  address: then it shows when it was first made.
+  address: then it shows when it was first made. While someone is signed in,
+  the session record holds the exact moment they signed in, and the first
+  session of a new private account begins when the account is made.
 - That an account exists for an address, and when it was created. The API never
   confirms this to an unauthenticated caller: registering an address that
   already exists returns the same response as a fresh signup, and only the
@@ -231,8 +240,10 @@ What it cannot remove:
   when each was first made.
 - For a short time, in the server's memory store: a signup for the address
   started or finished in the last 15 minutes, and rate-limit counters keyed by
-  a hash of the address, for up to an hour. A guessed address can be checked
-  against such a hash. None of these can open the account.
+  a hash of the address, for up to an hour. The file Redis writes that memory
+  to can keep them longer, until Redis next rewrites the file. A guessed
+  address can be checked against such a hash. None of these can open the
+  account.
 
 ## Password-locked forms
 
@@ -498,7 +509,9 @@ connecting peer is inside the configured trusted-proxy range or is a proxy
 named in the configuration, and then only the rightmost address that is not
 itself a trusted proxy. A named proxy is trusted only while its name resolves
 to a single container, so another container on a shared network cannot become
-trusted by taking the same name. With no range and no proxy name configured,
+trusted by taking the same name beside it. It could while the real proxy is
+stopped, so a network shared with containers you do not trust is still a risk.
+With no range and no proxy name configured,
 the header is ignored entirely. Never set that range to `0.0.0.0/0`: every
 caller could then invent an address per request and the limits would stop
 existing.
@@ -543,6 +556,10 @@ Deleting an account ends its sessions first and then removes its forms, files
 and rows. If that stops partway, the server tries again every few minutes
 until it is done. It waits if the account has a running subscription or if
 someone else has joined one of its forms, and logs the account's id.
+
+After a form is deleted, a hash of its random id stays, with no date and no
+owner, so that nobody can put another form behind the old link. It tells only
+someone who already holds that link that the form existed.
 
 ## Deployment
 

@@ -166,7 +166,7 @@ export const INSTALL_EN: DocsDoc = {
         },
         {
           kind: "text",
-          text: "Then confirm that client addresses reach the API: fail a login five times from one network and check that a second device still works. If everyone is refused at once, `TRUSTED_PROXY_HOSTS` does not name Dokploy's proxy container. Backups are yours to arrange, with `backup.sh` from cron or Dokploy's own scheduled backups. A small Dokploy server may not have the memory to build the API, and published images make the deploy a pull.",
+          text: "Then confirm that client addresses reach the API: fail a login five times from one network and check that a second device still works. If everyone is refused at once, `TRUSTED_PROXY_HOSTS` does not name Dokploy's proxy container. Backups are yours to arrange, with Dokploy's own scheduled backups to a private bucket; `backup.sh` works only with the plain server setup. A small Dokploy server may not have the memory to build the API, and published images make the deploy a pull.",
         },
       ],
     },
@@ -222,7 +222,7 @@ export const OPERATE_EN: DocsDoc = {
             "Every service drops all Linux capabilities and runs with `no-new-privileges`. Traefik gets exactly one back, `NET_BIND_SERVICE`, to bind ports 80 and 443.",
             "The API and Traefik run on a read-only root filesystem, and both application images run as an unprivileged user with no shell.",
             "Traefik is the only service that publishes a port. Postgres and Redis have no host ports at all; to run a query, use `docker compose exec` rather than publishing one.",
-            "The Docker socket is mounted into Traefik read-only, so a compromised proxy cannot start a privileged container on the host.",
+            "Traefik reads the Docker socket to find its containers. The mount is read-only, but that does not limit what can be asked of Docker through it, so whoever took over Traefik could take over the host. Keep its image up to date, or put a socket proxy that allows only container reads between the two.",
             "`TRUSTED_PROXY_CIDRS` names the internal subnet pinned in the compose file, and should stay as shipped. Rate limits key off the client address: left unset, everyone shares one counter, so five failed logins by anyone lock out everyone, and set to `0.0.0.0/0`, every caller could invent an address.",
             "The stack is named `krypta`, so a production run never boots on a development database that declares the same volumes.",
           ],
@@ -270,11 +270,11 @@ export const OPERATE_EN: DocsDoc = {
         },
         {
           kind: "code",
-          code: 'aws --endpoint-url "$BACKUP_S3_ENDPOINT" s3 cp "s3://$BACKUP_S3_BUCKET/postgres-<stamp>.dump.age" .\nage -d -i krypta-backup-key.txt postgres-<stamp>.dump.age > /tmp/krypta.dump\ndocker compose up -d postgres redis\ndocker compose exec -T postgres \\\n    pg_restore -U krypta -d krypta --clean --if-exists < /tmp/krypta.dump',
+          code: 'aws --endpoint-url "$BACKUP_S3_ENDPOINT" s3 cp "s3://$BACKUP_S3_BUCKET/postgres-<stamp>.dump.age" .\ndocker compose up -d postgres redis\nage -d -i krypta-backup-key.txt postgres-<stamp>.dump.age \\\n    | docker compose exec -T postgres \\\n        pg_restore -U krypta -d krypta --clean --if-exists --single-transaction',
         },
         {
           kind: "note",
-          text: "**A restore undoes everything after the dump, revocations included.** A removed collaborator is a member again, a revoked invitation can be accepted again, a suspended or deleted account is back, and a password, recovery code or passkey changed since then works as it did before.",
+          text: "**A restore undoes everything after the dump, revocations included.** A removed collaborator is a member again, a revoked invitation can be accepted again, a suspended or deleted account is back, and a password, recovery code, account code or passkey changed since then works as it did before. A form an administrator blocked is open again, and an account made private has its email address and password back.",
         },
         {
           kind: "text",
@@ -286,7 +286,7 @@ export const OPERATE_EN: DocsDoc = {
         },
         {
           kind: "text",
-          text: "Then tell users the instance was restored to the dump's time: owners should check their collaborators and re-send invitations they still want, and anyone who changed a password, recovery code or passkey since should change it again. On an instance that bills, compare subscriptions with the Stripe dashboard. Attachments are not in the dump, so a file deleted after it no longer downloads. Rehearse all of this once with your first backup.",
+          text: "Then tell users the instance was restored to the dump's time: owners should check their collaborators and re-send invitations they still want, and anyone who changed a password, recovery code, account code or passkey since should change it again. Someone who replaced an account code signs in with the old one. Someone who made their account private signs in with the old password and has to do it again; tell them first, because it may be a matter of safety. Block again any form you had blocked. On an instance that bills, compare subscriptions with the Stripe dashboard, because a plan cancelled since is active again. Attachments are not in the dump, so a file deleted after it no longer downloads. Rehearse all of this once with your first backup.",
         },
       ],
     },

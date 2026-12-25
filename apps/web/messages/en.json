@@ -1184,6 +1184,9 @@
       "reactivateConfirm": "Reactivate account",
       "suspendConfirm": "Suspend account",
       "sharedForm": "Shared form",
+      "showSharedForms": "Transfer a shared form",
+      "noSharedForms": "No form of this account can be transferred.",
+      "sharedFormsFailed": "Could not load the shared forms",
       "eligibleEditor": "Eligible editor",
       "transfer": "Transfer",
       "transferring": "Transferring...",
@@ -1197,7 +1200,7 @@
     },
     "forms": {
       "title": "Take down a form",
-      "body": "Block a form that breaks the rules of this instance. Nobody can open, answer or upload to a blocked form. Its members can still read, export and delete what they have. You cannot read the form, and you are not told who owns it.",
+      "body": "Block a form that breaks the rules of this instance. Nobody can open, answer or upload to a blocked form. Its members can still read, export and delete what they have. You cannot read the form, and blocking it does not tell you who owns it. The Accounts page can: it lists the shared forms of an account when you ask to transfer one.",
       "linkLabel": "Form link or id",
       "linkHint": "Only the form’s id is kept. The key after the # is removed as soon as you paste.",
       "linkInvalid": "No form id found in this text.",
