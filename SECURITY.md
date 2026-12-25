@@ -269,8 +269,8 @@ What it keeps, and who can use it:
   account. Both are read only from the terminal, never from a command-line
   argument, an environment variable or a pipe, and neither is shown as it is
   typed. The question that takes an account code takes an email as well, and
-  hides either. A code given as an argument anyway is refused without being
-  repeated, though your shell may have kept it in its history. The server is
+  hides either. A code given to `krypta login` as an argument is refused
+  without being repeated, though your shell may have kept it in its history. The server is
   sent a one-way verifier of the code, never the code.
 - With no `--server`, it signs in to `https://getkrypta.com`, or to the
   server it used last. That server's address, and while you are signed in your

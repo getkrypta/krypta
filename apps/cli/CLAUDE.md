@@ -192,12 +192,15 @@ keeping one session:
   types it at the first question whatever its label says, so that question
   must hide everything; a flag or a visible "leave empty for a code" would
   still have a visible prompt to paste it into. The cost is an address typed
-  unseen, so the password question shows it back.
+  unseen, so the password question shows it back. For a private account the
+  two-factor question is hidden too, and an answer as long as an account code
+  is refused unsent: it is the second "code" asked for in a row, and typing
+  the first one again would show it and send it.
 - **`identify` refuses what is neither, before any request.** It checks a
   code's alphabet as well as its length, and holds anything of a code's length
   with no dot to be a code, so one with `@` for a shifted 2 is not sent and
   shown as an address.
-- **No argument is repeated in an error** (`stop` in `src/main.rs`). clap
+- **No argument clap refuses is repeated** (`stop` in `src/main.rs`). clap
   quotes an argument it does not know, and that may be a code. Adding a value
   parser whose error quotes the value is covered by the same rule: only the
   kinds listed there print clap's own words.

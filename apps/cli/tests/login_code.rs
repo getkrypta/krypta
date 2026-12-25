@@ -25,6 +25,7 @@ const OLD_TOKEN: &str = "tok-old-secret-session";
 const PENDING: &str = "pend-secret-handle";
 const TOTP: &str = "123456";
 const IDENTITY: &str = "Email or account code (hidden as you type): ";
+const SECOND_FACTOR: &str = "Two-factor code (hidden as you type): ";
 const MALFORMED: &str = "That is not an email address or an account code.\n";
 
 #[derive(Clone, Copy)]
@@ -229,11 +230,28 @@ fn a_code_and_a_second_factor_sign_in() {
         ..NORMAL
     });
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
-    let mut prompt = Scripted::new(&[TOTP], &[CODE]);
+    let mut prompt = Scripted::new(&[], &[CODE, TOTP]);
     let ran = run_login(&stub.origin, &mut prompt, &store, dir.path());
     assert_eq!(ran.code, 0, "{}", ran.err);
-    assert_eq!(prompt.asked, [IDENTITY, "Two-factor code: "]);
+    assert_eq!(prompt.asked, [IDENTITY, SECOND_FACTOR]);
     assert!(store.load(&stub.origin, LABEL).unwrap().is_some());
+}
+
+#[test]
+fn the_account_code_typed_as_the_second_factor_is_not_sent() {
+    let stub = stub(Behaviour {
+        totp: true,
+        ..NORMAL
+    });
+    let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
+    let mut prompt = Scripted::new(&[], &[CODE, CODE]);
+    let ran = run_login(&stub.origin, &mut prompt, &store, dir.path());
+    assert_eq!(
+        (ran.code, ran.err.as_str()),
+        (1, "That code was not accepted. Run krypta login again.\n")
+    );
+    assert!(requests_to(&stub.seen, "POST /api/v1/auth/2fa/verify ").is_empty());
+    assert!(store.is_empty());
 }
 
 #[test]
@@ -244,7 +262,7 @@ fn a_rejected_second_factor_leaves_the_earlier_session_alone() {
     });
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
     keep_session(&stub.origin, LABEL, &store, dir.path());
-    let mut prompt = Scripted::new(&["000000"], &[CODE]);
+    let mut prompt = Scripted::new(&[], &[CODE, "000000"]);
     let ran = run_login(&stub.origin, &mut prompt, &store, dir.path());
     assert_eq!(ran.code, 1);
     assert_eq!(
@@ -353,7 +371,14 @@ fn the_code_is_in_no_output_request_or_stored_value() {
     let verifier = derive_code_verifier(CODE).unwrap();
     let normalized = CODE.replace('-', "");
     // Slices as well, so a message quoting part of the code is caught.
-    let code_forms = [CODE, &normalized, "0123", "WXYZ"];
+    let code_forms = [
+        CODE,
+        &normalized,
+        "01234567",
+        "0123-4567",
+        "RSTVWXYZ",
+        "RSTV-WXYZ",
+    ];
     let check = |what: &str, text: &str| {
         let upper = text.to_uppercase();
         for form in code_forms {
@@ -394,7 +419,7 @@ fn the_code_is_in_no_output_request_or_stored_value() {
     let store = MemoryStore::default();
     for (stub, totp, expected) in &stubs {
         let dir = tempfile::tempdir().unwrap();
-        let mut prompt = Scripted::new(&[totp], &[CODE]);
+        let mut prompt = Scripted::new(&[], &[CODE, totp]);
         let ran = run_login(&stub.origin, &mut prompt, &store, dir.path());
         assert_eq!(ran.code, *expected, "{}", ran.err);
         for text in [&ran.out, &ran.err, &prompt.asked.concat()] {

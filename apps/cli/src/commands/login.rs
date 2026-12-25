@@ -21,6 +21,8 @@ use crate::store::{SecretStore, Session};
 /// password question, where a typing mistake can be seen.
 const IDENTITY: &str = "Email or account code (hidden as you type): ";
 
+const SECOND_FACTOR_REFUSED: &str = "That code was not accepted. Run krypta login again.";
+
 enum Identity {
     Email(String),
     /// The 32 characters, without their grouping.
@@ -161,10 +163,22 @@ pub fn login(
             user_id,
         } => (session_token, wrapped_account_key, user_id),
         LoginOutcome::TotpRequired { pending_token } => {
-            let code = match prompt.line("Two-factor code: ") {
-                Ok(code) => Zeroizing::new(code.trim().to_string()),
+            // Just after the account code, a question for another code invites
+            // the same one again, so this is hidden as well.
+            let answer = match &email {
+                Some(_) => prompt.line("Two-factor code: "),
+                None => prompt.secret("Two-factor code (hidden as you type): "),
+            };
+            let code = match answer.map(Zeroizing::new) {
+                Ok(answer) => Zeroizing::new(answer.trim().to_string()),
                 Err(e) => return prompt_failed(&e, err),
             };
+            // No second factor is this long, so this is the account code,
+            // which must not reach the server.
+            if email.is_none() && normalize_account_code(&code).is_ok() {
+                let _ = writeln!(err, "{SECOND_FACTOR_REFUSED}");
+                return 1;
+            }
             // The pending token is single use: a rejected code means starting
             // over, so there is no second attempt here.
             match client.verify_totp(&pending_token, &code) {
@@ -178,7 +192,7 @@ pub fn login(
                     return 1;
                 }
                 Err(ApiError::Unauthorized) => {
-                    let _ = writeln!(err, "That code was not accepted. Run krypta login again.");
+                    let _ = writeln!(err, "{SECOND_FACTOR_REFUSED}");
                     return 1;
                 }
                 Err(e) => {
