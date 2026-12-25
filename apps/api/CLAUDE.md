@@ -1350,6 +1350,13 @@ out of their own browsers. Four things to keep:
   shared budget, or the limit becomes an oracle for which addresses have
   accounts.
 
+**An invited address has one hourly budget across every form and sender**
+(`charge_recipient_limit` in `forms/sharing/invitations.rs`). It is charged
+last, after every check that can refuse the request and before the row is
+written, so only mail about to be sent spends it. Charged any earlier, one
+account could lock an address out for every other sender with requests that
+send nothing. The sender's own limits stay first.
+
 ## Client addresses and trusted proxies
 
 **Rate limits read the client address through `ClientIp` in
