@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT forms.allow_response_editing, forms.accepting_responses, forms.closes_at\n         FROM forms\n         JOIN form_members owner\n           ON owner.form_id = forms.id\n          AND owner.role = 'owner'\n          AND owner.state = 'active'\n         JOIN users owner_user\n           ON owner_user.id = owner.user_id\n          AND owner_user.suspended_at IS NULL\n         WHERE forms.id = $1 AND forms.deletion_started_at IS NULL\n         FOR UPDATE OF forms",
+  "query": "SELECT forms.allow_response_editing, forms.accepting_responses, forms.closes_at\n         FROM forms\n         JOIN form_members owner\n           ON owner.form_id = forms.id\n          AND owner.role = 'owner'\n          AND owner.state = 'active'\n         JOIN users owner_user\n           ON owner_user.id = owner.user_id\n         WHERE forms.id = $1 AND forms.deletion_started_at IS NULL\n         FOR UPDATE OF forms, owner_user",
   "describe": {
     "columns": [
       {
@@ -48,5 +48,5 @@
       true
     ]
   },
-  "hash": "d6ddc6a2be1258a49884967132daf250f948e3a1c8e4abab83482fb3ebabead1"
+  "hash": "f694a30d0efc2f8941c1aa76d00dfd7f057dfd48cedc6f0d491d1a22c93ba010"
 }

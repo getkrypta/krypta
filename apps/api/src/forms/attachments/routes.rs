@@ -62,6 +62,9 @@ pub async fn upload_attachment(
         return Err(ApiError::PayloadTooLarge);
     }
 
+    // Members included: adding a file is not one of the things a member keeps
+    // on a form that was taken down.
+    crate::forms::takedown::require_available(&state.db, form_id).await?;
     // Before anything is reserved or stored: a locked form takes no file from
     // a request that has not got past its password.
     crate::forms::password_lock::require(
@@ -99,6 +102,25 @@ pub async fn upload_attachment(
     let Some(form) = form else {
         return Err(ApiError::NotFound);
     };
+    // Form, then owner, the lock order `submit_response` takes. With both held
+    // neither a block nor a suspension can slip in before the reservation.
+    let owner_id = sqlx::query_scalar!(
+        "SELECT owner.user_id
+         FROM form_members owner
+         JOIN users owner_user
+           ON owner_user.id = owner.user_id
+         WHERE owner.form_id = $1
+           AND owner.role = 'owner'
+           AND owner.state = 'active'
+         FOR UPDATE OF owner_user",
+        form_id,
+    )
+    .fetch_optional(&mut *reservation)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?
+    .ok_or(ApiError::NotFound)?;
+    crate::forms::takedown::require_available(&mut *reservation, form_id).await?;
+
     // Counted under the same `FOR UPDATE` lock `submit_response` takes on this
     // row, so the two serialize and this count cannot go stale between here
     // and the reservation UPDATE below. That is what makes it a locked count
@@ -116,23 +138,6 @@ pub async fn upload_attachment(
     {
         return Err(ApiError::FormClosed);
     }
-
-    let owner_id = sqlx::query_scalar!(
-        "SELECT owner.user_id
-         FROM form_members owner
-         JOIN users owner_user
-           ON owner_user.id = owner.user_id
-          AND owner_user.suspended_at IS NULL
-         WHERE owner.form_id = $1
-           AND owner.role = 'owner'
-           AND owner.state = 'active'
-         FOR UPDATE OF owner_user",
-        form_id,
-    )
-    .fetch_optional(&mut *reservation)
-    .await
-    .map_err(|error| ApiError::Internal(error.into()))?
-    .ok_or(ApiError::NotFound)?;
 
     settings::reserve_attachment_bytes(
         &mut reservation,
@@ -203,6 +208,33 @@ pub async fn upload_attachment(
         let _ = upload_transaction.rollback().await;
         return Err(ApiError::NotFound);
     };
+    let owner_ready = sqlx::query_scalar!(
+        "SELECT owner.user_id
+         FROM form_members owner
+         JOIN users owner_user
+           ON owner_user.id = owner.user_id
+         WHERE owner.form_id = $1
+           AND owner.role = 'owner'
+           AND owner.state = 'active'
+         FOR UPDATE OF owner_user",
+        form_id,
+    )
+    .fetch_optional(&mut *upload_transaction)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
+    if owner_ready.is_none() {
+        let _ = upload_transaction.rollback().await;
+        let _ = reconcile_failed_upload(&state, form_id, attachment_id).await;
+        return Err(ApiError::NotFound);
+    }
+    if let Err(error) =
+        crate::forms::takedown::require_available(&mut *upload_transaction, form_id).await
+    {
+        let _ = upload_transaction.rollback().await;
+        let _ = reconcile_failed_upload(&state, form_id, attachment_id).await;
+        return Err(error);
+    }
+
     let response_count = count_responses_under_lock(&mut upload_transaction, form_id)
         .await
         .map_err(|error| ApiError::Internal(error.into()))?;
@@ -217,27 +249,6 @@ pub async fn upload_attachment(
         let _ = upload_transaction.rollback().await;
         let _ = reconcile_failed_upload(&state, form_id, attachment_id).await;
         return Err(ApiError::FormClosed);
-    }
-
-    let owner_ready = sqlx::query_scalar!(
-        "SELECT owner.user_id
-         FROM form_members owner
-         JOIN users owner_user
-           ON owner_user.id = owner.user_id
-          AND owner_user.suspended_at IS NULL
-         WHERE owner.form_id = $1
-           AND owner.role = 'owner'
-           AND owner.state = 'active'
-         FOR UPDATE OF owner_user",
-        form_id,
-    )
-    .fetch_optional(&mut *upload_transaction)
-    .await
-    .map_err(|error| ApiError::Internal(error.into()))?;
-    if owner_ready.is_none() {
-        let _ = upload_transaction.rollback().await;
-        let _ = reconcile_failed_upload(&state, form_id, attachment_id).await;
-        return Err(ApiError::NotFound);
     }
 
     let upload_state = sqlx::query_scalar!(
@@ -442,6 +453,9 @@ pub async fn download_header_image(
         return Err(ApiError::RateLimited);
     }
 
+    let member_only =
+        crate::forms::takedown::require_available_or_member(&state.db, form_id, session.as_ref())
+            .await?;
     let gate = crate::forms::password_lock::require(
         &mut state,
         form_id,
@@ -474,14 +488,15 @@ pub async fn download_header_image(
         ApiError::NotFound
     })?;
 
-    // A locked form's header was let through on something this request
-    // carried, so no shared cache may keep it for the next caller.
+    // The header of a locked form, or of one respondents cannot open, was let
+    // through on something this request carried, so no shared cache may keep
+    // it for the next caller.
     let mut response = (
         [(header::CONTENT_TYPE, "application/octet-stream".to_string())],
         bytes,
     )
         .into_response();
-    if gate.locked {
+    if gate.locked || member_only {
         response.headers_mut().insert(
             header::CACHE_CONTROL,
             header::HeaderValue::from_static("private, no-store"),

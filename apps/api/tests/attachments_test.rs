@@ -1018,9 +1018,9 @@ async fn quota_and_suspension_attachment_usage_is_reserved_and_released() {
         .send()
         .await
         .unwrap();
-    assert_eq!(blocked_upload.status(), 404);
+    assert_eq!(blocked_upload.status(), 403);
     let blocked_upload_body: serde_json::Value = blocked_upload.json().await.unwrap();
-    assert_eq!(blocked_upload_body["error"]["code"], "not_found");
+    assert_eq!(blocked_upload_body["error"]["code"], "form_unavailable");
 
     purge_form(&db, suspended_form_uuid).await;
 }

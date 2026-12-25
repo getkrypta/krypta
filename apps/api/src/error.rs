@@ -112,6 +112,10 @@ pub enum ApiError {
     /// caller learns only that this form wants a password.
     #[error("form locked")]
     FormLocked,
+    /// The form was blocked by an admin, or its owner is suspended. One answer
+    /// for both, and no reason: a respondent only needs to know it is stopped.
+    #[error("form unavailable")]
+    FormUnavailable,
     /// An admin tried to delete an account that is still paying. Deletion
     /// removes the local subscription row but cannot cancel anything at
     /// Stripe, so the account would go on being charged with no account left
@@ -164,6 +168,11 @@ impl IntoResponse for ApiError {
                 StatusCode::CONFLICT,
                 "form_closed",
                 "Form is closed".to_string(),
+            ),
+            ApiError::FormUnavailable => (
+                StatusCode::FORBIDDEN,
+                "form_unavailable",
+                "This form is not available".to_string(),
             ),
             ApiError::FormLocked => (
                 StatusCode::FORBIDDEN,

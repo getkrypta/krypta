@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE forms\n             SET blocked_at = CASE WHEN $2 THEN COALESCE(blocked_at, now()) END\n             WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "184999dff641264d547ea686c9e0e13cc3d1e5ca843e537142175ca9ee9f0c7b"
+}

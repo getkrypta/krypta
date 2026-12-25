@@ -332,7 +332,8 @@ pub async fn get_form(
                 allow_response_editing, accepting_responses, closes_at,
                 max_responses, version, created_at, header_attachment_id,
                 answer_key_ciphertext,
-                access_password_hash IS NOT NULL AS "access_locked!"
+                access_password_hash IS NOT NULL AS "access_locked!",
+                blocked_at IS NOT NULL AS "blocked!"
          FROM forms WHERE id = $1"#,
         id,
     )
@@ -391,6 +392,8 @@ pub async fn get_form(
         // A flag, like the public read: the builder only needs to know whether
         // to ask for the image, and the id is never the client's to hold.
         "header_image": row.header_attachment_id.is_some(),
+        // Shown to members as a notice. No route of theirs clears it.
+        "blocked": row.blocked,
         // Whether the form asks respondents for a password. A flag only: the
         // hash never leaves the server, and members never need it.
         "access_locked": row.access_locked,
@@ -702,6 +705,7 @@ pub async fn get_form_public(
     if !allowed {
         return Err(ApiError::RateLimited);
     }
+    crate::forms::takedown::require_available(&state.db, id).await?;
 
     let row = sqlx::query!(
         r#"SELECT title_ciphertext, schema_ciphertext, form_public_key, accepting_responses,
@@ -964,6 +968,7 @@ pub async fn submit_response(
     if !allowed {
         return Err(ApiError::RateLimited);
     }
+    crate::forms::takedown::require_available(&state.db, form_id).await?;
     // The password gate sits between the two limits: after the per-source
     // one, so guessing at passes is metered, and before the shared per-form
     // one, so a request refused here never spends the budget every genuine
@@ -998,7 +1003,6 @@ pub async fn submit_response(
           AND owner.state = 'active'
          JOIN users owner_user
            ON owner_user.id = owner.user_id
-          AND owner_user.suspended_at IS NULL
          WHERE forms.id = $1",
         form_id
     )
@@ -1032,7 +1036,6 @@ pub async fn submit_response(
           AND owner.state = 'active'
          JOIN users owner_user
            ON owner_user.id = owner.user_id
-          AND owner_user.suspended_at IS NULL
          WHERE forms.id = $1
          FOR UPDATE OF forms, owner_user",
         form_id,
@@ -1043,6 +1046,9 @@ pub async fn submit_response(
     let Some(form) = form else {
         return Err(ApiError::NotFound);
     };
+    // Again, now that the form and the owner are locked: a block or a
+    // suspension that landed since the first check stops this response.
+    crate::forms::takedown::require_available(&mut *transaction, form_id).await?;
 
     // Counted inside the transaction, after FOR UPDATE OF forms, so concurrent
     // submissions serialize on the form row. `count_responses_under_lock` is
@@ -1067,9 +1073,9 @@ pub async fn submit_response(
     // forms rows and race past each other. What actually serializes this
     // check is `FOR UPDATE OF forms, owner_user` locking the owner's users
     // row, which every form of that owner joins to. Removing `owner_user`
-    // from that lock list, or moving the suspension check off this same
-    // joined row, breaks the account-level check even though the per-form
-    // cap above would keep working. The error is the same `FormClosed` an
+    // from that lock list breaks the account-level check, and lets a
+    // suspension overtake `require_available`, even though the per-form cap
+    // above would keep working. The error is the same `FormClosed` an
     // ordinary closed form produces, so a respondent cannot tell a billing
     // limit from any other reason a form stopped accepting responses.
     let used =
@@ -1435,8 +1441,9 @@ pub async fn update_response(
         .map_err(|error| ApiError::Internal(error.into()))?;
     // Read under the form lock, so an owner switching editing off or closing
     // the form cannot be overtaken by an edit that read the old setting.
-    // The same owner join as submission: a suspended owner's form, or one
-    // being deleted, takes no edits either.
+    // The owner is locked with it, as in submission, so a suspension cannot
+    // overtake the availability check below. A form being deleted takes no
+    // edits either.
     let form = sqlx::query!(
         "SELECT forms.allow_response_editing, forms.accepting_responses, forms.closes_at
          FROM forms
@@ -1446,9 +1453,8 @@ pub async fn update_response(
           AND owner.state = 'active'
          JOIN users owner_user
            ON owner_user.id = owner.user_id
-          AND owner_user.suspended_at IS NULL
          WHERE forms.id = $1 AND forms.deletion_started_at IS NULL
-         FOR UPDATE OF forms",
+         FOR UPDATE OF forms, owner_user",
         form_id,
     )
     .fetch_optional(&mut *transaction)
@@ -1457,6 +1463,7 @@ pub async fn update_response(
     let Some(form) = form else {
         return Err(ApiError::NotFound);
     };
+    crate::forms::takedown::require_available(&mut *transaction, form_id).await?;
     if !form.allow_response_editing {
         return Err(ApiError::NotFound);
     }

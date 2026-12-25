@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (forms.blocked_at IS NOT NULL OR EXISTS (\n                      SELECT 1\n                      FROM form_members owner\n                      JOIN users owner_user ON owner_user.id = owner.user_id\n                      WHERE owner.form_id = forms.id\n                        AND owner.role = 'owner'\n                        AND owner.state = 'active'\n                        AND owner_user.suspended_at IS NOT NULL\n                  )) AS \"unavailable!\"\n           FROM forms WHERE forms.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "unavailable!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6c805fbeedad7430469e6cfcdefd432805c96d9fdd0546a184f921f3bbec7efe"
+}

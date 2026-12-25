@@ -408,6 +408,14 @@ async fn main() -> anyhow::Result<()> {
             axum::routing::post(accounts::admin::account_lifecycle::transfer_form),
         )
         .route(
+            "/api/v1/admin/forms/{form_id}/block",
+            axum::routing::post(forms::takedown::block_form),
+        )
+        .route(
+            "/api/v1/admin/forms/{form_id}/unblock",
+            axum::routing::post(forms::takedown::unblock_form),
+        )
+        .route(
             "/api/v1/admin/health",
             axum::routing::get(health::report::handler),
         )

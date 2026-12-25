@@ -8,3 +8,4 @@ pub mod password_lock;
 mod quota_agreement;
 pub mod routes;
 pub mod sharing;
+pub mod takedown;

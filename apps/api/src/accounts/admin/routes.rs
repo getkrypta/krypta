@@ -27,6 +27,8 @@ pub enum AuditAction {
     FormTransferred,
     AccountDeletionStarted,
     AccountDeleted,
+    FormBlocked,
+    FormUnblocked,
 }
 
 impl AuditAction {
@@ -38,6 +40,8 @@ impl AuditAction {
             Self::FormTransferred => "form_transferred",
             Self::AccountDeletionStarted => "account_deletion_started",
             Self::AccountDeleted => "account_deleted",
+            Self::FormBlocked => "form_blocked",
+            Self::FormUnblocked => "form_unblocked",
         }
     }
 
@@ -49,6 +53,8 @@ impl AuditAction {
             "form_transferred" => Ok(Self::FormTransferred),
             "account_deletion_started" => Ok(Self::AccountDeletionStarted),
             "account_deleted" => Ok(Self::AccountDeleted),
+            "form_blocked" => Ok(Self::FormBlocked),
+            "form_unblocked" => Ok(Self::FormUnblocked),
             _ => Err(ApiError::BadRequest("Invalid audit action".to_string())),
         }
     }

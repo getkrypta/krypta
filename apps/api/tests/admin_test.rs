@@ -2269,7 +2269,7 @@ async fn settings_and_metadata_quota_and_suspension_enforce_public_write_policy(
         .send()
         .await
         .unwrap();
-    assert_eq!(public_get.status(), 200);
+    assert_eq!(public_get.status(), 403);
 
     let editor_get = editor
         .get(format!("{}/api/v1/forms/{suspended_form_id}", api.base_url))
@@ -2287,9 +2287,9 @@ async fn settings_and_metadata_quota_and_suspension_enforce_public_write_policy(
         .send()
         .await
         .unwrap();
-    assert_eq!(suspended_submit.status(), 404);
+    assert_eq!(suspended_submit.status(), 403);
     let suspended_submit_body: serde_json::Value = suspended_submit.json().await.unwrap();
-    assert_eq!(suspended_submit_body["error"]["code"], "not_found");
+    assert_eq!(suspended_submit_body["error"]["code"], "form_unavailable");
 
     for form_id in [
         default_recreate_id,

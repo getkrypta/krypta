@@ -259,6 +259,7 @@ pub async fn unlock_form(
             return Err(ApiError::RateLimited);
         }
     }
+    crate::forms::takedown::require_available(&state.db, form_id).await?;
 
     let row = sqlx::query!(
         "SELECT access_password_hash, access_generation
