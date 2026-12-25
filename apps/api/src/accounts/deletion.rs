@@ -544,10 +544,19 @@ mod tests {
         assert!(exists(db, just_started).await && form_exists(db, started_form).await);
         assert!(exists(db, untouched).await);
 
+        // Once nobody else is on the form, the deletion goes on.
+        sqlx::query("DELETE FROM form_members WHERE user_id = $1")
+            .bind(guest)
+            .execute(db)
+            .await
+            .unwrap();
+        resume_deletions(&state).await.unwrap();
+        assert!(!exists(db, shared).await && !form_exists(db, shared_form).await);
+
         assert!(resume_account_deletion(&state, untouched).await.is_err());
         assert!(exists(db, untouched).await);
 
-        for user_id in [failing, shared, just_started, guest, untouched] {
+        for user_id in [failing, just_started, guest, untouched] {
             remove(db, user_id).await;
         }
     }

@@ -681,23 +681,6 @@ pub async fn resume_account_deletion(
     {
         return Err(ApiError::ActiveSubscription);
     }
-    // An acceptance that was under way when the deletion began. No later one
-    // gets in, so this cannot change once it has been asked.
-    let shared = sqlx::query_scalar!(
-        r#"SELECT EXISTS (
-               SELECT 1 FROM form_members owner
-               JOIN form_members other
-                 ON other.form_id = owner.form_id AND other.user_id <> owner.user_id
-               WHERE owner.user_id = $1 AND owner.role = 'owner'
-           ) AS "shared!""#,
-        target_user_id,
-    )
-    .fetch_one(&mut *transaction)
-    .await
-    .map_err(|error| ApiError::Internal(error.into()))?;
-    if shared {
-        return Err(ApiError::SharedForms);
-    }
     let requested_by = sqlx::query_scalar!(
         "SELECT actor_user_id FROM admin_audit_events
          WHERE target_user_id = $1 AND action = 'account_deletion_started'
@@ -737,15 +720,40 @@ async fn finish_account_deletion(
         );
     }
 
+    // Asked again under the forms' locks: an acceptance or a transfer to this
+    // account that was under way when the barrier went up may have committed
+    // since, and a form other people are on is not this account's to delete.
+    let mut transaction = state
+        .db
+        .begin()
+        .await
+        .map_err(|error| ApiError::Internal(error.into()))?;
     let owned_form_ids = sqlx::query_scalar!(
-        "SELECT form_id FROM form_members
-         WHERE user_id = $1 AND role = 'owner' AND state = 'active'
-         ORDER BY form_id",
+        "SELECT forms.id FROM forms
+         JOIN form_members owner ON owner.form_id = forms.id
+         WHERE owner.user_id = $1 AND owner.role = 'owner' AND owner.state = 'active'
+         ORDER BY forms.id
+         FOR UPDATE OF forms",
         target_user_id,
     )
-    .fetch_all(&state.db)
+    .fetch_all(&mut *transaction)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
+    let shared = sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM form_members WHERE form_id = ANY($1) AND user_id <> $2
+           ) AS "shared!""#,
+        &owned_form_ids,
+        target_user_id,
+    )
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
+    drop(transaction);
+    if shared {
+        return Err(ApiError::SharedForms);
+    }
+
     for form_id in owned_form_ids {
         if let Err(error) = lifecycle::delete_owned_form(state, form_id, target_user_id).await {
             let remains = sqlx::query_scalar!(

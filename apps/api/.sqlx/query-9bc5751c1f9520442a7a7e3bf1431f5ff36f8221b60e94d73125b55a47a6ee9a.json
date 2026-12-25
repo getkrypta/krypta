@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT forms.id FROM forms\n         JOIN form_members owner ON owner.form_id = forms.id\n         WHERE owner.user_id = $1 AND owner.role = 'owner' AND owner.state = 'active'\n         ORDER BY forms.id\n         FOR UPDATE OF forms",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "forms",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9bc5751c1f9520442a7a7e3bf1431f5ff36f8221b60e94d73125b55a47a6ee9a"
+}

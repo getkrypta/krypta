@@ -935,10 +935,10 @@ Everything after the barrier is `finish_account_deletion`, which the request
 runs too. Each of its steps has to stay repeatable, since a request and a
 sweep may both be in it. The sweep logs ids to the server log and writes to
 the audit log only when it succeeds, because that log can never be trimmed.
-It leaves an account that has gained a live subscription or another member on
-one of its forms. The accept paths refuse a form whose owner is being deleted,
-so only an acceptance already under way can cause the second; the deletion
-goes on once that member leaves or an admin transfers the form to them.
+It waits while the account has a live subscription or somebody else is on one
+of its forms, and goes on by itself once neither is so. The accept paths refuse
+a form whose owner is being deleted, so only an acceptance or transfer already
+under way can cause the second.
 
 `delete_unused_accounts` in `accounts/deletion.rs` removes private accounts
 older than 90 days with no form, shared form, passkey or payment, every hour.

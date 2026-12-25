@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE form_members\n         SET approval_tag = NULL, notify_on_response = FALSE\n         WHERE form_id = ANY($1) AND user_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "216894ed5577dea02e31dd63f9443c19988b4e519c43e72a9bf54b1a504bd304"
+}
