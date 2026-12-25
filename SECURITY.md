@@ -67,9 +67,9 @@ Using a link sends a tag, made with the secret, over the recipient's own
 sharing key. The server stores that tag and cannot make one, so it can neither
 add someone nor put another key in the recipient's place. A link works once,
 for seven days, and ends if the owner cancels it or the form changes owner.
-Using one gives no access by itself: the keys are handed over by the owner's
-browser, and the server refuses them for a member who came by a link unless
-the request repeats that member's tag.
+Using one gives no access by itself: the owner's browser checks the tag and
+asks the owner before it hands over any keys, and the server refuses them for
+a member who came by a link unless the request repeats that member's tag.
 
 Neither your password nor the account code of a private account reaches the
 server. The browser, or the command-line client described below, derives a key

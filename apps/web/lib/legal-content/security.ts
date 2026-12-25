@@ -109,7 +109,7 @@ export const SECURITY: LocalizedDoc = {
           },
           {
             kind: "text",
-            text: "An invitation link carries a secret the owner's browser makes from their account key. The server is sent only a token derived from that secret, and stores only the token's hash, so it can recognise the link and cannot open it. Using a link sends a tag, made with the secret, over the recipient's own sharing key. The server stores that tag and cannot make one, so it can neither add someone nor put another key in the recipient's place. A link works once, for seven days, and ends if the owner cancels it or the form changes owner. Using one gives no access by itself: the owner's browser checks the tag and asks the owner before it hands over any keys.",
+            text: "An invitation link carries a secret the owner's browser makes from their account key. The server is sent only a token derived from that secret, and stores only the token's hash, so it can recognise the link and cannot open it. Using a link sends a tag, made with the secret, over the recipient's own sharing key. The server stores that tag and cannot make one, so it can neither add someone nor put another key in the recipient's place. A link works once, for seven days, and ends if the owner cancels it or the form changes owner. Using one gives no access by itself: the owner's browser checks the tag and asks the owner before it hands over any keys, and the server refuses them for a member who came by a link unless the request repeats that member's tag.",
           },
         ],
       },
@@ -230,7 +230,7 @@ export const SECURITY: LocalizedDoc = {
           },
           {
             kind: "text",
-            text: "يحمل رابط الدعوة سرًا يصنعه متصفح المالك من مفتاح حسابه. ولا يُرسل إلى الخادم إلا رمز مشتق من هذا السر، ولا يخزّن الخادم إلا تجزئة ذلك الرمز، فيستطيع التعرف على الرابط ولا يستطيع فتحه. وعند استخدام الرابط تُرسل علامة تحقق مصنوعة بالسر على مفتاح المشاركة الخاص بالمستلم نفسه. يخزّن الخادم هذه العلامة ولا يستطيع صنع مثلها، فلا يمكنه إضافة أحد ولا وضع مفتاح آخر مكان مفتاح المستلم. يعمل الرابط مرة واحدة خلال سبعة أيام، وينتهي إذا ألغاه المالك أو تغيّر مالك النموذج. ولا يمنح استخدامه أي وصول بحد ذاته: يفحص متصفح المالك العلامة ويسأل المالك قبل أن يسلّم أي مفاتيح.",
+            text: "يحمل رابط الدعوة سرًا يصنعه متصفح المالك من مفتاح حسابه. ولا يُرسل إلى الخادم إلا رمز مشتق من هذا السر، ولا يخزّن الخادم إلا تجزئة ذلك الرمز، فيستطيع التعرف على الرابط ولا يستطيع فتحه. وعند استخدام الرابط تُرسل علامة تحقق مصنوعة بالسر على مفتاح المشاركة الخاص بالمستلم نفسه. يخزّن الخادم هذه العلامة ولا يستطيع صنع مثلها، فلا يمكنه إضافة أحد ولا وضع مفتاح آخر مكان مفتاح المستلم. يعمل الرابط مرة واحدة خلال سبعة أيام، وينتهي إذا ألغاه المالك أو تغيّر مالك النموذج. ولا يمنح استخدامه أي وصول بحد ذاته: يفحص متصفح المالك العلامة ويسأل المالك قبل أن يسلّم أي مفاتيح، ويرفضها الخادم لعضو جاء عبر رابط ما لم يكرر الطلب علامة ذلك العضو.",
           },
         ],
       },
