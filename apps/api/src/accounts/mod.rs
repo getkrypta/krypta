@@ -6,6 +6,7 @@
 pub mod admin;
 pub mod auth;
 pub mod billing;
+pub mod deletion;
 pub mod email_verify;
 pub mod identity;
 pub mod known_device;

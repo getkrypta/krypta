@@ -86,7 +86,8 @@ pub async fn consume_reauthentication_receipt(
     Ok(record.user_id == user_id && record.session_token_hash == sha256_hex(session_token))
 }
 
-/// Requires a fresh password proof from the caller's own session.
+/// Requires a fresh proof of identity (password, account code or passkey) from
+/// the caller's own session.
 ///
 /// For an operation a stolen session alone must not be able to perform: one
 /// that mints standing access or a new way in, rather than using what the
@@ -117,6 +118,8 @@ async fn count_other_admins(
         "SELECT count(*)
          FROM users
          WHERE instance_admin = TRUE
+           AND suspended_at IS NULL
+           AND deletion_started_at IS NULL
            AND id <> $1",
     )
     .bind(user_id)
@@ -431,6 +434,48 @@ pub async fn transfer_form(
     Ok(ApiResponse::ok(json!({})))
 }
 
+/// Who asked for an account to be deleted.
+#[derive(Clone, Copy)]
+pub enum DeletionRequester {
+    Admin(Uuid),
+    /// The account's own holder, already reauthenticated.
+    Holder,
+}
+
+impl DeletionRequester {
+    fn actor(self, target_user_id: Uuid) -> Uuid {
+        match self {
+            Self::Admin(admin_user_id) => admin_user_id,
+            Self::Holder => target_user_id,
+        }
+    }
+}
+
+/// Records an admin's refused deletion and returns the refusal.
+///
+/// A holder's is not recorded: the log is append-only and any account could
+/// fill it by asking again.
+async fn refuse_deletion(
+    transaction: Transaction<'_, Postgres>,
+    requester: DeletionRequester,
+    target_user_id: Uuid,
+    refusal: ApiError,
+) -> ApiError {
+    if let DeletionRequester::Admin(admin_user_id) = requester
+        && let Err(error) = audit_and_commit(
+            transaction,
+            admin_user_id,
+            Some(target_user_id),
+            AuditAction::AccountDeleted,
+            AuditResult::Rejected,
+        )
+        .await
+    {
+        return error;
+    }
+    refusal
+}
+
 pub async fn delete_account(
     State(state): State<AppState>,
     ApiPath(target_user_id): ApiPath<Uuid>,
@@ -449,41 +494,76 @@ pub async fn delete_account(
     .await
     .map_err(ApiError::Internal)?;
 
+    let requester = DeletionRequester::Admin(admin.user_id);
+
+    if !receipt_valid || admin.user_id == target_user_id {
+        let mut transaction = state
+            .db
+            .begin()
+            .await
+            .map_err(|error| ApiError::Internal(error.into()))?;
+        if fetch_locked_user(&mut transaction, target_user_id)
+            .await?
+            .is_none()
+        {
+            return Err(ApiError::NotFound);
+        }
+        let refusal = if receipt_valid {
+            ApiError::Conflict
+        } else {
+            ApiError::Unauthorized
+        };
+        return Err(refuse_deletion(transaction, requester, target_user_id, refusal).await);
+    }
+
+    match run_account_deletion(&state, requester, target_user_id).await {
+        Ok(()) => Ok(ApiResponse::ok(json!({}))),
+        // The admin screen lists the shared forms itself and knows this code.
+        Err(ApiError::LastAdmin | ApiError::SharedForms) => Err(ApiError::Conflict),
+        Err(error) => Err(error),
+    }
+}
+
+/// Deletes an account, its forms and their files.
+///
+/// Two transactions with object-store work between them: the first commits a
+/// barrier that ends every session and stops new forms, the last removes the
+/// rows. The caller has checked who is asking.
+pub async fn run_account_deletion(
+    state: &AppState,
+    requester: DeletionRequester,
+    target_user_id: Uuid,
+) -> Result<(), ApiError> {
+    let actor_user_id = requester.actor(target_user_id);
     let mut transaction = state
         .db
         .begin()
         .await
         .map_err(|error| ApiError::Internal(error.into()))?;
+    // Two admins deleting themselves at once would each count the other. Every
+    // admin row is locked first, in one order, so the second waits and counts
+    // again after the first is marked.
+    sqlx::query(
+        "SELECT id FROM users
+         WHERE instance_admin
+           AND EXISTS (SELECT 1 FROM users WHERE id = $1 AND instance_admin)
+         ORDER BY id
+         FOR UPDATE",
+    )
+    .bind(target_user_id)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
     let Some((instance_admin, _, deletion_started)) =
         fetch_locked_user(&mut transaction, target_user_id).await?
     else {
         return Err(ApiError::NotFound);
     };
 
-    if !receipt_valid {
-        audit_and_commit(
-            transaction,
-            admin.user_id,
-            Some(target_user_id),
-            AuditAction::AccountDeleted,
-            AuditResult::Rejected,
-        )
-        .await?;
-        return Err(ApiError::Unauthorized);
-    }
-
-    if admin.user_id == target_user_id
-        || (instance_admin && count_other_admins(&mut transaction, target_user_id).await? == 0)
-    {
-        audit_and_commit(
-            transaction,
-            admin.user_id,
-            Some(target_user_id),
-            AuditAction::AccountDeleted,
-            AuditResult::Rejected,
-        )
-        .await?;
-        return Err(ApiError::Conflict);
+    if instance_admin && count_other_admins(&mut transaction, target_user_id).await? == 0 {
+        return Err(
+            refuse_deletion(transaction, requester, target_user_id, ApiError::LastAdmin).await,
+        );
     }
 
     // Deleting the account removes its local subscription row and cannot
@@ -496,15 +576,13 @@ pub async fn delete_account(
         && crate::accounts::billing::quota::has_live_subscription(&mut transaction, target_user_id)
             .await?
     {
-        audit_and_commit(
+        return Err(refuse_deletion(
             transaction,
-            admin.user_id,
-            Some(target_user_id),
-            AuditAction::AccountDeleted,
-            AuditResult::Rejected,
+            requester,
+            target_user_id,
+            ApiError::ActiveSubscription,
         )
-        .await?;
-        return Err(ApiError::ActiveSubscription);
+        .await);
     }
 
     let owned_form_ids = sqlx::query_scalar::<_, Uuid>(
@@ -535,15 +613,13 @@ pub async fn delete_account(
         .await
         .map_err(|error| ApiError::Internal(error.into()))?;
         if shared_member_count > 0 {
-            audit_and_commit(
+            return Err(refuse_deletion(
                 transaction,
-                admin.user_id,
-                Some(target_user_id),
-                AuditAction::AccountDeleted,
-                AuditResult::Rejected,
+                requester,
+                target_user_id,
+                ApiError::SharedForms,
             )
-            .await?;
-            return Err(ApiError::Conflict);
+            .await);
         }
     }
 
@@ -555,13 +631,14 @@ pub async fn delete_account(
     // account whose deletion had begun, whatever happens after this point.
     audit_and_commit(
         transaction,
-        admin.user_id,
+        actor_user_id,
         Some(target_user_id),
         AuditAction::AccountDeletionStarted,
         AuditResult::Succeeded,
     )
     .await?;
 
+    let mut redis = state.redis.clone();
     if let Err(error) = session::revoke_all_for_user(&mut redis, target_user_id).await {
         tracing::warn!(
             user_id = %target_user_id,
@@ -571,8 +648,8 @@ pub async fn delete_account(
     }
 
     for form_id in owned_form_ids {
-        if let Err(error) = lifecycle::delete_owned_form(&state, form_id, target_user_id).await {
-            record_deletion_failure(&state, admin.user_id, target_user_id).await;
+        if let Err(error) = lifecycle::delete_owned_form(state, form_id, target_user_id).await {
+            record_deletion_failure(state, actor_user_id, target_user_id).await;
             return Err(error);
         }
     }
@@ -587,7 +664,7 @@ pub async fn delete_account(
         .is_none()
     {
         drop(transaction);
-        record_deletion_failure(&state, admin.user_id, target_user_id).await;
+        record_deletion_failure(state, actor_user_id, target_user_id).await;
         return Err(ApiError::NotFound);
     }
 
@@ -606,7 +683,7 @@ pub async fn delete_account(
     if still_owned > 0 {
         audit_and_commit(
             transaction,
-            admin.user_id,
+            actor_user_id,
             Some(target_user_id),
             AuditAction::AccountDeleted,
             AuditResult::Failed,
@@ -646,13 +723,13 @@ pub async fn delete_account(
 
     audit_and_commit(
         transaction,
-        admin.user_id,
+        actor_user_id,
         Some(target_user_id),
         AuditAction::AccountDeleted,
         AuditResult::Succeeded,
     )
     .await?;
-    Ok(ApiResponse::ok(json!({})))
+    Ok(())
 }
 
 #[cfg(test)]

@@ -575,6 +575,8 @@ api_integration_checks() {
   clear_rate_limits
   run "rust: auth integration" bash -c "cd '$API' && cargo test --test auth_test -- --test-threads=1"
   clear_rate_limits
+  run "rust: private accounts integration" bash -c "cd '$API' && cargo test --test code_account_test -- --test-threads=1"
+  clear_rate_limits
   run "rust: email verification integration" bash -c "cd '$API' && cargo test --test email_verify_test -- --test-threads=1"
   clear_rate_limits
   run "rust: totp integration" bash -c "cd '$API' && cargo test --test totp_test -- --test-threads=1"
