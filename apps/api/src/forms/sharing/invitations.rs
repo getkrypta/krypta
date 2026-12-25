@@ -237,6 +237,24 @@ async fn require_email_account(db: &PgPool, user_id: Uuid) -> Result<(), ApiErro
     }
 }
 
+/// Removes every email invitation on these forms, whatever its state, because
+/// their owner is, or is becoming, a private account: it may not hold other
+/// people's addresses, and a spent invitation holds one as an open one does.
+/// The caller holds the forms, and has not locked a `users` row yet.
+pub(crate) async fn delete_email_invitations(
+    transaction: &mut Transaction<'_, Postgres>,
+    form_ids: &[Uuid],
+) -> Result<(), ApiError> {
+    sqlx::query!(
+        "DELETE FROM form_invitations WHERE form_id = ANY($1) AND kind = 'email'",
+        form_ids,
+    )
+    .execute(&mut **transaction)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
+    Ok(())
+}
+
 pub(super) struct AcceptingAccount {
     pub sharing_key_version: Option<i16>,
 }

@@ -261,6 +261,68 @@ impl Suite {
         .unwrap();
     }
 
+    /// One open invitation sent through the API, and one in every state that is
+    /// over, each to an address of its own.
+    async fn invite_by_email(&self, owner: &Person, form_id: Uuid) {
+        let address = || format!("invited-{}@example.com", Uuid::now_v7());
+        let sent = self
+            .post(
+                owner,
+                &format!("forms/{form_id}/invitations"),
+                json!({ "invited_email": address(), "role": "viewer" }),
+            )
+            .await;
+        assert_eq!(sent.status(), 200);
+        for status in ["accepted", "revoked", "expired", "delivery_failed"] {
+            sqlx::query(
+                "INSERT INTO form_invitations (
+                     id, form_id, invited_email, role, status, expires_at, accepted_at
+                 ) VALUES ($1, $2, $3, 'viewer', $4, now(),
+                           CASE WHEN $4 = 'accepted' THEN now() END)",
+            )
+            .bind(Uuid::now_v7())
+            .bind(form_id)
+            .bind(address())
+            .bind(status)
+            .execute(&self.db)
+            .await
+            .unwrap();
+        }
+    }
+
+    async fn email_invitations(&self, form_id: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM form_invitations WHERE form_id = $1 AND kind = 'email'",
+        )
+        .bind(form_id)
+        .fetch_one(&self.db)
+        .await
+        .unwrap()
+    }
+
+    /// An instance admin, signed in with a second factor as the guard wants.
+    async fn admin(&self) -> Person {
+        let admin = self.with_email().await;
+        let totp = common::enrol_totp(&self.base, &admin.client).await;
+        let email: String = sqlx::query_scalar(
+            "UPDATE users SET instance_admin = TRUE WHERE id = $1 RETURNING email::text",
+        )
+        .bind(admin.id)
+        .fetch_one(&self.db)
+        .await
+        .unwrap();
+        let verifier = common::auth_verifier(&email, common::TEST_PASSWORD);
+        let body = json!({ "email": email, "verifier": verifier });
+        let login = data(self.post(&admin, "auth/login", body).await).await;
+        let body = json!({
+            "pending_token": login["pending_token"],
+            "code": common::code_from_next_step(&totp).await,
+        });
+        let verified = self.post(&admin, "auth/2fa/verify", body).await;
+        assert_eq!(verified.status(), 200);
+        admin
+    }
+
     async fn opens_form(&self, person: &Person, form_id: Uuid) -> bool {
         person
             .client
@@ -761,6 +823,43 @@ async fn a_transfer_ends_links_and_removes_members_still_waiting_on_one() {
         suite.accept(&guest, form_id, &again.token).await.status(),
         200
     );
+}
+
+/// A private account does not hold other people's addresses, so a form it is
+/// given arrives without the ones its last owner invited.
+#[tokio::test]
+async fn a_form_given_to_a_private_account_loses_its_email_invitations() {
+    let suite = suite().await;
+    let owner = suite.with_email().await;
+    let private = suite.private().await;
+    let by_email = suite.with_email().await;
+    let admin = suite.admin().await;
+
+    let mut left = Vec::new();
+    for by_admin in [false, true] {
+        for successor in [&private, &by_email] {
+            let form_id = suite.form(&owner).await;
+            suite.add_active_editor(form_id, successor).await;
+            suite.invite_by_email(&owner, form_id).await;
+            assert_eq!(suite.email_invitations(form_id).await, 5);
+            let (member_id, _) = suite.membership(form_id, successor.id).await.unwrap();
+            let (caller, path) = if by_admin {
+                (&admin, format!("admin/forms/{form_id}/transfer"))
+            } else {
+                (&owner, format!("forms/{form_id}/transfer-ownership"))
+            };
+            let body = json!({ "member_id": member_id });
+            assert_eq!(suite.post(caller, &path, body).await.status(), 200);
+            left.push(suite.email_invitations(form_id).await);
+        }
+    }
+    sqlx::query("UPDATE users SET instance_admin = FALSE WHERE id = $1")
+        .bind(admin.id)
+        .execute(&suite.db)
+        .await
+        .unwrap();
+    // An email account keeps them, as before.
+    assert_eq!(left, [0, 5, 0, 5]);
 }
 
 #[tokio::test]

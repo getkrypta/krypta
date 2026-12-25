@@ -160,6 +160,9 @@ to function at all, and pretending otherwise would be dishonest:
   server cannot read is a limit it cannot enforce.
 - Whether a form is accepting responses, and who collaborates on it in what
   role.
+- The address each email invitation was sent to. A private account cannot send
+  one, and a form handed over to a private account loses all of those its
+  previous owner sent.
 - Whether a form asks for a password, and how many times that password has
   been set, changed or removed. The password itself never reaches the server
   (see "Password-locked forms" below).

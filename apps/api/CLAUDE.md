@@ -756,6 +756,9 @@ common, only a helper and a base64 constant. It is now, under
   not proof: the proof is the owner's browser checking the tag. A transfer
   ends pending links and removes members still waiting on one, because only
   the account key that made a link can check its tag.
+- **A private account holds nobody's address, so a form it is given loses its
+  email invitations**, in every state, since a spent one still names somebody
+  (`delete_email_invitations`, called by `apply_ownership_transfer`).
 - **Lock order: the form, then its members and invitations, then `users`.**
   Accepting takes `users` last (`lock_accepting_account`), so an account being
   deleted or swept is waited for and then refused. The hourly cleanup holds
