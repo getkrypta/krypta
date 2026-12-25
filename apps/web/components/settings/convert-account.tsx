@@ -102,6 +102,7 @@ export function ConvertAccountPanel({ onSignedOut }: ConvertAccountPanelProps) {
         emailCode: emailCode.trim(),
         newCode,
         accountKey,
+        mayBeConverted: uncertain,
       })
       switch (outcome.status) {
         case "uncertain":
@@ -109,6 +110,7 @@ export function ConvertAccountPanel({ onSignedOut }: ConvertAccountPanelProps) {
           setError(t("account.convert.uncertain"))
           return
         case "refused":
+          setUncertain(false)
           setError(describeConversionError(outcome.error, t, language))
           return
         case "converted_signed_out":
@@ -293,6 +295,7 @@ export function ConvertAccountPanel({ onSignedOut }: ConvertAccountPanelProps) {
           <li>{t("account.convert.remainsMail")}</li>
           <li>{t("account.convert.remainsStripe")}</li>
           <li>{t("account.convert.remainsPeople")}</li>
+          <li>{t("account.convert.remainsDevices")}</li>
           <li>{t("account.convert.remainsId")}</li>
         </ul>
         <p className="mt-3">{t("account.convert.atRisk")}</p>

@@ -35,8 +35,9 @@ import { appTranslator } from "./app-translator"
 
 const refusal = (code: string) => new ApiClientError(code, "server text")
 const account = { email: "a@example.com", password: "a password" }
-const finish = () =>
+const finish = (mayBeConverted = false) =>
   finishConversion({
+    mayBeConverted,
     emailCode: "123456",
     newCode: "THE-NEW-CODE",
     accountKey: "account-key",
@@ -127,6 +128,22 @@ describe("finishing a conversion", () => {
       mocks.loginWithCodeVerifier.mockRejectedValueOnce(answer)
       expect(await finish()).toEqual({ status: "uncertain" })
     }
+  })
+
+  it("does not call the emailed code wrong once an answer was lost", async () => {
+    const error = refusal("email_code_rejected")
+    mocks.apiFetch.mockRejectedValue(error)
+    mocks.loginWithCodeVerifier.mockResolvedValueOnce({
+      user_id: "id",
+      wrapped_account_key: "stored",
+    })
+    expect(await finish(true)).toEqual({
+      status: "converted",
+      wrappedAccountKey: "stored",
+    })
+
+    mocks.loginWithCodeVerifier.mockRejectedValueOnce(refusal("unauthorized"))
+    expect(await finish(true)).toEqual({ status: "refused", error })
   })
 
   it("reports an ended session when the new code does not work either", async () => {

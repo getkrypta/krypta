@@ -122,7 +122,7 @@ export const PRIVACY: LocalizedDoc = {
           },
           {
             kind: "text",
-            text: "You can delete your account yourself in settings. That deletes your forms with their responses and files, and the encrypted material only that account holds. If you own a form other people work on, you transfer or delete it first. You can also write to us at {email}. A private account that owns or shares no form, has no passkey and has no subscription is removed once it is 90 days old.",
+            text: "You can delete your account yourself in settings. That deletes your forms with their responses and files, and the encrypted material only that account holds. If you own a form other people work on, you transfer or delete it first. You can also write to us at {email}. A private account that never had a form, a shared form, a passkey or a payment is removed once it is 90 days old.",
           },
         ],
       },
@@ -269,7 +269,7 @@ export const PRIVACY: LocalizedDoc = {
           },
           {
             kind: "text",
-            text: "يمكنك حذف حسابك بنفسك من الإعدادات. يؤدي ذلك إلى حذف نماذجك وردودها وملفاتها، والمواد المشفرة التي يحتفظ بها ذلك الحساب وحده. وإن كنت تملك نموذجًا يعمل عليه آخرون، فعليك أن تنقل ملكيته أو تحذفه أولًا. ويمكنك أيضًا مراسلتنا على {email}. ويُزال الحساب الخاص بعد 90 يومًا من إنشائه إذا كان لا يملك نموذجًا ولا يشارك في نموذج، وليس له مفتاح مرور ولا اشتراك.",
+            text: "يمكنك حذف حسابك بنفسك من الإعدادات. يؤدي ذلك إلى حذف نماذجك وردودها وملفاتها، والمواد المشفرة التي يحتفظ بها ذلك الحساب وحده. وإن كنت تملك نموذجًا يعمل عليه آخرون، فعليك أن تنقل ملكيته أو تحذفه أولًا. ويمكنك أيضًا مراسلتنا على {email}. ويُزال الحساب الخاص بعد 90 يومًا من إنشائه إذا لم يكن له قط نموذج ولا نموذج مشترك ولا مفتاح مرور ولا دفعة.",
           },
         ],
       },

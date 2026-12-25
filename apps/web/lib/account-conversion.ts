@@ -65,6 +65,8 @@ export async function finishConversion(input: {
   emailCode: string
   newCode: string
   accountKey: string
+  /** An earlier try got no answer, so a refusal of this one proves nothing. */
+  mayBeConverted: boolean
 }): Promise<ConversionOutcome> {
   const { verifier, unlockKey } = await openAccountCode(input.newCode)
   try {
@@ -88,6 +90,7 @@ export async function finishConversion(input: {
     // An ended session is not a plain refusal: a conversion whose answer was
     // lost ends the session too, so trying again is answered this way.
     const settled =
+      !input.mayBeConverted &&
       refusal !== null &&
       refusal.code !== "internal_error" &&
       refusal.code !== "unauthorized"
@@ -114,7 +117,11 @@ async function askWhetherTheCodeWorks(
       error instanceof ApiClientError && error.code === "unauthorized"
     // Only when the first answer was a refusal as well: a request whose answer
     // was lost may still be running.
-    if (codeIsUnknown && refusal?.code === "unauthorized") {
+    if (
+      codeIsUnknown &&
+      refusal !== null &&
+      refusal.code !== "internal_error"
+    ) {
       return { status: "refused", error: refusal }
     }
     return { status: "uncertain" }

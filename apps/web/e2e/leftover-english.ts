@@ -10,7 +10,7 @@ import { expect } from "@playwright/test"
 // Words that are the same in both languages: the brands, formats, the literal
 // the delete box asks for, and a language written in its own language.
 const ALLOWED =
-  /\b(krypta|GitHub|CSV|DELETE|QR|hex|URL|KEM|English|Markdown|docker compose)\b/g
+  /\b(krypta|GitHub|Stripe|CSV|DELETE|QR|hex|URL|KEM|English|Markdown|docker compose)\b/g
 
 export async function leftoverEnglish(
   page: Page,

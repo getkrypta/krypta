@@ -219,6 +219,10 @@ What it cannot remove:
   script keeps local copies 14 days by default, and copies in a bucket for as
   long as the bucket is set to), and what the database keeps on disk until it
   is overwritten.
+- The name on passkeys enrolled before, which the device or password manager
+  keeps and which is the old address, and the address the command-line client
+  saved on a machine still signed in with it. Removing those passkeys and
+  adding them again, and `krypta logout`, clear them.
 - What others hold: the mail provider's records, Stripe's if the account ever
   paid, and anyone who already saw the address as a collaborator.
 - The ids of the account, its passkeys and its form memberships, which show
