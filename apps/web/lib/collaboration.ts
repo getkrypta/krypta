@@ -17,6 +17,9 @@ export interface CollaborationMember {
 
 export interface CollaborationInvitation {
   id: string
+  kind: "email" | "link"
+  /** What the owner's browser makes the same link again from. */
+  link_nonce: string | null
   /** Null for an invitation by link, which names nobody. */
   invited_email: string | null
   role: CollaboratorRole
@@ -74,8 +77,11 @@ export function parseCollaboration(value: unknown): CollaborationData {
       if (
         !isRecord(invitation) ||
         typeof invitation.id !== "string" ||
-        (invitation.invited_email !== null &&
-          typeof invitation.invited_email !== "string") ||
+        (invitation.kind === "link"
+          ? invitation.invited_email !== null ||
+            typeof invitation.link_nonce !== "string"
+          : invitation.kind !== "email" ||
+            typeof invitation.invited_email !== "string") ||
         !isCollaboratorRole(invitation.role) ||
         (invitation.status !== "sending" &&
           invitation.status !== "pending" &&

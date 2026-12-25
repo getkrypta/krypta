@@ -4,6 +4,9 @@ import {
   acceptanceViewState,
   currentInvitationViewState,
   invitationErrorViewState,
+  isLinkFinished,
+  linkErrorViewState,
+  linkPreviewViewState,
   forgetInvitationKey,
   recallInvitationKey,
   rememberInvitationKey,
@@ -23,7 +26,10 @@ describe("takeInvitationLink", () => {
 
     expect(link).toEqual({
       token: "opaque+value",
-      key: { formId: "0198e904-aa65-4bd1-a2d2-b734286d8f72", keyFingerprint: "key-fingerprint" },
+      key: {
+        formId: "0198e904-aa65-4bd1-a2d2-b734286d8f72",
+        keyFingerprint: "key-fingerprint",
+      },
     })
     expect(events).toEqual(["cleared", "returned"])
     expect(replace).toHaveBeenCalledWith(null, "", "/invitations/accept")
@@ -77,7 +83,10 @@ describe("the invitation key across sign-in", () => {
     }
   }
 
-  const key = { formId: "0198e904-aa65-4bd1-a2d2-b734286d8f72", keyFingerprint: "second" }
+  const key = {
+    formId: "0198e904-aa65-4bd1-a2d2-b734286d8f72",
+    keyFingerprint: "second",
+  }
 
   it("keeps the latest link's key and forgets it when asked", () => {
     const storage = memoryStorage()
@@ -97,7 +106,10 @@ describe("the invitation key across sign-in", () => {
 
   it("recalls nothing from a stored value that is not a key", () => {
     const storage = memoryStorage()
-    storage.setItem("krypta:invitation-key", '{"formId":"x","keyFingerprint":"y"}')
+    storage.setItem(
+      "krypta:invitation-key",
+      '{"formId":"x","keyFingerprint":"y"}'
+    )
     expect(recallInvitationKey(storage)).toBeNull()
   })
 })
@@ -184,5 +196,62 @@ describe("invitation view-state mapping", () => {
     expect(
       invitationErrorViewState(new ApiClientError("not_found", "secret"))
     ).toEqual({ kind: "invalid" })
+  })
+})
+
+describe("a link the owner copied", () => {
+  const secret = "s".repeat(43)
+  const pk = "p".repeat(43)
+  const form = "0198e904-aa65-4bd1-a2d2-b734286d8f72"
+
+  it("is read whole, and only after the address bar is cleared", () => {
+    const replace = vi.fn()
+    expect(
+      takeInvitationLink(
+        `#invite=${secret}&form=${form.toUpperCase()}&pk=${pk}`,
+        replace
+      )
+    ).toEqual({ secret, formId: form, keyFingerprint: pk })
+    expect(replace).toHaveBeenCalledExactlyOnceWith(
+      null,
+      "",
+      "/invitations/accept"
+    )
+  })
+
+  it.each([
+    ["no fingerprint", `#invite=${secret}&form=${form}`],
+    ["an empty fingerprint", `#invite=${secret}&form=${form}&pk=`],
+    ["no form", `#invite=${secret}&pk=${pk}`],
+    ["a form that is not an id", `#invite=${secret}&form=x&pk=${pk}`],
+    ["a short secret", `#invite=abc&form=${form}&pk=${pk}`],
+    ["two secrets", `#invite=${secret}&invite=${secret}&form=${form}&pk=${pk}`],
+    ["an emailed token too", `#invite=${secret}&token=t&form=${form}&pk=${pk}`],
+  ])("is refused with %s, and still cleared", (_name, fragment) => {
+    const replace = vi.fn()
+    expect(takeInvitationLink(fragment, replace)).toBeNull()
+    expect(replace).toHaveBeenCalledOnce()
+  })
+
+  it("shows only a role a link can carry", () => {
+    expect(linkPreviewViewState({ role: "viewer" })).toEqual({
+      kind: "link_ready",
+      role: "viewer",
+    })
+    for (const value of [null, {}, { role: "owner" }]) {
+      expect(linkPreviewViewState(value).kind).toBe("link_retry")
+    }
+  })
+
+  it("is kept for another try unless the server is done with it", () => {
+    const finished = (code: string) =>
+      isLinkFinished(linkErrorViewState(new ApiClientError(code, "x")))
+    expect(finished("not_found")).toBe(true)
+    expect(finished("conflict")).toBe(true)
+    expect(finished("unauthorized")).toBe(false)
+    expect(finished("rate_limited")).toBe(false)
+    expect(isLinkFinished(linkErrorViewState(new TypeError("offline")))).toBe(
+      false
+    )
   })
 })

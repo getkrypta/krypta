@@ -5,7 +5,9 @@ import {
 } from "@krypta/crypto"
 import type { AccountSharingMaterial } from "./account-sharing-key"
 import { apiFetch } from "./api"
+import type { CollaboratorRole } from "./collaboration"
 import { openMemberGrant } from "./form-grants"
+import { linkAcceptanceVerifies } from "./link-invitations"
 
 interface ProvisioningWireItem {
   form_id: string
@@ -16,7 +18,13 @@ interface ProvisioningWireItem {
   owner_encrypted_form_private_key: string
   /** Null for a private account, which no approval tag can name. */
   member_email: string | null
+  /** What to call a private account; null for one with an address. */
+  short_name: string | null
+  role: CollaboratorRole
   approval_tag: string | null
+  /** Both set for a member who came by a link, in place of an approval tag. */
+  link_nonce: string | null
+  accept_tag: string | null
   /** The owner's own pin, present when the owner holds a sealed grant. */
   owner_key_pin: string | null
 }
@@ -32,6 +40,23 @@ interface ProvisioningWireResponse {
  */
 export type ProvisioningFailure = "failed" | "unapproved"
 
+/**
+ * Someone who used one of this owner's links and is waiting for keys. The
+ * names and the role are what the server says. Only the key is proven, and
+ * only while `status` is `confirm`.
+ */
+export interface LinkMember {
+  status: "confirm" | "unapproved"
+  formId: string
+  memberId: string
+  email: string | null
+  shortName: string | null
+  role: CollaboratorRole
+  item: ProvisioningWireItem
+}
+
+type LinkMemberHandler = (member: LinkMember) => void
+
 type ProvisioningFailureHandler = (reason: ProvisioningFailure) => void
 
 function reportItemFailure(
@@ -45,10 +70,79 @@ function reportItemFailure(
   }
 }
 
+function openOwnerGrant(
+  item: ProvisioningWireItem,
+  accountKey: string,
+  sharingMaterial: AccountSharingMaterial
+): { formDataKey: string; formPrivateKey: string } {
+  return openMemberGrant(
+    {
+      membership_state: "active",
+      key_scheme: item.owner_key_scheme,
+      encrypted_form_data_key: item.owner_encrypted_form_data_key,
+      encrypted_form_private_key: item.owner_encrypted_form_private_key,
+      key_pin: item.owner_key_pin,
+    },
+    accountKey,
+    sharingMaterial,
+    item.form_id
+  )
+}
+
+async function sealKeysToMember(
+  item: ProvisioningWireItem,
+  keys: { formDataKey: string; formPrivateKey: string },
+  confirmation: { accept_tag?: string } = {}
+): Promise<void> {
+  const sealedGrant = sealFormGrant(
+    keys.formDataKey,
+    keys.formPrivateKey,
+    item.recipient_sharing_public_key
+  )
+  await apiFetch<{ membership_state: "active" }>(
+    `/forms/${item.form_id}/members/${item.member_id}/key-grant`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        recipient_sharing_public_key: item.recipient_sharing_public_key,
+        encrypted_form_data_key: sealedGrant.encryptedFormDataKey,
+        encrypted_form_private_key: sealedGrant.encryptedFormPrivateKey,
+        ...confirmation,
+      }),
+    }
+  )
+}
+
+// Either field is enough. A member with only one of them, or with an approval
+// tag as well, still gets the stricter path. Loose, because an API from before
+// links leaves both out.
+function cameByLink(item: ProvisioningWireItem): boolean {
+  return item.link_nonce != null || item.accept_tag != null
+}
+
+function acceptanceVerifies(
+  item: ProvisioningWireItem,
+  accountKey: string
+): boolean {
+  return linkAcceptanceVerifies(accountKey, {
+    formId: item.form_id,
+    linkNonce: item.link_nonce,
+    acceptTag: item.accept_tag,
+    recipientPublicKey: item.recipient_sharing_public_key,
+  })
+}
+
+/**
+ * Hands keys to every waiting member the owner approved by address, and passes
+ * each one who came by a link to `onLinkMember`. A link member never gets keys
+ * here, however good their tag: the tag proves they held the link, and only
+ * the owner can say whether they are who it was meant for.
+ */
 export async function provisionPendingMembers(
   accountKey: string,
   sharingMaterial: AccountSharingMaterial,
-  onItemFailure?: ProvisioningFailureHandler
+  onItemFailure?: ProvisioningFailureHandler,
+  onLinkMember?: LinkMemberHandler
 ): Promise<number> {
   const { items } = await apiFetch<ProvisioningWireResponse>(
     "/sharing/provisioning"
@@ -57,18 +151,21 @@ export async function provisionPendingMembers(
 
   for (const item of items) {
     try {
-      const { formDataKey, formPrivateKey } = openMemberGrant(
-        {
-          membership_state: "active",
-          key_scheme: item.owner_key_scheme,
-          encrypted_form_data_key: item.owner_encrypted_form_data_key,
-          encrypted_form_private_key: item.owner_encrypted_form_private_key,
-          key_pin: item.owner_key_pin,
-        },
-        accountKey,
-        sharingMaterial,
-        item.form_id
-      )
+      if (cameByLink(item)) {
+        onLinkMember?.({
+          status: acceptanceVerifies(item, accountKey)
+            ? "confirm"
+            : "unapproved",
+          formId: item.form_id,
+          memberId: item.member_id,
+          email: item.member_email,
+          shortName: item.short_name,
+          role: item.role,
+          item,
+        })
+        continue
+      }
+      const keys = openOwnerGrant(item, accountKey, sharingMaterial)
       // The server builds this list, and anyone able to write its tables could
       // add a member of their own to it. Keys go only to an address this form's
       // owner approved, with a tag made under a key the server never holds.
@@ -82,7 +179,7 @@ export async function provisionPendingMembers(
         item.member_email === null ||
         !matchesMemberApprovalTag(
           item.approval_tag,
-          formPrivateKey,
+          keys.formPrivateKey,
           item.form_id,
           item.member_email
         )
@@ -90,23 +187,7 @@ export async function provisionPendingMembers(
         reportItemFailure(onItemFailure, "unapproved")
         continue
       }
-      const sealedGrant = sealFormGrant(
-        formDataKey,
-        formPrivateKey,
-        item.recipient_sharing_public_key
-      )
-
-      await apiFetch<{ membership_state: "active" }>(
-        `/forms/${item.form_id}/members/${item.member_id}/key-grant`,
-        {
-          method: "PUT",
-          body: JSON.stringify({
-            recipient_sharing_public_key: item.recipient_sharing_public_key,
-            encrypted_form_data_key: sealedGrant.encryptedFormDataKey,
-            encrypted_form_private_key: sealedGrant.encryptedFormPrivateKey,
-          }),
-        }
-      )
+      await sealKeysToMember(item, keys)
       activated += 1
     } catch {
       reportItemFailure(onItemFailure, "failed")
@@ -114,4 +195,34 @@ export async function provisionPendingMembers(
   }
 
   return activated
+}
+
+/**
+ * Seals the form's keys to a link member, once the owner has said yes.
+ *
+ * It works from the item the owner was asked about and never reads the list
+ * again, and it checks the tag again itself, so the key the tag vouches for
+ * and the key sealed to are one value.
+ */
+export async function giveLinkMemberAccess(
+  { item }: LinkMember,
+  accountKey: string,
+  sharingMaterial: AccountSharingMaterial
+): Promise<void> {
+  if (item.accept_tag === null || !acceptanceVerifies(item, accountKey)) {
+    throw new Error("Link acceptance does not verify")
+  }
+  await sealKeysToMember(
+    item,
+    openOwnerGrant(item, accountKey, sharingMaterial),
+    { accept_tag: item.accept_tag }
+  )
+}
+
+/** Turns a waiting link member away. Their link stays used. */
+export async function declineLinkMember({
+  formId,
+  memberId,
+}: LinkMember): Promise<void> {
+  await apiFetch(`/forms/${formId}/members/${memberId}`, { method: "DELETE" })
 }

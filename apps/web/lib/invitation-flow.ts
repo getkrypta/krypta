@@ -11,6 +11,16 @@ export type InvitationViewState =
   | { kind: "active"; formId: string }
   | { kind: "wrong_account" }
   | { kind: "invalid" }
+  | LinkViewState
+
+/** The screens only an invitation by link has. */
+export type LinkViewState =
+  | { kind: "link_signed_out" }
+  | { kind: "link_ready"; role: InvitationRole }
+  | { kind: "link_awaiting_owner" }
+  | { kind: "link_already_member" }
+  | { kind: "link_unavailable" }
+  | { kind: "link_retry"; reason: "rate_limited" | "failed" }
 
 // Any UUID version, deliberately. This check exists to reject a value that is
 // not an id at all before it is interpolated into a dashboard URL, not to
@@ -49,10 +59,37 @@ export interface InvitationLink {
   key: InvitationKey | null
 }
 
+/**
+ * What a link the owner copied carries. All three are required: with no
+ * fingerprint there would be nothing to pin the form's key to.
+ */
+export interface LinkInvitation extends InvitationKey {
+  secret: string
+}
+
+// 32 bytes as unpadded base64url.
+const KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/
+
+function linkInvitationFrom(params: URLSearchParams): LinkInvitation | null {
+  const secret = params.get("invite") ?? ""
+  // Lower case, as the owner's browser wrote it into the secret and the tag.
+  const formId = (params.get("form") ?? "").toLowerCase()
+  const keyFingerprint = params.get("pk") ?? ""
+  if (
+    [...params.keys()].sort().join() !== "form,invite,pk" ||
+    !KEY_PATTERN.test(secret) ||
+    !UUID_PATTERN.test(formId) ||
+    !KEY_PATTERN.test(keyFingerprint)
+  ) {
+    return null
+  }
+  return { secret, formId, keyFingerprint }
+}
+
 export function takeInvitationLink(
   fragment: string,
   replaceState: ReplaceState
-): InvitationLink | null {
+): InvitationLink | LinkInvitation | null {
   if (fragment.length === 0) return null
 
   const params = new URLSearchParams(
@@ -63,6 +100,8 @@ export function takeInvitationLink(
   // Clear the entire fragment before the caller can start any asynchronous
   // work. This also removes malformed fragments rather than reflecting them.
   replaceState(null, "", "/invitations/accept")
+
+  if (params.has("invite")) return linkInvitationFrom(params)
 
   const names = entries.map(([name]) => name)
   const token = params.get("token")
@@ -178,4 +217,38 @@ export function invitationErrorViewState(error: unknown): InvitationViewState {
     if (error.code === "wrong_account") return { kind: "wrong_account" }
   }
   return { kind: "invalid" }
+}
+
+export function linkPreviewViewState(value: unknown): InvitationViewState {
+  const role =
+    typeof value === "object" && value !== null && "role" in value
+      ? value.role
+      : null
+  return role === "editor" || role === "viewer"
+    ? { kind: "link_ready", role }
+    : { kind: "link_retry", reason: "failed" }
+}
+
+export function linkErrorViewState(error: unknown): LinkViewState {
+  switch (error instanceof ApiClientError ? error.code : null) {
+    case "unauthorized":
+      return { kind: "link_signed_out" }
+    case "conflict":
+      return { kind: "link_already_member" }
+    case "not_found":
+      return { kind: "link_unavailable" }
+    case "rate_limited":
+      return { kind: "link_retry", reason: "rate_limited" }
+    default:
+      return { kind: "link_retry", reason: "failed" }
+  }
+}
+
+/** Whether there is nothing more this browser could use the link for. */
+export function isLinkFinished(view: InvitationViewState): boolean {
+  return (
+    view.kind === "link_awaiting_owner" ||
+    view.kind === "link_already_member" ||
+    view.kind === "link_unavailable"
+  )
 }
