@@ -12,7 +12,6 @@ use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::Row;
-use std::net::IpAddr;
 use time::Duration;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -25,7 +24,7 @@ use crate::{
     accounts::password,
     accounts::session,
     accounts::totp,
-    client_ip::ClientIp,
+    client_ip::{ClientIp, SourceId},
     error::{ApiError, ApiJson, ApiResponse, ApiResult},
     mail, rate_limit,
     state::AppState,
@@ -560,13 +559,13 @@ pub struct ReauthenticateBody {
 
 async fn check_reauthentication_rate_limit(
     redis: &mut redis::aio::ConnectionManager,
-    ip: IpAddr,
+    source: SourceId,
     user_id: Uuid,
     max_attempts: u32,
 ) -> anyhow::Result<bool> {
     rate_limit::check_rate_limit(
         redis,
-        &format!("reauthenticate:{ip}:{user_id}"),
+        &format!("reauthenticate:{source}:{user_id}"),
         max_attempts,
         60,
     )
@@ -578,8 +577,8 @@ async fn check_reauthentication_rate_limit(
 /// a limiter keyed on the raw string would hand an attacker a fresh counter per
 /// capitalisation, which for a fifteen-letter address is tens of thousands of
 /// counters against one account from one IP.
-pub(super) fn login_rate_limit_key(ip: IpAddr, email: &str) -> String {
-    format!("login:{ip}:{}", hashed_login_address(email))
+pub(super) fn login_rate_limit_key(source: SourceId, email: &str) -> String {
+    format!("login:{source}:{}", hashed_login_address(email))
 }
 
 /// The same address with no source in the key, so every source shares it.
@@ -1294,16 +1293,28 @@ mod tests {
     use redis::aio::ConnectionManager;
     use sqlx::PgPool;
 
+    /// One hasher for the whole module, so an address is the same source in
+    /// every call, as it is within one running API.
+    fn source(ip: &str) -> SourceId {
+        static HASHER: std::sync::LazyLock<crate::client_ip::SourceHasher> =
+            std::sync::LazyLock::new(crate::client_ip::SourceHasher::random);
+        HASHER.source_id(ip.parse().unwrap())
+    }
+
     #[test]
     fn the_login_limiter_does_not_hand_out_a_counter_per_capitalisation() {
-        let ip: IpAddr = "203.0.113.7".parse().unwrap();
-        let canonical = login_rate_limit_key(ip, "alice@example.com");
+        let elsewhere = source("203.0.113.8");
+        let source = source("203.0.113.7");
+        let canonical = login_rate_limit_key(source, "alice@example.com");
 
-        assert_eq!(login_rate_limit_key(ip, "Alice@Example.com"), canonical);
-        assert_eq!(login_rate_limit_key(ip, "  alice@example.com "), canonical);
-        assert_ne!(login_rate_limit_key(ip, "bob@example.com"), canonical);
+        assert_eq!(login_rate_limit_key(source, "Alice@Example.com"), canonical);
+        assert_eq!(
+            login_rate_limit_key(source, "  alice@example.com "),
+            canonical
+        );
+        assert_ne!(login_rate_limit_key(source, "bob@example.com"), canonical);
         assert_ne!(
-            login_rate_limit_key("203.0.113.8".parse().unwrap(), "alice@example.com"),
+            login_rate_limit_key(elsewhere, "alice@example.com"),
             canonical
         );
         assert!(
@@ -1453,7 +1464,7 @@ mod tests {
     ) -> bool {
         check_login_rate_limits(
             redis,
-            &login_rate_limit_key(ip.parse().unwrap(), email),
+            &login_rate_limit_key(source(ip), email),
             &hourly_login_budget_key(email, Some(Uuid::now_v7()), None),
             limits,
         )
@@ -1554,7 +1565,7 @@ mod tests {
         assert!(
             check_login_rate_limits(
                 &mut redis,
-                &login_rate_limit_key("198.51.100.7".parse().unwrap(), &email),
+                &login_rate_limit_key(source("198.51.100.7"), &email),
                 &hourly_login_budget_key(&email, Some(account), Some(&owners_browser)),
                 &TWO_AN_HOUR,
             )
@@ -1567,20 +1578,20 @@ mod tests {
     async fn reauthentication_rate_limit_is_scoped_and_enforced_per_user_and_ip() {
         let mut redis = test_redis().await;
         let user_id = Uuid::now_v7();
-        let address = "127.0.0.77".parse().unwrap();
+        let source = source("127.0.0.77");
 
         assert!(
-            check_reauthentication_rate_limit(&mut redis, address, user_id, 1)
+            check_reauthentication_rate_limit(&mut redis, source, user_id, 1)
                 .await
                 .unwrap()
         );
         assert!(
-            !check_reauthentication_rate_limit(&mut redis, address, user_id, 1)
+            !check_reauthentication_rate_limit(&mut redis, source, user_id, 1)
                 .await
                 .unwrap()
         );
         assert!(
-            check_reauthentication_rate_limit(&mut redis, address, Uuid::now_v7(), 1)
+            check_reauthentication_rate_limit(&mut redis, source, Uuid::now_v7(), 1)
                 .await
                 .unwrap(),
             "one account's failures must not consume another account's allowance"

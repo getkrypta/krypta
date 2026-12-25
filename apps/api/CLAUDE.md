@@ -1205,14 +1205,24 @@ file does not pass `TRUSTED_PROXY_CIDRS` through at all: an earlier version
 told operators to set it to the proxy subnet, and passing it on would keep
 that subnet trusted on every installation that once did.
 
-**A limit counts a source, and an IPv6 source is its /64.** `ClientIp` hands
-handlers `rate_limit_source` of the resolved address, never the full IPv6
+**A limit counts a source, and an IPv6 source is its /64.** `ClientIp` hashes
+`rate_limit_source` of the resolved address, never the full IPv6
 address: a host is normally routed a whole /64 and can use a fresh address
 per request, so keyed on the address one machine held 2^64 budgets, login
 guesses against one account included. A mapped IPv4 address is unwrapped
 first, or a dual-stack listener would put every IPv4 client in one bucket.
 Do not key a limit on `ConnectInfo` or the resolved address to "get the
 real one back".
+
+**No handler sees the address.** `ClientIp` holds a `SourceId`, keyed BLAKE2b
+under `AppState::source_hasher`, whose key is random per process. Rate limit
+keys pair the source with form ids and account ids, and Redis writes them to
+disk, so an address there would record who owns which form. An unkeyed hash
+would not do: every IPv4 address can be tried. Never store or log the key, and
+do not make it a setting so that counters survive a restart, since a key on
+disk beside the counters undoes this. A test cannot compute its own counter's
+name, so the suites clear counters by pattern. Traefik's `accessLog` is absent
+for the same reason.
 
 ## Quizzes
 

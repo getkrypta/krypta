@@ -174,6 +174,7 @@ async fn main() -> anyhow::Result<()> {
         config: config.clone(),
         readiness: health::readiness::ReadinessCache::new(),
         trusted_proxy_addresses,
+        source_hasher: client_ip::SourceHasher::random(),
     };
 
     // The browser origins allowed to call this API come from configuration

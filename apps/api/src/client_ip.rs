@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::fmt;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
@@ -6,6 +7,10 @@ use std::time::Duration;
 use axum::{
     extract::{ConnectInfo, FromRequestParts},
     http::request::Parts,
+};
+use blake2::{
+    Blake2bMac,
+    digest::{KeyInit, Mac, consts::U16},
 };
 use ipnet::IpNet;
 
@@ -32,8 +37,51 @@ use crate::{error::ApiError, state::AppState};
  * source. An IPv6 host is normally handed a whole /64 and can pick any address
  * in it per request, so keyed on the full address one machine held 2^64
  * budgets; it is keyed on its /64 instead. See `rate_limit_source`.
+ *
+ * Handlers never see the address itself. The limiter's keys sit in Redis beside
+ * form ids and account ids, and Redis writes them to disk, so an address there
+ * would record who opened or owns which form. They get a `SourceId` instead.
  */
-pub struct ClientIp(pub IpAddr);
+pub struct ClientIp(pub SourceId);
+
+/// Stands for one source in a rate limit key. Equal sources give equal ids for
+/// as long as this process runs, and nothing written to disk leads back from an
+/// id to an address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SourceId([u8; 16]);
+
+impl fmt::Display for SourceId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.iter().try_for_each(|byte| write!(f, "{byte:02x}"))
+    }
+}
+
+/// Turns an address into its `SourceId` with keyed BLAKE2b.
+///
+/// The key is what makes this one-way: there are few enough IPv4 addresses to
+/// hash them all, so an unkeyed hash is undone by trying each. It is random per
+/// process and never stored or logged. The price is that a restart starts every
+/// per-source counter again, and two API processes would count separately.
+#[derive(Clone)]
+pub struct SourceHasher(Arc<[u8; 32]>);
+
+impl SourceHasher {
+    pub fn random() -> Self {
+        let mut key = [0u8; 32];
+        rand::fill(&mut key);
+        Self(Arc::new(key))
+    }
+
+    pub fn source_id(&self, address: IpAddr) -> SourceId {
+        let mut mac = <Blake2bMac<U16> as KeyInit>::new_from_slice(self.0.as_slice())
+            .expect("a 32-byte key is valid for BLAKE2b");
+        match rate_limit_source(address) {
+            IpAddr::V4(v4) => mac.update(&v4.octets()),
+            IpAddr::V6(v6) => mac.update(&v6.octets()),
+        }
+        SourceId(mac.finalize().into_bytes().into())
+    }
+}
 
 impl FromRequestParts<AppState> for ClientIp {
     type Rejection = ApiError;
@@ -51,7 +99,7 @@ impl FromRequestParts<AppState> for ClientIp {
             .headers
             .get("x-forwarded-for")
             .and_then(|value| value.to_str().ok());
-        Ok(ClientIp(rate_limit_source(resolve_client_ip(
+        Ok(ClientIp(state.source_hasher.source_id(resolve_client_ip(
             peer,
             forwarded_for,
             &state.config.trusted_proxy_cidrs,
@@ -64,7 +112,7 @@ impl FromRequestParts<AppState> for ClientIp {
 /// IPv6 address as its /64. An IPv4 address carried inside IPv6 (`::ffff:a.b.c.d`,
 /// as a dual-stack listener reports one) is unwrapped first, or every IPv4
 /// client would share the one /64 those all fall in.
-pub fn rate_limit_source(ip: IpAddr) -> IpAddr {
+fn rate_limit_source(ip: IpAddr) -> IpAddr {
     match ip.to_canonical() {
         IpAddr::V4(v4) => IpAddr::V4(v4),
         IpAddr::V6(v6) => {
@@ -267,6 +315,51 @@ mod tests {
             ip("203.0.113.9"),
             "a mapped IPv4 address must not collapse into one shared /64"
         );
+    }
+
+    #[test]
+    fn a_source_id_is_stable_in_one_process_and_unlinkable_across_two() {
+        let hasher = SourceHasher::random();
+        let id = hasher.source_id(ip("203.0.113.9"));
+        assert_eq!(id, hasher.source_id(ip("203.0.113.9")));
+        assert_eq!(id, hasher.source_id(ip("::ffff:203.0.113.9")));
+        assert_ne!(id, hasher.source_id(ip("203.0.113.10")));
+        assert_ne!(
+            id,
+            SourceHasher::random().source_id(ip("203.0.113.9")),
+            "without a per-process key, trying every IPv4 address undoes the hash"
+        );
+        assert_eq!(
+            hasher.source_id(ip("2001:db8:1:2::1")),
+            hasher.source_id(ip("2001:db8:1:2:ffff::1")),
+            "one /64 is still one source"
+        );
+    }
+
+    #[test]
+    fn a_source_id_prints_as_fixed_length_hex() {
+        for address in ["1.2.3.4", "2001:db8::1"] {
+            let printed = SourceHasher::random().source_id(ip(address)).to_string();
+            assert_eq!(printed.len(), 32);
+            assert!(printed.chars().all(|c| c.is_ascii_hexdigit()));
+        }
+    }
+
+    #[tokio::test]
+    async fn the_extractor_hands_out_the_hashed_forwarded_address() {
+        let state = AppState::for_tests(crate::mail::Mailer::failing())
+            .await
+            .with_config(|config| config.trusted_proxy_cidrs = trusted());
+        let (mut parts, ()) = axum::http::Request::builder()
+            .header("x-forwarded-for", "198.51.100.1")
+            .extension(ConnectInfo(SocketAddr::from(([172, 28, 0, 2], 443))))
+            .body(())
+            .unwrap()
+            .into_parts();
+        let ClientIp(source) = ClientIp::from_request_parts(&mut parts, &state)
+            .await
+            .unwrap_or_else(|_| panic!("the extractor refused a valid request"));
+        assert_eq!(source, state.source_hasher.source_id(ip("198.51.100.1")));
     }
 
     #[test]

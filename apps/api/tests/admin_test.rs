@@ -221,8 +221,8 @@ async fn delete_users(db: &PgPool, emails: &[&str]) {
 }
 
 async fn register(client: &Client, base_url: &str, email: &str) {
-    clear_rate_limit_key("register:127.0.0.1").await;
-    clear_rate_limit_key(&format!(
+    clear_rate_limit_keys("register:*").await;
+    clear_rate_limit_keys(&format!(
         "register_email:{:x}",
         Sha256::digest(email.to_lowercase().as_bytes())
     ))
@@ -314,7 +314,7 @@ async fn login_with_totp(db: &PgPool, client: &Client, base_url: &str, email: &s
     // this suite comes from 127.0.0.1. With no TOTP step to wait out between
     // logins any more, the suite outran that cap, so it is cleared here the way
     // `register` clears the signup limit. totp_test covers the cap itself.
-    clear_rate_limit_key("totp:127.0.0.1").await;
+    clear_rate_limit_keys("totp:*").await;
     let code = unspent_code(fetch_user_id(db, email).await, totp).await;
     let verify = client
         .post(format!("{base_url}/api/v1/auth/2fa/verify"))
@@ -596,9 +596,14 @@ async fn unspent_code(user_id: Uuid, totp: &Totp) -> String {
     code_now(totp)
 }
 
-async fn clear_rate_limit_key(key: &str) {
+/// Takes a pattern because the source in a key is a hash under a key only the
+/// running API holds, so a test cannot name its own counter.
+async fn clear_rate_limit_keys(pattern: &str) {
     let mut redis = test_redis().await;
-    let _: () = redis.del(format!("ratelimit:{key}")).await.unwrap();
+    let keys: Vec<String> = redis.keys(format!("ratelimit:{pattern}")).await.unwrap();
+    if !keys.is_empty() {
+        let _: () = redis.del(keys).await.unwrap();
+    }
 }
 
 async fn count_audit_events(db: &PgPool, action: &str, result: &str) -> i64 {
@@ -1637,7 +1642,7 @@ async fn lifecycle_suspend_and_reactivate_invalidates_stale_pending_totp_login_b
         .unwrap();
     assert_eq!(reactivate.status(), 200);
 
-    clear_rate_limit_key("totp:127.0.0.1").await;
+    clear_rate_limit_keys("totp:*").await;
     let stale_verify = stale_login_client
         .post(format!("{}/api/v1/auth/2fa/verify", api.base_url))
         .json(&json!({
@@ -1676,7 +1681,7 @@ async fn lifecycle_suspend_and_reactivate_invalidates_stale_pending_totp_login_b
         .unwrap()
         .to_string();
 
-    clear_rate_limit_key("totp:127.0.0.1").await;
+    clear_rate_limit_keys("totp:*").await;
     let fresh_verify = fresh_login_client
         .post(format!("{}/api/v1/auth/2fa/verify", api.base_url))
         .json(&json!({
@@ -1767,7 +1772,7 @@ async fn lifecycle_delete_rejects_shared_owners_then_removes_account_data_and_ow
     .await
     .unwrap();
 
-    clear_rate_limit_key(&format!("reauthenticate:127.0.0.1:{target_user_id}")).await;
+    clear_rate_limit_keys(&format!("reauthenticate:*:{target_user_id}")).await;
     let deleted_rejected_before = count_audit_events(&db, "account_deleted", "rejected").await;
     let transfer_succeeded_before = count_audit_events(&db, "form_transferred", "succeeded").await;
     let deleted_succeeded_before = count_audit_events(&db, "account_deleted", "succeeded").await;
@@ -1798,7 +1803,7 @@ async fn lifecycle_delete_rejects_shared_owners_then_removes_account_data_and_ow
         .unwrap();
     assert_eq!(transfer.status(), 200);
 
-    clear_rate_limit_key(&format!("reauthenticate:127.0.0.1:{target_user_id}")).await;
+    clear_rate_limit_keys(&format!("reauthenticate:*:{target_user_id}")).await;
     let delete_receipt = reauthenticate_receipt(&admin_session, &api.base_url, &admin_email).await;
     let delete = admin_session
         .delete(format!(
@@ -2351,7 +2356,7 @@ async fn settings_and_metadata_login_and_reauth_consume_live_login_limit() {
         .unwrap();
     assert_eq!(patched.status(), 200);
 
-    clear_rate_limit_key(&format!("login:127.0.0.1:{target_email}")).await;
+    clear_rate_limit_keys("login:*").await;
     let first_login = Client::new()
         .post(format!("{}/api/v1/auth/login", api.base_url))
         .json(&json!({ "email": target_email, "verifier": common::auth_verifier(&target_email, PASSWORD) }))
@@ -2370,7 +2375,7 @@ async fn settings_and_metadata_login_and_reauth_consume_live_login_limit() {
     let second_login_body: serde_json::Value = second_login.json().await.unwrap();
     assert_eq!(second_login_body["error"]["code"], "rate_limited");
 
-    clear_rate_limit_key(&format!("reauthenticate:127.0.0.1:{target_user_id}")).await;
+    clear_rate_limit_keys(&format!("reauthenticate:*:{target_user_id}")).await;
     let first_reauth = target_client
         .post(format!("{}/api/v1/auth/reauthenticate", api.base_url))
         .json(&json!({ "verifier": common::auth_verifier(&target_email, PASSWORD) }))

@@ -195,6 +195,10 @@ outside this repository:
   `trusted proxy host did not resolve` or a conflict over the name), or
   Dokploy's Traefik is passing through an `X-Forwarded-For` the client
   supplied.
+- **The proxy keeps no request log.** Leave "Activate Requests" off in
+  Dokploy's Requests page. Switched on, it records each visitor's IP address
+  beside the path, and only a form's owner and collaborators open
+  `/dashboard/<form id>`. A CDN in front of the server may log the same.
 - **Backups are yours to arrange.** `backup.sh` here runs on the host from
   cron, as described under Backups. Dokploy's own scheduled database backups
   are an alternative; either way an instance with no off-site copy is not
@@ -353,6 +357,24 @@ cd /srv/krypta && git pull
 cd infra/docker && ./backup.sh
 docker compose up -d --build
 ```
+
+Up to 0.3.0 Traefik kept an access log and Redis held visitors' IP addresses.
+Both stop with the next release, but the old copies need removing once.
+Recreating the Traefik container applies the new settings and deletes its old
+log:
+
+```bash
+docker compose up -d --force-recreate traefik
+```
+
+A day later, when the old counters have expired, rewrite Redis's file:
+
+```bash
+docker compose exec redis redis-cli BGREWRITEAOF
+```
+
+If you ship container logs or server snapshots elsewhere, remove the old ones
+there too.
 
 Database migrations run automatically when the API starts. Take the backup
 first for any release that includes one. Changing `DOMAIN` needs this same

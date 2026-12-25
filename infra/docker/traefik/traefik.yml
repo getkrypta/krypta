@@ -50,7 +50,9 @@ tls:
 
 log:
   level: INFO
-accessLog: {}
+# No accessLog, on purpose. Each line would pair a visitor's IP address with
+# the path they opened, and /dashboard/<form id> is opened only by the people
+# who own or share that form, so the log would tie forms to addresses.
 
 # Liveness only, for the compose healthcheck. It answers on Traefik's
 # internal entrypoint (8080 inside the container), which no port publishes.

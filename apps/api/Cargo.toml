@@ -18,6 +18,9 @@ redis = { version = "1.8", features = ["tokio-comp", "connection-manager"] }
 argon2 = "0.6"
 rand = "0.10"
 sha2 = "0.10"
+# Keyed BLAKE2b for the source ids rate limits are keyed on (client_ip.rs).
+# The integration suites also use it to derive the browser's auth verifier.
+blake2 = "0.11"
 # TOTP (RFC 6238). `otpauth` gives the enrolment URI authenticator apps scan.
 totp-rs = { version = "6", features = ["otpauth", "qr"] }
 # WebAuthn relying party. Pinned to an exact stable version: 0.6.1-dev is a
@@ -100,9 +103,6 @@ rustls = { version = "=0.23.46", default-features = false, features = [
 
 [dev-dependencies]
 reqwest = { version = "0.13", features = ["json", "cookies"] }
-# Reproduces libsodium's crypto_generichash in the integration suites, which
-# have to derive the same auth verifier the browser sends.
-blake2 = "0.11"
 totp-rs = { version = "6", features = ["otpauth"] }
 # Signs webhook payloads in the Stripe verification tests, reproducing what
 # Stripe itself does when computing the Stripe-Signature header.

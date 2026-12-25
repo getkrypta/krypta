@@ -11,7 +11,7 @@ export const SECURITY: LocalizedDoc = {
     title: "Security",
     description:
       "What krypta encrypts, what the server can still see, and what this design does not protect against.",
-    lead: "Form questions, responses, file attachments, form titles and descriptions are encrypted in the browser before they are sent. The server stores and moves ciphertext and holds no key that opens any of it. That is the whole claim, and it is the only one worth trusting: a database dump, a stolen backup, a compromised host or a subpoena to the operator yields ciphertext.",
+    lead: "Form questions, responses, file attachments, form titles and descriptions are encrypted in the browser before they are sent. The server stores and moves ciphertext and holds no key that opens any of it. That is the whole claim, and it is the only one worth trusting: a database dump, a stolen backup, a compromised host or a subpoena to the operator yields ciphertext for that content. The metadata listed below stays readable, and it includes account email addresses and which account owns which form.",
     intro: [
       "Your password never reaches the server either. The browser derives a key from it and sends a one-way verifier instead, so the password is absent from the wire, from request logs and from the memory of the server.",
     ],
@@ -26,6 +26,7 @@ export const SECURITY: LocalizedDoc = {
           {
             kind: "list",
             items: [
+              "Which account owns each form, and so the email address of its owner.",
               "That an account exists for an address, and when it was created. The API never confirms this to an unauthenticated caller: registering an address that already exists returns the same response as a fresh signup.",
               "When forms and responses were created, and how many of each exist.",
               "The size of uploaded files, because storage quotas are counted against it. Ciphertext lengths for titles, questions and responses are padded to a floor of 1024 bytes, so those sizes reveal close to nothing.",
@@ -115,7 +116,7 @@ export const SECURITY: LocalizedDoc = {
     title: "الأمان",
     description:
       "ما يشفّره krypta، وما يستطيع الخادم رؤيته رغم ذلك، وما لا يحمي منه هذا التصميم.",
-    lead: "تُشفَّر أسئلة النماذج وردودها ومرفقاتها وعناوينها وأوصافها في المتصفح قبل إرسالها. يخزّن الخادم نصًا مشفرًا وينقله ولا يملك أي مفتاح يفتح شيئًا منه. هذا هو الادعاء كله، وهو الوحيد الذي يستحق الثقة: نسخة من قاعدة البيانات أو نسخة احتياطية مسروقة أو خادم مخترق أو أمر قضائي إلى المشغّل لا تُنتج إلا نصًا مشفرًا. هذه الصفحة ترجمة للنص الإنجليزي، وعند أي اختلاف بين النصين يُعتمد النص الإنجليزي.",
+    lead: "تُشفَّر أسئلة النماذج وردودها ومرفقاتها وعناوينها وأوصافها في المتصفح قبل إرسالها. يخزّن الخادم نصًا مشفرًا وينقله ولا يملك أي مفتاح يفتح شيئًا منه. هذا هو الادعاء كله، وهو الوحيد الذي يستحق الثقة: نسخة من قاعدة البيانات أو نسخة احتياطية مسروقة أو خادم مخترق أو أمر قضائي إلى المشغّل لا تُنتج من هذا المحتوى إلا نصًا مشفرًا. أما البيانات الوصفية المذكورة أدناه فتبقى مقروءة، ومنها عناوين بريد الحسابات وأي حساب يملك أي نموذج. هذه الصفحة ترجمة للنص الإنجليزي، وعند أي اختلاف بين النصين يُعتمد النص الإنجليزي.",
     intro: [
       "كلمة مرورك أيضًا لا تصل إلى الخادم. يشتق المتصفح منها مفتاحًا ويرسل مُحقِّقًا أحادي الاتجاه بدلًا منها، فتغيب كلمة المرور عن الشبكة وعن سجلات الطلبات وعن ذاكرة الخادم.",
     ],
@@ -130,6 +131,7 @@ export const SECURITY: LocalizedDoc = {
           {
             kind: "list",
             items: [
+              "أي حساب يملك كل نموذج، ومن ثم عنوان بريد مالكه.",
               "أن لعنوان بريد حسابًا، ومتى أُنشئ. لا يؤكد الواجهة البرمجية ذلك أبدًا لمن لم يسجّل الدخول: التسجيل بعنوان موجود يعيد الاستجابة نفسها لتسجيل جديد.",
               "متى أُنشئت النماذج والردود، وكم يوجد من كل منهما.",
               "حجم الملفات المرفوعة، لأن حصص التخزين تُحتسب عليه. أما أطوال النصوص المشفرة للعناوين والأسئلة والردود فتُحشى إلى حد أدنى قدره 1024 بايت، لذا لا تكشف أحجامها شيئًا يُذكر.",

@@ -19,7 +19,13 @@ Form questions, responses, file attachments, form titles and descriptions are
 encrypted in the browser before they are sent. The server stores and moves
 ciphertext and holds no key that opens any of it. That is the whole claim, and
 it is the only one worth trusting: a database dump, a stolen backup, a
-compromised host or a subpoena to the operator yields ciphertext.
+compromised host or a subpoena to the operator yields ciphertext for that
+content.
+
+It does not yield nothing. The metadata under "What the server can see" is
+readable, and it includes each account's email address and which account owns
+which form. An operator holding a form's link can look up the owner's address,
+and can be ordered to.
 
 The key a respondent's answers are sealed to is committed to inside the
 encrypted form, which only the key in the link opens, and the link itself
@@ -122,6 +128,7 @@ to function at all, and pretending otherwise would be dishonest:
 
 - Which browsers have signed in to an account, as hashed markers kept for 90
   days, and therefore whether a login attempt comes from one of them.
+- Which account owns each form, and so the email address of its owner.
 - That an account exists for an address, and when it was created. The API never
   confirms this to an unauthenticated caller: registering an address that
   already exists returns the same response as a fresh signup, and only the
@@ -369,6 +376,14 @@ password page whenever it is saved.
 "Per source" and "per IP" count an IPv4 address as one source and an IPv6
 address by its /64, since an IPv6 host is normally given a whole /64 and could
 otherwise use a fresh address, and get a fresh budget, for every request.
+
+The API does not store the address itself. It counts against a keyed hash of
+it, under a random key that exists only in the running process and is replaced
+at every restart, so the counters in Redis cannot be turned back into addresses
+once that process has stopped. While it runs, someone with access to its memory
+could. A restart also starts the per-source counts again. The Traefik
+configuration shipped here keeps no access log. A different proxy, a CDN or a
+hosting provider may keep its own, which this repository cannot control.
 
 The hourly login limit is shared by every browser that has never signed in to
 the account, which is what makes it hold against someone with many IPs. A

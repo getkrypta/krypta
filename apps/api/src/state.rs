@@ -41,6 +41,9 @@ pub struct AppState {
     /// The current addresses of `config.trusted_proxy_hosts`. Runtime data
     /// kept fresh by a resolver task, not a copy of a setting.
     pub trusted_proxy_addresses: crate::client_ip::TrustedProxyAddresses,
+    /// Turns client addresses into the ids rate limits are keyed on. Holds this
+    /// process's random key, which must never be stored or logged.
+    pub source_hasher: crate::client_ip::SourceHasher,
 }
 
 impl AppState {
@@ -115,6 +118,7 @@ impl AppState {
             config: Arc::new(Config::for_tests()),
             readiness: crate::health::readiness::ReadinessCache::new(),
             trusted_proxy_addresses: crate::client_ip::TrustedProxyAddresses::default(),
+            source_hasher: crate::client_ip::SourceHasher::random(),
         }
     }
 

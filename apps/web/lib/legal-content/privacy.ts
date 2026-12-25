@@ -11,7 +11,7 @@ export const PRIVACY: LocalizedDoc = {
     title: "Privacy",
     description:
       "What this instance stores, what it cannot read, and how to ask for your data.",
-    updated: "6 December 2026",
+    updated: "25 December 2026",
     lead: "This instance is operated by {entity}. This page describes what it stores about you, what it is unable to read, and how to ask for something to be changed or removed.",
     intro: [
       "The short version: form titles, descriptions, questions, answers and uploaded files are encrypted in your browser before they are sent. We hold ciphertext and no key that opens it. That is not a policy commitment that could be revised later, it is a property of how the software is built, and it means a database dump, a stolen backup, a compromised host or a legal demand made to us yields ciphertext.",
@@ -59,7 +59,7 @@ export const PRIVACY: LocalizedDoc = {
           {
             kind: "list",
             items: [
-              "IP addresses, used to count requests against rate limits. These counters are short-lived, they are not written to a request log for this purpose, and the login limiter counts against a hash of the address you typed rather than the address itself.",
+              "Counters that limit how many requests one source can make. The application does not store your IP address for this: it counts against a keyed hash, under a random key that is held only in memory and replaced at every restart. The counters last an hour at most, and the login limiter counts against a hash of the email address you typed. The proxy, network or hosting provider in front of the application handles your IP address to deliver the page, and may keep its own logs.",
               "Pending signups, held for 15 minutes so a verification code can be checked, and discarded whether or not it is used.",
               "If you subscribe to a paid plan, the customer and subscription identifiers issued by our payment processor, your plan, its status, and how many responses your account has received this month. Card details are handled by the payment processor and never reach this instance.",
             ],
@@ -158,7 +158,7 @@ export const PRIVACY: LocalizedDoc = {
     title: "الخصوصية",
     description:
       "ما تخزنه هذه النسخة، وما لا تستطيع قراءته، وكيف تطلب بياناتك.",
-    updated: "6 ديسمبر 2026",
+    updated: "25 ديسمبر 2026",
     lead: "تشغّل هذه النسخةَ {entity}. تصف هذه الصفحة ما تخزنه عنك، وما لا تستطيع قراءته، وكيف تطلب تعديل شيء أو إزالته. هذه الصفحة ترجمة للنص الإنجليزي، وعند أي اختلاف بين النصين يُعتمد النص الإنجليزي.",
     intro: [
       "باختصار: عناوين النماذج وأوصافها وأسئلتها وإجاباتها والملفات المرفوعة تُشفَّر في متصفحك قبل إرسالها. نحتفظ بنص مشفر ولا نملك أي مفتاح يفتحه. وهذا ليس التزامًا في سياسة يمكن مراجعته لاحقًا، بل خاصية في طريقة بناء البرنامج، ويعني أن نسخة من قاعدة البيانات أو نسخة احتياطية مسروقة أو خادمًا مخترقًا أو طلبًا قانونيًا موجّهًا إلينا لا يُنتج إلا نصًا مشفرًا.",
@@ -206,7 +206,7 @@ export const PRIVACY: LocalizedDoc = {
           {
             kind: "list",
             items: [
-              "عناوين IP، وتُستخدم لعدّ الطلبات مقابل حدود المعدل. هذه العدادات قصيرة العمر، ولا تُكتب في سجل طلبات لهذا الغرض، ويعدّ محدّد تسجيل الدخول مقابل تجزئة للعنوان الذي كتبته لا العنوان نفسه.",
+              "عدادات تحدّ من عدد الطلبات التي يرسلها مصدر واحد. لا يخزّن التطبيق عنوان IP الخاص بك لهذا الغرض، بل يعدّ مقابل تجزئة بمفتاح عشوائي يبقى في الذاكرة وحدها ويُستبدل عند كل إعادة تشغيل. تدوم هذه العدادات ساعة واحدة على الأكثر، ويعدّ محدّد تسجيل الدخول مقابل تجزئة لعنوان البريد الذي كتبته. أما الوكيل أو الشبكة أو مزوّد الاستضافة أمام التطبيق فيتعامل مع عنوان IP الخاص بك لإيصال الصفحة، وقد يحتفظ بسجلاته الخاصة.",
               "عمليات التسجيل المعلّقة، وتُحفظ 15 دقيقة كي يمكن التحقق من رمز التأكيد، وتُتلف سواء استُخدمت أم لا.",
               "إذا اشتركت في خطة مدفوعة: معرّفات العميل والاشتراك الصادرة عن معالج الدفع لدينا، وخطتك وحالتها، وعدد الردود التي استلمها حسابك هذا الشهر. يتولى معالج الدفع تفاصيل البطاقة ولا تصل إلى هذه النسخة أبدًا.",
             ],
