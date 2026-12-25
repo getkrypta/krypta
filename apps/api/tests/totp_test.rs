@@ -502,3 +502,104 @@ async fn an_account_with_no_address_is_refused_a_password_and_allowed_a_second_f
     let me: serde_json::Value = me.json().await.unwrap();
     assert!(me["data"]["email"].is_null());
 }
+
+/// Holds the account's row until a request is waiting for it, so that request
+/// has already read the state `change` is about to replace.
+async fn overtake(
+    db: &PgPool,
+    user_id: uuid::Uuid,
+    change: &'static str,
+    request: reqwest::RequestBuilder,
+) -> reqwest::Response {
+    let mut transaction = db.begin().await.unwrap();
+    let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *transaction)
+        .await
+        .unwrap();
+    sqlx::query(change)
+        .bind(user_id)
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+    let response = tokio::spawn(request.send());
+    for _ in 0..200 {
+        let waiting: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                            WHERE $1 = ANY(pg_blocking_pids(pid)))",
+        )
+        .bind(holder)
+        .fetch_one(db)
+        .await
+        .unwrap();
+        if waiting {
+            transaction.commit().await.unwrap();
+            return response.await.unwrap().unwrap();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("the request never waited for the account's row");
+}
+
+async fn factor(db: &PgPool, user_id: uuid::Uuid) -> (bool, Vec<u8>) {
+    sqlx::query_as("SELECT totp_enabled, totp_secret FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+
+/// A setup that read "not enabled" a moment before the factor was enabled must
+/// not replace its secret, or the authenticator just enrolled stops working.
+#[tokio::test]
+async fn a_setup_overtaken_by_enable_leaves_the_enabled_secret_alone() {
+    let db = test_db().await;
+    let client = Client::builder().cookie_store(true).build().unwrap();
+    let email = format!("totp-race-{}@example.com", uuid::Uuid::now_v7());
+    register(&client, &email).await;
+    let user_id = own_id(&client).await;
+
+    let response = overtake(
+        &db,
+        user_id,
+        "UPDATE users SET totp_enabled = TRUE, totp_secret = 'enrolled'::bytea WHERE id = $1",
+        client.post(format!("{}/api/v1/auth/2fa/setup", base())),
+    )
+    .await;
+
+    assert_eq!(response.status(), 400);
+    assert_eq!(factor(&db, user_id).await, (true, b"enrolled".to_vec()));
+}
+
+/// The other order: the code proved one secret, so enabling must not switch on
+/// a newer one that nobody has scanned.
+#[tokio::test]
+async fn an_enable_overtaken_by_setup_does_not_enable_an_unproven_secret() {
+    let db = test_db().await;
+    let client = Client::builder().cookie_store(true).build().unwrap();
+    let email = format!("totp-race-{}@example.com", uuid::Uuid::now_v7());
+    register(&client, &email).await;
+    let user_id = own_id(&client).await;
+    let setup: serde_json::Value = client
+        .post(format!("{}/api/v1/auth/2fa/setup", base()))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let totp = authenticator_from(setup["data"]["provisioning_uri"].as_str().unwrap());
+    let receipt = common::reauthentication_receipt(&base(), &client, PASSWORD).await;
+
+    let response = overtake(
+        &db,
+        user_id,
+        "UPDATE users SET totp_secret = 'replaced'::bytea WHERE id = $1",
+        client
+            .post(format!("{}/api/v1/auth/2fa/enable", base()))
+            .json(&json!({ "code": code_now(&totp), "reauthentication_receipt": receipt })),
+    )
+    .await;
+
+    assert_eq!(response.status(), 400);
+    assert_eq!(factor(&db, user_id).await, (false, b"replaced".to_vec()));
+}

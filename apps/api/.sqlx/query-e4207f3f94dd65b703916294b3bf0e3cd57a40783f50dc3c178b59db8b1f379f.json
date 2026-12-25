@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE subscriptions SET status = 'past_due', updated_at = now()\n         WHERE stripe_customer_id = $1\n           AND (stripe_subscription_id IS NULL OR stripe_subscription_id = $2)\n           AND status IN ('active', 'trialing', 'past_due')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e4207f3f94dd65b703916294b3bf0e3cd57a40783f50dc3c178b59db8b1f379f"
+}

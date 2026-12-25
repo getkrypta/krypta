@@ -140,60 +140,166 @@ pub async fn checkout(
         return Ok(ApiResponse::ok(CheckoutResponse { url: session.url }));
     }
 
-    let existing_customer_id = existing.map(|existing| existing.stripe_customer_id);
-
     // The check above can only see a subscription the webhook has already
     // recorded, so on its own it lets any number of sessions open before the
-    // first payment is confirmed. This row is the claim that closes that
-    // window: one session per account, the previous one expired before the
-    // next is created. See migration 0030. The transaction holds only this
-    // row's lock across the calls to Stripe, and only against another
-    // checkout by the same account.
-    let mut transaction = state
-        .db
-        .begin()
-        .await
-        .map_err(|error| ApiError::Internal(error.into()))?;
-    sqlx::query!(
-        "INSERT INTO pending_checkouts (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING",
+    // first payment is confirmed. `pending_checkouts` closes that window: one
+    // session per account, the previous one closed before the next is created.
+    let closed_session = close_open_checkout(&state, user.user_id).await?;
+    let (claim, customer_id) =
+        claim_checkout(&state, user.user_id, closed_session.as_deref()).await?;
+
+    let created = create_checkout_session(
+        stripe,
+        &state.config.web_base_url,
         user.user_id,
+        price_id,
+        plan_id,
+        customer_id,
+    )
+    .await;
+    let (session_id, url) = match created {
+        Ok(created) => created,
+        Err(error) => {
+            remove_pending_checkout(&state.db, user.user_id, &claim).await?;
+            return Err(error);
+        }
+    };
+
+    let recorded = sqlx::query!(
+        "UPDATE pending_checkouts SET stripe_session_id = $3, updated_at = now()
+         WHERE user_id = $1 AND stripe_session_id = $2",
+        user.user_id,
+        claim,
+        session_id.as_str(),
+    )
+    .execute(&state.db)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
+    if recorded.rows_affected() == 0 {
+        // A deletion, a conversion or a newer checkout took the claim. Nobody
+        // has seen this session's address and nobody will, so it cannot be
+        // paid; expiring it only tidies up.
+        if let Err(error) =
+            stripe_checkout::checkout_session::ExpireCheckoutSession::new(session_id)
+                .send(&stripe.client)
+                .await
+        {
+            tracing::warn!(
+                user_id = %user.user_id,
+                error = %error,
+                "could not expire a checkout session that was never handed out"
+            );
+        }
+        return Err(ApiError::CheckoutInProgress);
+    }
+
+    Ok(ApiResponse::ok(CheckoutResponse { url }))
+}
+
+/// Marks a `pending_checkouts` row whose session is still being created.
+/// Stripe's own ids begin `cs_`, so the two cannot be confused. `convert` in
+/// `accounts/auth/conversion.rs` repeats it in SQL.
+const CLAIM_PREFIX: &str = "claim:";
+
+/// Reserves the account's one checkout before Stripe is asked for a session.
+///
+/// Returns the claim, which has to still be in the row for the new session to
+/// be handed out, and the Stripe customer to reuse. No lock outlives this
+/// function, so nothing waits on Stripe while holding a connection. The lock
+/// on `users` is what orders this against a deletion: either the claim is
+/// committed first and the deletion removes it, or this sees the deletion and
+/// refuses.
+async fn claim_checkout(
+    state: &AppState,
+    user_id: Uuid,
+    closed_session: Option<&str>,
+) -> Result<(String, Option<String>), ApiError> {
+    let internal = |error: sqlx::Error| ApiError::Internal(error.into());
+    let claim = format!("{CLAIM_PREFIX}{}", Uuid::new_v4());
+    let mut transaction = state.db.begin().await.map_err(internal)?;
+    sqlx::query_scalar!(
+        "SELECT id FROM users WHERE id = $1 AND deletion_started_at IS NULL FOR SHARE",
+        user_id,
+    )
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(internal)?
+    .ok_or(ApiError::Unauthorized)?;
+    // Only over the session known to be closed. Anything else in the row was
+    // put there since, by another checkout.
+    let claimed = sqlx::query!(
+        "INSERT INTO pending_checkouts (user_id, stripe_session_id) VALUES ($1, $2)
+         ON CONFLICT (user_id) DO UPDATE SET stripe_session_id = $2, updated_at = now()
+         WHERE pending_checkouts.stripe_session_id IS NOT DISTINCT FROM $3",
+        user_id,
+        claim,
+        closed_session,
     )
     .execute(&mut *transaction)
     .await
-    .map_err(|error| ApiError::Internal(error.into()))?;
-    let previous_session = sqlx::query_scalar!(
-        "SELECT stripe_session_id FROM pending_checkouts WHERE user_id = $1 FOR UPDATE",
-        user.user_id,
+    .map_err(internal)?;
+    if claimed.rows_affected() == 0 {
+        return Err(ApiError::CheckoutInProgress);
+    }
+    // Asked again under the claim: a completed checkout removes its own row,
+    // so an empty table may mean one was paid a moment ago.
+    let existing = sqlx::query!(
+        "SELECT stripe_customer_id, plan_id, status FROM subscriptions WHERE user_id = $1",
+        user_id,
     )
-    .fetch_one(&mut *transaction)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(internal)?;
+    if let Some(existing) = &existing
+        && quota::subscription_is_live(&existing.plan_id, &existing.status)
+    {
+        return Err(ApiError::CheckoutInProgress);
+    }
+    transaction.commit().await.map_err(internal)?;
+    Ok((claim, existing.map(|existing| existing.stripe_customer_id)))
+}
+
+/// Removes the row if it still holds this claim or session, and says whether
+/// it did.
+async fn remove_pending_checkout(
+    db: &sqlx::PgPool,
+    user_id: Uuid,
+    claim: &str,
+) -> Result<bool, ApiError> {
+    let removed = sqlx::query!(
+        "DELETE FROM pending_checkouts WHERE user_id = $1 AND stripe_session_id = $2",
+        user_id,
+        claim,
+    )
+    .execute(db)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
-    if let Some(previous_session) = previous_session {
-        close_previous_checkout(&stripe.client, previous_session).await?;
-    }
+    Ok(removed.rows_affected() > 0)
+}
 
+async fn create_checkout_session(
+    stripe: &crate::accounts::billing::stripe::StripeContext,
+    web_base_url: &str,
+    user_id: Uuid,
+    price_id: String,
+    plan_id: &str,
+    customer_id: Option<String>,
+) -> Result<(stripe_shared::CheckoutSessionId, String), ApiError> {
     let mut line_item = stripe_checkout::checkout_session::CreateCheckoutSessionLineItems::new();
     line_item.price = Some(price_id);
     line_item.quantity = Some(1);
 
     let mut request = stripe_checkout::checkout_session::CreateCheckoutSession::new()
         .mode(stripe_checkout::CheckoutSessionMode::Subscription)
-        .client_reference_id(user.user_id.to_string())
+        .client_reference_id(user_id.to_string())
         .line_items(vec![line_item])
         .metadata(std::collections::HashMap::from([(
             "plan_id".to_string(),
             plan_id.to_string(),
         )]))
-        .success_url(format!(
-            "{}{CHECKOUT_SUCCESS_PATH}",
-            state.config.web_base_url
-        ))
-        .cancel_url(format!(
-            "{}{CHECKOUT_CANCEL_PATH}",
-            state.config.web_base_url
-        ));
-
-    if let Some(customer_id) = existing_customer_id {
+        .success_url(format!("{web_base_url}{CHECKOUT_SUCCESS_PATH}"))
+        .cancel_url(format!("{web_base_url}{CHECKOUT_CANCEL_PATH}"));
+    if let Some(customer_id) = customer_id {
         request = request.customer(customer_id);
     }
 
@@ -202,25 +308,10 @@ pub async fn checkout(
             "stripe checkout session creation failed: {error}"
         ))
     })?;
-
     let url = session
         .url
         .ok_or_else(|| ApiError::Internal(anyhow::anyhow!("stripe checkout session had no url")))?;
-
-    sqlx::query!(
-        "UPDATE pending_checkouts SET stripe_session_id = $2, updated_at = now() WHERE user_id = $1",
-        user.user_id,
-        session.id.as_str(),
-    )
-    .execute(&mut *transaction)
-    .await
-    .map_err(|error| ApiError::Internal(error.into()))?;
-    transaction
-        .commit()
-        .await
-        .map_err(|error| ApiError::Internal(error.into()))?;
-
-    Ok(ApiResponse::ok(CheckoutResponse { url }))
+    Ok((session.id, url))
 }
 
 /// What to do about the account's previously recorded Checkout Session
@@ -248,9 +339,15 @@ fn previous_checkout_action(
 }
 
 /// Makes sure a checkout this account left open can no longer be paid, before
-/// the account is deleted or made private: a payment that lands afterwards
-/// would start a subscription nobody can cancel, or that nobody expects.
-/// Returns the checkout it closed.
+/// another is opened or the account is deleted or made private: a payment that
+/// lands afterwards would start a subscription nobody can cancel, or that
+/// nobody expects. Returns the session it closed.
+///
+/// A checkout still waiting for Stripe has only a claim in the row. Removing
+/// the claim is enough, because `checkout` hands a session out only while its
+/// claim is there. If it recorded the session first, the removal finds nothing
+/// and the row is read again. Once a deletion has begun no new claim can be
+/// made, so closing after that point closes the last one.
 pub async fn close_open_checkout(
     state: &AppState,
     user_id: Uuid,
@@ -258,18 +355,26 @@ pub async fn close_open_checkout(
     let Some(stripe) = state.stripe.as_deref() else {
         return Ok(None);
     };
-    let open_session = sqlx::query_scalar!(
-        "SELECT stripe_session_id FROM pending_checkouts WHERE user_id = $1",
-        user_id,
-    )
-    .fetch_optional(&state.db)
-    .await
-    .map_err(|error| ApiError::Internal(error.into()))?
-    .flatten();
-    if let Some(session_id) = &open_session {
-        close_previous_checkout(&stripe.client, session_id.clone()).await?;
+    loop {
+        let open_session = sqlx::query_scalar!(
+            "SELECT stripe_session_id FROM pending_checkouts WHERE user_id = $1",
+            user_id,
+        )
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|error| ApiError::Internal(error.into()))?
+        .flatten();
+        let Some(session_id) = open_session else {
+            return Ok(None);
+        };
+        if !session_id.starts_with(CLAIM_PREFIX) {
+            close_previous_checkout(&stripe.client, session_id.clone()).await?;
+            return Ok(Some(session_id));
+        }
+        if remove_pending_checkout(&state.db, user_id, &session_id).await? {
+            return Ok(None);
+        }
     }
-    Ok(open_session)
 }
 
 async fn close_previous_checkout(
@@ -537,7 +642,14 @@ pub async fn webhook(
 
     match event.data.object {
         EventObject::CheckoutSessionCompleted(session) => {
-            handle_checkout_completed(&mut transaction, *session).await?;
+            if let Some(orphan) = handle_checkout_completed(&mut transaction, *session).await? {
+                // Rolled back first, so no connection is held across the call
+                // to Stripe. The marker goes with it: if cancelling fails,
+                // the error makes Stripe deliver this event again.
+                drop(transaction);
+                cancel_orphaned_subscription(&state, orphan).await?;
+                return Ok(ApiResponse::ok(json!({})));
+            }
         }
         // Both carry the whole subscription and are applied the same way.
         // `.created` is not optional: a card that pays at checkout makes the
@@ -576,7 +688,55 @@ pub async fn webhook(
     Ok(ApiResponse::ok(json!({})))
 }
 
+/// A completed checkout with no account to hold its subscription.
+struct OrphanedCheckout {
+    user_id: Uuid,
+    session_id: String,
+    subscription_id: String,
+}
+
+/// Cancels a subscription whose account is gone or being deleted, since nobody
+/// could sign in to cancel it. What was already paid is not refunded here, so
+/// it is logged for the operator.
+///
+/// Safe to repeat: Stripe refuses to cancel twice, so a refusal is checked
+/// against what the subscription has become.
+async fn cancel_orphaned_subscription(
+    state: &AppState,
+    orphan: OrphanedCheckout,
+) -> Result<(), ApiError> {
+    let client = &stripe_context(state)?.client;
+    let id = stripe_shared::SubscriptionId::from(orphan.subscription_id.clone());
+    if let Err(error) = stripe_billing::subscription::CancelSubscription::new(id.clone())
+        .send(client)
+        .await
+    {
+        let ended = stripe_billing::subscription::RetrieveSubscription::new(id)
+            .send(client)
+            .await
+            .is_ok_and(|now| quota::subscription_has_ended(now.status.as_str()));
+        if !ended {
+            return Err(ApiError::Internal(anyhow::anyhow!(
+                "stripe subscription cancellation failed: {error}"
+            )));
+        }
+    }
+    tracing::warn!(
+        user_id = %orphan.user_id,
+        subscription_id = %orphan.subscription_id,
+        "cancelled a subscription whose account is deleted or being deleted; \
+         any payment already taken needs a refund in Stripe"
+    );
+    // A deletion waits while this names a paid session.
+    remove_pending_checkout(&state.db, orphan.user_id, &orphan.session_id).await?;
+    Ok(())
+}
+
 /// Upserts the subscription row onto the plan chosen at `checkout` time.
+///
+/// Returns the subscription instead when the account is gone or being
+/// deleted. The lock on `users` orders this against a deletion: one that has
+/// not begun waits, then sees the live subscription and refuses.
 ///
 /// Only the identifiers are trustworthy at this point: the Checkout Session
 /// does not carry the subscription's billing period, so `status` is set to a
@@ -595,20 +755,20 @@ pub async fn webhook(
 async fn handle_checkout_completed(
     transaction: &mut Transaction<'_, Postgres>,
     session: stripe_shared::CheckoutSession,
-) -> Result<(), ApiError> {
+) -> Result<Option<OrphanedCheckout>, ApiError> {
     let Some(client_reference_id) = session.client_reference_id else {
         tracing::warn!("checkout.session.completed with no client_reference_id, ignoring");
-        return Ok(());
+        return Ok(None);
     };
     let Ok(user_id) = Uuid::parse_str(&client_reference_id) else {
         tracing::warn!(
             "checkout.session.completed with an unparseable client_reference_id, ignoring"
         );
-        return Ok(());
+        return Ok(None);
     };
     let Some(customer) = session.customer else {
         tracing::warn!("checkout.session.completed with no customer, ignoring");
-        return Ok(());
+        return Ok(None);
     };
     let Some(plan_id) = session
         .metadata
@@ -619,12 +779,33 @@ async fn handle_checkout_completed(
             "checkout.session.completed with no plan_id metadata, ignoring \
              (this session was not created by this app's checkout handler)"
         );
-        return Ok(());
+        return Ok(None);
     };
     let customer_id = customer.id().as_str();
     let subscription_id = session
         .subscription
         .map(|subscription| subscription.id().as_str().to_string());
+    let account = sqlx::query_scalar!(
+        r#"SELECT deletion_started_at IS NULL AS "stays!" FROM users WHERE id = $1 FOR SHARE"#,
+        user_id,
+    )
+    .fetch_optional(&mut **transaction)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
+    if account != Some(true) {
+        let Some(subscription_id) = subscription_id else {
+            tracing::warn!(
+                "checkout.session.completed for a missing account with no subscription, ignoring"
+            );
+            return Ok(None);
+        };
+        return Ok(Some(OrphanedCheckout {
+            user_id,
+            session_id: session.id.to_string(),
+            subscription_id,
+        }));
+    }
+
     // A session paid by a method that settles later completes before the
     // money arrives. Recording that as 'active' used to hand over the paid
     // plan for nothing; 'incomplete' keeps the row (later subscription events
@@ -671,7 +852,7 @@ async fn handle_checkout_completed(
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
 
-    Ok(())
+    Ok(None)
 }
 
 /// Matched by `stripe_customer_id` AND `stripe_subscription_id`. The customer
@@ -749,6 +930,8 @@ async fn handle_subscription_updated(
         None => None,
     };
 
+    // Stripe never brings an ended subscription back, so a snapshot of one that
+    // is recorded as ended was taken earlier and arrived late.
     let updated = sqlx::query!(
         "UPDATE subscriptions
          SET plan_id = COALESCE($1, plan_id),
@@ -758,7 +941,9 @@ async fn handle_subscription_updated(
              stripe_subscription_id = $5,
              updated_at = now()
          WHERE stripe_customer_id = $6
-           AND (stripe_subscription_id IS NULL OR stripe_subscription_id = $5)",
+           AND (stripe_subscription_id IS NULL
+                OR (stripe_subscription_id = $5
+                    AND status NOT IN ('canceled', 'incomplete_expired')))",
         resolved_plan_id,
         status,
         current_period_end,
@@ -780,8 +965,12 @@ async fn handle_subscription_updated(
 
 /// What to do when a subscription event's `UPDATE` matched no row.
 ///
-/// There are two different reasons that happens and they need opposite
-/// answers, which is why this cannot simply always fail.
+/// The reasons that happens need opposite answers, which is why this cannot
+/// simply always fail.
+///
+/// **The row holds this very subscription**, and its status rules the event
+/// out: a late snapshot of one that has ended, or a failed payment on one that
+/// was never paid. A retry would be no newer, so it is acknowledged.
 ///
 /// **No row for the customer at all**: the event arrived before
 /// `checkout.session.completed` created the row. Stripe does not guarantee
@@ -827,18 +1016,25 @@ async fn unmatched_subscription_event(
     subscription_id: &str,
 ) -> Result<(), ApiError> {
     let recorded = sqlx::query!(
-        "SELECT plan_id, status FROM subscriptions WHERE stripe_customer_id = $1",
+        "SELECT plan_id, status, stripe_subscription_id
+         FROM subscriptions WHERE stripe_customer_id = $1",
         customer_id,
     )
     .fetch_optional(&mut **transaction)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
 
+    if let Some(recorded) = &recorded
+        && recorded
+            .stripe_subscription_id
+            .as_deref()
+            .is_none_or(|id| id == subscription_id)
+    {
+        return Ok(());
+    }
+
     if let Some(recorded) = recorded
-        && crate::accounts::billing::quota::subscription_is_live(
-            &recorded.plan_id,
-            &recorded.status,
-        )
+        && quota::subscription_is_live(&recorded.plan_id, &recorded.status)
     {
         tracing::warn!(
             event_type = %event_type,
@@ -899,6 +1095,7 @@ async fn handle_subscription_deleted(
          SET plan_id = 'free',
              status = $1,
              cancel_at_period_end = FALSE,
+             stripe_subscription_id = $3,
              updated_at = now()
          WHERE stripe_customer_id = $2
            AND (stripe_subscription_id IS NULL OR stripe_subscription_id = $3)",
@@ -937,52 +1134,60 @@ async fn handle_subscription_deleted(
 /// subscriptions that were paid for and are failing a renewal, and the
 /// behaviour this comment protects is exactly theirs.
 ///
-/// Also fails on a zero-row match, for the same ordering reason as
-/// `handle_subscription_updated` and `handle_subscription_deleted` above.
-/// The consequence here is smaller (a missed `past_due` stamp leaves the
-/// status at whatever `checkout.session.completed` set, with no entitlement
-/// escalation), but leaving this one handler as the exception to the pattern
-/// is how the next person concludes the pattern is optional.
+/// For the same reason it moves only a subscription that has been paid for.
+/// `past_due` keeps the plan, so stamping it on an `incomplete` one would hand
+/// over the plan for a first payment that failed.
 ///
-/// This is the one handler that still matches on `stripe_customer_id` alone.
-/// An `Invoice`'s link back to its subscription moved between Stripe API
-/// versions and is not a plain field on this crate's type, and the stale-row
-/// damage the other two handlers guard against does not arise here: nothing
-/// on this path touches `plan_id`, which is the sole authority for
-/// entitlement. The worst a stale invoice can do is stamp `past_due` on a
-/// current subscription, which the next `customer.subscription.updated` for
-/// that subscription corrects. Give this the same subscription-id predicate
-/// as its neighbours the day the crate exposes the link plainly.
+/// An invoice for another subscription of the same customer matches no row and
+/// goes to `unmatched_subscription_event`, like the handlers above. One that
+/// belongs to no subscription at all is ignored.
 async fn handle_invoice_payment_failed(
     transaction: &mut Transaction<'_, Postgres>,
     invoice: stripe_shared::Invoice,
 ) -> Result<(), ApiError> {
-    let Some(customer) = invoice.customer else {
-        tracing::warn!("invoice.payment_failed with no customer, ignoring");
+    let subscription_id = invoice_subscription_id(&invoice);
+    let (Some(customer), Some(subscription_id)) = (invoice.customer, subscription_id) else {
+        tracing::warn!("invoice.payment_failed with no customer or no subscription, ignoring");
         return Ok(());
     };
     let customer_id = customer.id().as_str();
 
     let updated = sqlx::query!(
-        "UPDATE subscriptions SET status = 'past_due', updated_at = now() WHERE stripe_customer_id = $1",
+        "UPDATE subscriptions SET status = 'past_due', updated_at = now()
+         WHERE stripe_customer_id = $1
+           AND (stripe_subscription_id IS NULL OR stripe_subscription_id = $2)
+           AND status IN ('active', 'trialing', 'past_due')",
         customer_id,
+        subscription_id,
     )
     .execute(&mut **transaction)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
 
     if updated.rows_affected() == 0 {
-        tracing::warn!(
-            customer_id = %customer_id,
-            "invoice.payment_failed matched no subscriptions row, likely arrived \
-             before checkout.session.completed; failing so the marker rolls back and Stripe retries"
-        );
-        return Err(ApiError::Internal(anyhow::anyhow!(
-            "invoice.payment_failed arrived before its subscriptions row existed"
-        )));
+        return unmatched_subscription_event(
+            transaction,
+            "invoice.payment_failed",
+            customer_id,
+            &subscription_id,
+        )
+        .await;
     }
 
     Ok(())
+}
+
+/// Newer Stripe API versions nest the link under `parent`; older ones, which
+/// a webhook endpoint may still be pinned to, send it as a plain field.
+fn invoice_subscription_id(invoice: &stripe_shared::Invoice) -> Option<String> {
+    let nested = invoice
+        .parent
+        .as_ref()
+        .and_then(|parent| parent.subscription_details.as_ref())
+        .map(|details| &details.subscription);
+    nested
+        .or(invoice.subscription.as_ref())
+        .map(|subscription| subscription.id().to_string())
 }
 
 #[cfg(test)]

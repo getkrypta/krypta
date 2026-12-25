@@ -70,7 +70,7 @@ pub async fn recover_start(
 ) -> Result<Response, ApiError> {
     // Canonical before anything is keyed, looked up or mailed, so the limit
     // below, the account lookup and the recipient all name the same inbox.
-    let email = mail::canonical_address(&body.email)
+    let email = mail::recoverable_address(&body.email)
         .ok_or_else(|| ApiError::BadRequest("Enter a valid email address".to_string()))?;
 
     let allowed = rate_limit::check_rate_limit(
@@ -89,7 +89,7 @@ pub async fn recover_start(
     // inbox. The key holds a hash rather than the address: Redis should not
     // accumulate a list of who has ever tried to recover an account.
     let mut hasher = Sha256::new();
-    hasher.update(email.as_bytes());
+    hasher.update(mail::limited_address(&email).as_bytes());
     let email_key = format!("recover_start_email:{:x}", hasher.finalize());
     let allowed = rate_limit::check_rate_limit(
         &mut state.redis,
@@ -591,4 +591,55 @@ pub async fn regenerate_recovery_code(
     // Session generation is deliberately not bumped: the password and every
     // session are unchanged, so revoking sessions here would be gratuitous.
     Ok(ApiResponse::ok(json!({ "ok": true })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn start(state: &AppState, source: u8, email: &str) -> Result<Response, ApiError> {
+        let ip = std::net::IpAddr::from([198, 51, 100, source]);
+        recover_start(
+            State(state.clone()),
+            ClientIp(state.source_hasher.source_id(ip)),
+            ApiJson(RecoverStartBody {
+                email: email.to_string(),
+                language: None,
+            }),
+        )
+        .await
+    }
+
+    /// Signup no longer takes such a domain, but an account made before that
+    /// has to stay recoverable, without its spellings each earning a budget.
+    #[tokio::test]
+    async fn an_account_with_a_non_ascii_domain_can_recover_under_one_budget() {
+        let state = AppState::for_tests(mail::Mailer::capture())
+            .await
+            .with_config(|config| config.recover_start_rate_limit = 1);
+        let user_id = Uuid::now_v7();
+        let email = format!("{user_id}@b\u{fc}cher.example");
+        sqlx::query("INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'idn-test')")
+            .bind(user_id)
+            .bind(&email)
+            .execute(&state.db)
+            .await
+            .unwrap();
+
+        start(&state, 1, &email).await.unwrap();
+        let sent = state.mailer.captured();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].to, email);
+
+        let respelled = format!("{user_id}@bu\u{308}cher.example");
+        assert!(matches!(
+            start(&state, 2, &respelled).await,
+            Err(ApiError::RateLimited)
+        ));
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user_id)
+            .execute(&state.db)
+            .await
+            .unwrap();
+    }
 }

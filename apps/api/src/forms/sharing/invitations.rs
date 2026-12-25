@@ -184,18 +184,18 @@ pub(super) async fn check_sender_limits(
     Ok(())
 }
 
-async fn check_invitation_limits(
-    state: &mut AppState,
-    owner_id: Uuid,
-    form_id: Uuid,
-    invited_email: &str,
-) -> Result<(), ApiError> {
-    check_sender_limits(state, owner_id).await?;
-    let recipient_hash = format!("{:x}", Sha256::digest(invited_email.as_bytes()));
+/// Counts one mail against the recipient's limit, which names neither the form
+/// nor the sender: it protects one inbox, and anybody can make another form or
+/// account to send from. Call it only when nothing else can refuse the request.
+///
+/// Accepted trade-off: whoever really mails an inbox up to this limit uses it
+/// up for every other sender until the hour ends.
+async fn charge_recipient_limit(state: &mut AppState, email: &str) -> Result<(), ApiError> {
+    let recipient_hash = format!("{:x}", Sha256::digest(email.as_bytes()));
     let maximum = state.config.invite_recipient_rate_limit_per_hour;
     check_limit(
         state,
-        &format!("invite_recipient_hour:{form_id}:{recipient_hash}"),
+        &format!("invite_recipient_hour:{recipient_hash}"),
         maximum,
         60 * 60,
     )
@@ -396,7 +396,7 @@ async fn send_invitation(
     // Owner's limits. The transaction repeats it under locks before mutation.
     require_owner(&state.db, form_id, owner_id).await?;
     require_email_account(&state.db, owner_id).await?;
-    check_invitation_limits(state, owner_id, form_id, &email).await?;
+    check_sender_limits(state, owner_id).await?;
 
     let mut token_bytes = [0_u8; 32];
     rand::fill(&mut token_bytes);
@@ -501,6 +501,10 @@ async fn send_invitation(
     if active_collaborator {
         return Err(ApiError::Conflict);
     }
+
+    // Before the row is written, so a refusal rolls back to nothing, and before
+    // the lock below, which submissions to the recipient's own forms wait on.
+    charge_recipient_limit(state, &email).await?;
 
     // Locked, so an account turning private either waits and then removes this
     // invitation, or has already given up the address.
@@ -1156,16 +1160,10 @@ mod tests {
             .await
             .with_config(|config| config.invite_rate_limit_per_hour = 1);
         let owner_id = Uuid::now_v7();
-        let form_id = Uuid::now_v7();
-        let email = format!("hour-limit-{}@example.com", Uuid::now_v7());
 
-        assert!(
-            check_invitation_limits(&mut state, owner_id, form_id, &email)
-                .await
-                .is_ok()
-        );
+        assert!(check_sender_limits(&mut state, owner_id).await.is_ok());
         assert!(matches!(
-            check_invitation_limits(&mut state, owner_id, Uuid::now_v7(), &email).await,
+            check_sender_limits(&mut state, owner_id).await,
             Err(ApiError::RateLimited)
         ));
     }
@@ -1176,15 +1174,10 @@ mod tests {
             .await
             .with_config(|config| config.invite_rate_limit_per_day = 1);
         let owner_id = Uuid::now_v7();
-        let email = format!("day-limit-{}@example.com", Uuid::now_v7());
 
-        assert!(
-            check_invitation_limits(&mut state, owner_id, Uuid::now_v7(), &email)
-                .await
-                .is_ok()
-        );
+        assert!(check_sender_limits(&mut state, owner_id).await.is_ok());
         assert!(matches!(
-            check_invitation_limits(&mut state, owner_id, Uuid::now_v7(), &email).await,
+            check_sender_limits(&mut state, owner_id).await,
             Err(ApiError::RateLimited)
         ));
     }
@@ -1195,23 +1188,24 @@ mod tests {
             .await
             .with_config(|config| config.invite_recipient_rate_limit_per_hour = 1);
         let owner_id = Uuid::now_v7();
-        let form_id = Uuid::now_v7();
         let email = format!("  RECIPIENT-LIMIT-{}@EXAMPLE.COM  ", Uuid::now_v7());
         let normalized = normalized_email(&email).unwrap();
 
+        assert!(check_sender_limits(&mut state, owner_id).await.is_ok());
         assert!(
-            check_invitation_limits(&mut state, owner_id, form_id, &normalized)
+            charge_recipient_limit(&mut state, &normalized)
                 .await
                 .is_ok()
         );
         assert!(matches!(
-            check_invitation_limits(&mut state, owner_id, form_id, &normalized).await,
+            charge_recipient_limit(&mut state, &normalized).await,
             Err(ApiError::RateLimited)
         ));
 
         let owner_pattern = format!("ratelimit:invite_owner_*:{owner_id}");
         let mut keys: Vec<String> = state.redis.keys(owner_pattern).await.unwrap();
-        let recipient_pattern = format!("ratelimit:invite_recipient_hour:{form_id}:*");
+        let recipient_hash = format!("{:x}", Sha256::digest(normalized.as_bytes()));
+        let recipient_pattern = format!("ratelimit:invite_recipient_hour:{recipient_hash}");
         let recipient_keys: Vec<String> = state.redis.keys(recipient_pattern).await.unwrap();
         assert_eq!(recipient_keys.len(), 1);
         keys.extend(recipient_keys.iter().cloned());
@@ -1224,6 +1218,120 @@ mod tests {
                 .chars()
                 .all(|character| character.is_ascii_hexdigit())
         );
+    }
+
+    #[tokio::test]
+    async fn one_inbox_has_one_invitation_budget_across_forms_and_senders() {
+        let mut state = test_state(crate::mail::Mailer::capture())
+            .await
+            .with_config(|config| config.invite_recipient_rate_limit_per_hour = 2);
+        let (first_owner, first_form) = insert_owner_form(&state.db).await;
+        let (second_owner, second_form) = insert_owner_form(&state.db).await;
+        let (third_owner, third_form) = insert_owner_form(&state.db).await;
+        let email = format!("one-inbox-{}@example.com", Uuid::now_v7());
+
+        for (owner_id, form_id) in [(first_owner, first_form), (second_owner, second_form)] {
+            send_invitation(
+                &mut state,
+                form_id,
+                None,
+                owner_id,
+                invitation_body(email.clone()),
+            )
+            .await
+            .unwrap();
+        }
+        let third = send_invitation(
+            &mut state,
+            third_form,
+            None,
+            third_owner,
+            invitation_body(email.to_uppercase()),
+        )
+        .await;
+        assert!(matches!(third, Err(ApiError::RateLimited)));
+        assert_eq!(state.mailer.captured().len(), 2);
+    }
+
+    /// Otherwise one account could lock an address out for every other sender
+    /// without a single mail going out.
+    #[tokio::test]
+    async fn an_invitation_that_is_refused_spends_nothing_of_the_recipients_budget() {
+        let mut state = test_state(crate::mail::Mailer::capture())
+            .await
+            .with_config(|config| config.invite_recipient_rate_limit_per_hour = 1);
+        let (member_id, _) = insert_owner_form(&state.db).await;
+        let email: String = sqlx::query_scalar("SELECT email::text FROM users WHERE id = $1")
+            .bind(member_id)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+        let (owner_id, form_id) = insert_owner_form(&state.db).await;
+        sqlx::query(
+            "INSERT INTO form_members (id, form_id, user_id, role, state, key_scheme,
+                                       encrypted_form_data_key, encrypted_form_private_key)
+             VALUES ($1, $2, $3, 'viewer', 'active', 'account_sealed_box_v1', 'data', 'private')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(form_id)
+        .bind(member_id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+
+        let unknown = Some(Uuid::now_v7());
+        for requested in [None, unknown, None, unknown] {
+            let refused = send_invitation(
+                &mut state,
+                form_id,
+                requested,
+                owner_id,
+                invitation_body(email.clone()),
+            )
+            .await;
+            assert!(matches!(
+                (requested, refused),
+                (None, Err(ApiError::Conflict)) | (Some(_), Err(ApiError::NotFound))
+            ));
+        }
+        let recipient_hash = format!("{:x}", Sha256::digest(email.as_bytes()));
+        let key = format!("invite_recipient_hour:{recipient_hash}");
+        assert_eq!(
+            crate::rate_limit::count(&mut state.redis, &key)
+                .await
+                .unwrap(),
+            0
+        );
+        assert!(state.mailer.captured().is_empty());
+
+        // The one place is still there for another sender, and only one.
+        let (other_owner, other_form) = insert_owner_form(&state.db).await;
+        let sent = send_invitation(
+            &mut state,
+            other_form,
+            None,
+            other_owner,
+            invitation_body(email.clone()),
+        )
+        .await;
+        assert!(sent.is_ok());
+        let (last_owner, last_form) = insert_owner_form(&state.db).await;
+        let refused = send_invitation(
+            &mut state,
+            last_form,
+            None,
+            last_owner,
+            invitation_body(email),
+        )
+        .await;
+        assert!(matches!(refused, Err(ApiError::RateLimited)));
+        let left_behind: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM form_invitations WHERE form_id = $1")
+                .bind(last_form)
+                .fetch_one(&state.db)
+                .await
+                .unwrap();
+        assert_eq!(left_behind, 0);
     }
 
     #[tokio::test]

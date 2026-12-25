@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT plan_id, status FROM subscriptions WHERE stripe_customer_id = $1",
+  "query": "SELECT plan_id, status, stripe_subscription_id\n         FROM subscriptions WHERE stripe_customer_id = $1",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,17 @@
             "name": "status"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "stripe_subscription_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "stripe_subscription_id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -33,8 +44,9 @@
     },
     "nullable": [
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "1105847fc8aa8f3023fc19998e601478ea602bdc336f68bf11d7fdd921738358"
+  "hash": "ce55d404007d133dd052a5b53380bb37bb1227877b3f1c8029195ba2c946c491"
 }

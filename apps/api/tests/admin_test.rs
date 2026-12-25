@@ -2400,6 +2400,39 @@ async fn settings_and_metadata_login_and_reauth_consume_live_login_limit() {
     delete_users(&db, &[&admin_email, &target_email]).await;
 }
 
+/// Every unknown address costs a password hash, so without a limit that has no
+/// address in it, one source could ask for any number of them.
+#[tokio::test]
+async fn one_source_cannot_buy_password_hashing_by_varying_the_address() {
+    let _guard = suite_lock().await;
+    let db = test_db().await;
+    let api = start_api(None).await;
+    clear_rate_limit_keys("login:*").await;
+    sqlx::query("UPDATE instance_settings SET login_rate_limit_per_minute = 1")
+        .execute(&db)
+        .await
+        .unwrap();
+
+    // Well formed, and the password of nobody.
+    let verifier = common::code_verifier(&common::new_account_code());
+    let mut statuses = Vec::new();
+    for _ in 0..11 {
+        let email = format!("varied-{}@example.com", Uuid::now_v7());
+        let response = Client::new()
+            .post(format!("{}/api/v1/auth/login", api.base_url))
+            .json(&json!({ "email": email, "verifier": verifier }))
+            .send()
+            .await
+            .unwrap();
+        statuses.push(response.status().as_u16());
+    }
+    reset_instance_settings(&db).await;
+    clear_rate_limit_keys("login:*").await;
+
+    assert_eq!(statuses[..10], [401; 10]);
+    assert_eq!(statuses[10], 429);
+}
+
 #[tokio::test]
 async fn settings_and_metadata_malformed_admin_query_parameters_use_api_envelope() {
     let _guard = suite_lock().await;
