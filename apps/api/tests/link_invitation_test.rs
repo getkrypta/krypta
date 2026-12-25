@@ -246,6 +246,21 @@ impl Suite {
             .unwrap()
     }
 
+    async fn add_active_editor(&self, form_id: Uuid, person: &Person) {
+        sqlx::query(
+            "INSERT INTO form_members (
+                 id, form_id, user_id, role, state, key_scheme,
+                 encrypted_form_data_key, encrypted_form_private_key
+             ) VALUES ($1, $2, $3, 'editor', 'active', 'account_sealed_box_v1', 'k', 'k')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(form_id)
+        .bind(person.id)
+        .execute(&self.db)
+        .await
+        .unwrap();
+    }
+
     async fn opens_form(&self, person: &Person, form_id: Uuid) -> bool {
         person
             .client
@@ -550,18 +565,7 @@ async fn only_the_owner_makes_links_and_only_well_formed_ones() {
     let editor = suite.private().await;
     let stranger = suite.private().await;
     let form_id = suite.form(&owner).await;
-    sqlx::query(
-        "INSERT INTO form_members (
-             id, form_id, user_id, role, state, key_scheme,
-             encrypted_form_data_key, encrypted_form_private_key
-         ) VALUES ($1, $2, $3, 'editor', 'active', 'account_sealed_box_v1', 'k', 'k')",
-    )
-    .bind(Uuid::now_v7())
-    .bind(form_id)
-    .bind(editor.id)
-    .execute(&suite.db)
-    .await
-    .unwrap();
+    suite.add_active_editor(form_id, &editor).await;
 
     let path = format!("forms/{form_id}/invitations/link");
     let good = json!({ "role": "viewer", "link_nonce": random_value(), "token": random_value() });
@@ -629,7 +633,9 @@ async fn keys_go_only_to_the_acceptance_the_owner_confirmed() {
     let owner = suite.private().await;
     let guest = suite.private().await;
     let stranger = suite.private().await;
+    let editor = suite.private().await;
     let form_id = suite.form(&owner).await;
+    suite.add_active_editor(form_id, &editor).await;
     let link = suite.link(&owner, form_id, "viewer").await;
     let tag = random_value();
     suite.accept_with(&guest, form_id, &link.token, &tag).await;
@@ -637,6 +643,7 @@ async fn keys_go_only_to_the_acceptance_the_owner_confirmed() {
 
     for (person, key, sent_tag, why) in [
         (&stranger, &guest.public_key, Some(tag.as_str()), "stranger"),
+        (&editor, &guest.public_key, Some(tag.as_str()), "an editor"),
         (&guest, &guest.public_key, Some(tag.as_str()), "the guest"),
         (
             &owner,
