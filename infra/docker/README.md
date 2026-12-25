@@ -520,6 +520,11 @@ point a webhook at `https://<DOMAIN>/api/v1/billing/webhook`, and set the
 `plans.stripe_price_id_monthly` and `plans.stripe_price_id_yearly` columns
 for the `pro` row in the database to the same price IDs.
 
+If someone pays while their account is being deleted, the API cancels the
+subscription and logs a warning that begins `cancelled a subscription whose
+account is deleted`. It does not refund: do that in the Stripe dashboard,
+using the subscription id in the log line.
+
 ## Privacy policy and terms
 
 `/privacy` and `/terms` are served only when this instance says who runs it.
@@ -574,7 +579,7 @@ the reason to lower one.
 |---|---|---|
 | `REGISTER_RATE_LIMIT_PER_HOUR` | 5 | Signups started per address per hour. |
 | `REGISTER_EMAIL_RATE_LIMIT_PER_HOUR` | 5 | Signups started per email address per hour. |
-| `LOGIN_RATE_LIMIT_PER_MINUTE` | 5 | Password attempts per address and email per minute. |
+| `LOGIN_RATE_LIMIT_PER_MINUTE` | 5 | Password attempts per address and email per minute. One address also gets ten times this across all emails. |
 | `LOGIN_EMAIL_RATE_LIMIT_PER_HOUR` | 30 | Password attempts per email per hour, from every address together. A browser that has signed in to the account before gets its own allowance of the same size, so someone using up the shared one cannot lock the owner out of their own browsers. |
 | `VERIFY_RATE_LIMIT_PER_MINUTE` | 10 | Email-code checks per address per minute. |
 | `VERIFY_CODE_TTL_SECONDS` | 900 | How long a signup verification code stays valid. |
@@ -586,7 +591,7 @@ the reason to lower one.
 | `RECOVER_MAX_ATTEMPTS` | 5 | Wrong emailed codes before a pending recovery is destroyed. |
 | `INVITE_RATE_LIMIT_PER_HOUR` | 20 | Collaboration invitations made per account per hour, by email or as a link. |
 | `INVITE_RATE_LIMIT_PER_DAY` | 100 | The same, per day. |
-| `INVITE_RECIPIENT_RATE_LIMIT_PER_HOUR` | 3 | Invitations to one recipient address per hour. |
+| `INVITE_RECIPIENT_RATE_LIMIT_PER_HOUR` | 3 | Invitation emails to one recipient per hour, across all forms and senders. |
 | `INVITE_CONTINUATION_RATE_LIMIT_PER_HOUR` | 30 | Emailed invitations opened per IP per hour, and invitation links previewed or accepted per account per hour. |
 | `RESPONSE_NOTIFY_COOLDOWN_SECONDS` | 3600 | Quiet period per collaborator after a "new responses" email. |
 | `RESPONSE_NOTIFY_SWEEP_INTERVAL_SECONDS` | 30 | How often pending notifications are checked. |

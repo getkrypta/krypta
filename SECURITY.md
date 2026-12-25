@@ -449,7 +449,7 @@ change:
 | Action | Limit |
 |---|---|
 | Registration | 5 per hour per address, 5 per hour per IP |
-| Login | 5 per minute per address from each IP, and 30 per hour per address from all browsers that have not signed in to it before (each that has gets 30 of its own) |
+| Login | 5 per minute per address from each IP, 50 per minute from each IP across all addresses, and 30 per hour per address from all browsers that have not signed in to it before (each that has gets 30 of its own) |
 | Private account signup | Shares the registration count per IP: 5 per hour at the normal puzzle difficulty, then harder puzzles up to a ceiling, and refused after 20 |
 | Private account puzzles | 60 per hour per IP |
 | Private account login | 10 per minute per IP |
@@ -461,7 +461,7 @@ change:
 | Vault recovery verify | 5 per minute |
 | Asking to make an account private | 5 per hour per account |
 | Confirming it with the mailed code | 5 per minute per account, and 5 wrong attempts per code |
-| Invitations sent, by email or as a link | 20 per hour and 100 per day per sender; by email also 3 per hour per recipient |
+| Invitations sent, by email or as a link | 20 per hour and 100 per day per sender; by email also 3 per hour per recipient, counted across all forms and senders |
 | Invitation continuation | 30 per hour |
 | Opening or accepting an invitation link | 30 per hour per account, counted together |
 | Response submission | 20 per minute per source per form, and 100 per minute per form |
@@ -555,7 +555,10 @@ so they cannot leak stack traces, SQL or paths.
 Deleting an account ends its sessions first and then removes its forms, files
 and rows. If that stops partway, the server tries again every few minutes
 until it is done. It waits if the account has a running subscription or if
-someone else has joined one of its forms, and logs the account's id.
+someone else has joined one of its forms, and logs the account's id. If a
+payment for a plan completes once the deletion has begun, the server cancels
+that subscription at Stripe. It does not refund the payment, and logs the ids
+of the account and the subscription for the operator.
 
 After a form is deleted, a hash of its random id stays, with no date and no
 owner, so that nobody can put another form behind the old link. Forms deleted before the
