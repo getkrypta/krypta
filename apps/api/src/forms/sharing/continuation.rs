@@ -53,9 +53,7 @@ mod tests {
     use super::*;
 
     async fn test_redis() -> redis::aio::ConnectionManager {
-        dotenvy::dotenv().ok();
-        let client = redis::Client::open(std::env::var("REDIS_URL").unwrap()).unwrap();
-        redis::aio::ConnectionManager::new(client).await.unwrap()
+        crate::test_db::redis().await
     }
 
     #[tokio::test]

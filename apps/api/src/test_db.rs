@@ -65,3 +65,13 @@ pub(crate) async fn options() -> PgConnectOptions {
 pub(crate) async fn pool() -> PgPool {
     PgPool::connect_with(options().await).await.unwrap()
 }
+
+/// The Redis the environment names. It used to be a fixed port in each test
+/// module, so a checkout with services of its own could not run these tests.
+pub(crate) async fn redis() -> redis::aio::ConnectionManager {
+    dotenvy::dotenv().ok();
+    let url = std::env::var("REDIS_URL").expect("REDIS_URL names the Redis the unit tests use");
+    crate::state::connect_redis(&url)
+        .await
+        .expect("Redis at REDIS_URL accepts connections")
+}

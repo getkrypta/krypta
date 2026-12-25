@@ -35,8 +35,7 @@ mod tests {
     use uuid::Uuid;
 
     async fn test_redis() -> ConnectionManager {
-        let client = redis::Client::open("redis://localhost:6379").unwrap();
-        ConnectionManager::new(client).await.unwrap()
+        crate::test_db::redis().await
     }
 
     #[tokio::test]

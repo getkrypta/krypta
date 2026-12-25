@@ -81,8 +81,7 @@ mod tests {
     use super::*;
 
     async fn test_redis() -> redis::aio::ConnectionManager {
-        let client = redis::Client::open("redis://localhost:6379").unwrap();
-        redis::aio::ConnectionManager::new(client).await.unwrap()
+        crate::test_db::redis().await
     }
 
     #[tokio::test]
