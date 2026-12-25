@@ -10,8 +10,8 @@ editable forms, 10 question types plus a client-side-only "required" toggle and
 an optional respondent-written "Other" choice, uploaded and encrypted form
 header images, encrypted file uploads (S3-backed), nonce-based CSP,
 email verification, TOTP 2FA, per-form collaboration, instance administration (`/api/v1/admin/*`,
-account lifecycle only: an admin gains no ability to read anything, because
-there is nothing readable to gain), account key indirection with vault recovery
+account lifecycle and stopping one form by its id: an admin gains no ability
+to read anything, because there is nothing readable to gain), account key indirection with vault recovery
 and regeneration of the vault recovery code from an unlocked session, passkeys
 as a third unlock method, per-member response notifications,
 server-enforced form response limits (close date and response cap) alongside an

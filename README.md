@@ -107,7 +107,7 @@ server being able to enforce a quota or a close date at all.
 | **Response limits** | A close date, a response cap, and a custom confirmation message. |
 | **Notifications** | Email when responses arrive, carrying a count and a link, never a title, because the server cannot read one. |
 | **Accounts** | Email and password with mandatory verification, TOTP, passkeys, and vault recovery. |
-| **Administration** | Registration toggle, quotas, rate limits, account lifecycle, health view. An admin gains no ability to read anything. |
+| **Administration** | Registration toggle, quotas, rate limits, account lifecycle, stopping a reported form, health view. An admin gains no ability to read anything. |
 | **Optional billing** | Stripe, for a hosted instance. Without Stripe configuration, no billing route is ever mounted. |
 | **Self-hostable** | One compose file, one env file, Traefik in front. |
 

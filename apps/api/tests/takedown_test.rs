@@ -414,6 +414,8 @@ async fn members_still_read_and_delete_but_cannot_unblock() {
 
     let (_, before) = workspace(&base, &form.owner.client, form.id).await;
     assert_eq!(before["data"]["blocked"], false);
+    let (_, file) = json_of(upload(&base, &Client::new(), form.id).await).await;
+    let file_id = file["data"]["attachment_id"].as_str().unwrap();
     let admin = admin(&base).await;
     takedown(&base, &admin.0.client, form.id, "block").await;
 
@@ -433,6 +435,17 @@ async fn members_still_read_and_delete_but_cannot_unblock() {
         .await;
         assert_eq!(status, 200);
         assert_eq!(body["data"]["responses"].as_array().unwrap().len(), 1);
+
+        let download = member
+            .client
+            .get(format!(
+                "{base}/api/v1/forms/{}/attachments/{file_id}",
+                form.id
+            ))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(download.status(), 200);
 
         // The workspace reads the header through the respondents' route.
         let header = header_image(&base, &member.client, form.id).await;
@@ -455,6 +468,35 @@ async fn members_still_read_and_delete_but_cannot_unblock() {
         let unblock = takedown_with(&base, &member.client, form.id, "unblock", &receipt).await;
         assert_eq!(unblock.status(), 401);
     }
+
+    let (_, listed) = json_of(
+        editor
+            .client
+            .get(format!("{base}/api/v1/forms/{}/responses", form.id))
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    let response_id = listed["data"]["responses"][0]["id"].as_str().unwrap();
+    let (_, current) = workspace(&base, &editor.client, form.id).await;
+    let (status, body) = json_of(
+        editor
+            .client
+            .delete(format!(
+                "{base}/api/v1/forms/{}/responses/{response_id}",
+                form.id
+            ))
+            .json(&json!({
+                "attachment_ids": [],
+                "expected_version": current["data"]["version"],
+            }))
+            .send()
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
 
     // An ordinary edit goes through and leaves the block in place, even one
     // that names the field.

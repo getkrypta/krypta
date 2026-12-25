@@ -1255,10 +1255,11 @@ not import a product.
 
 - **One check for two reasons.** `require_available` refuses a blocked form
   and a suspended owner's form with `403 form_unavailable`. All six public
-  routes call it, before the password gate, so a blocked form does not even
-  serve its lock screen. A new public route must call it too.
-- **Again under the lock.** `submit_response`, `update_response` and both
-  upload transactions repeat it after `FOR UPDATE` on the form and the owner's
+  routes call it, before the password gate where they have one, so a blocked
+  form does not even serve its lock screen. A new public route must call it
+  too.
+- **Writes check under the lock.** `submit_response`, `update_response` and
+  both upload transactions call it after `FOR UPDATE` on the form and the owner's
   `users` row, as a statement of its own, so it sees whatever was committed
   while the lock was awaited. Dropping the owner from a lock list lets a suspension overtake the write.
 - **A member's session admits to the header image only**, which the workspace

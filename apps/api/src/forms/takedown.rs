@@ -25,9 +25,9 @@ use crate::{
 
 /// Refuses a blocked form, and a form whose owner is suspended.
 ///
-/// Every public route calls this before the password gate. A route that
-/// writes calls it again inside its transaction, as a statement of its own
-/// after the one that locked the form row: each statement sees what was
+/// Every public route calls this, before the password gate where it has one.
+/// A route that writes calls it inside its transaction, as a statement of its
+/// own after the one that locked the form row: each statement sees what was
 /// committed before it began, so a block that won the lock is always seen,
 /// and one that arrives later waits for the write to finish.
 ///
