@@ -1192,7 +1192,12 @@ Five properties to preserve:
   spelling to the same inbox and each spelling used to get its own counter.
   Registration refuses a padded address rather than trimming it, since the
   browser derived the account's salts from the string it holds; invitations
-  trim first, since no key is derived from an invited address.
+  trim first, since no key is derived from an invited address. A domain outside
+  ASCII is refused, since it has many spellings for one inbox; its `xn--` form
+  is accepted. Recovery alone still takes one (`recoverable_address`), for
+  accounts made before the rule, and counts its limit on the local part
+  (`limited_address`). It must not answer such an address differently when no
+  account exists.
 - **Resend does not extend the expiry.** The TTL is derived from the record's
   `expires_at` on every write, so a client cannot keep a password hash alive in
   Redis by resending. Attempts carry over across a resend too, or the attempt
