@@ -311,6 +311,18 @@ async fn main() -> anyhow::Result<()> {
             axum::routing::post(forms::sharing::invitations::create_invitation),
         )
         .route(
+            "/api/v1/forms/{id}/invitations/link",
+            axum::routing::post(forms::sharing::link_invitations::create),
+        )
+        .route(
+            "/api/v1/invitations/link/preview",
+            axum::routing::post(forms::sharing::link_invitations::preview),
+        )
+        .route(
+            "/api/v1/invitations/link/accept",
+            axum::routing::post(forms::sharing::link_invitations::accept),
+        )
+        .route(
             "/api/v1/forms/{id}/invitations/{invitation_id}/resend",
             axum::routing::post(forms::sharing::invitations::resend_invitation),
         )

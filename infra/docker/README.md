@@ -547,10 +547,10 @@ the reason to lower one.
 | `RECOVER_START_RATE_LIMIT_PER_HOUR` | 5 | Vault recoveries started per address per hour. Each one sends an email. |
 | `RECOVER_VERIFY_RATE_LIMIT_PER_MINUTE` | 5 | Recovery code checks per address per minute. |
 | `RECOVER_MAX_ATTEMPTS` | 5 | Wrong emailed codes before a pending recovery is destroyed. |
-| `INVITE_RATE_LIMIT_PER_HOUR` | 20 | Collaboration invitations sent per account per hour. |
+| `INVITE_RATE_LIMIT_PER_HOUR` | 20 | Collaboration invitations made per account per hour, by email or as a link. |
 | `INVITE_RATE_LIMIT_PER_DAY` | 100 | The same, per day. |
 | `INVITE_RECIPIENT_RATE_LIMIT_PER_HOUR` | 3 | Invitations to one recipient address per hour. |
-| `INVITE_CONTINUATION_RATE_LIMIT_PER_HOUR` | 30 | Invitation link redemptions per address per hour. |
+| `INVITE_CONTINUATION_RATE_LIMIT_PER_HOUR` | 30 | Emailed invitations opened per IP per hour, and invitation links previewed or accepted per account per hour. |
 | `RESPONSE_NOTIFY_COOLDOWN_SECONDS` | 3600 | Quiet period per collaborator after a "new responses" email. |
 | `RESPONSE_NOTIFY_SWEEP_INTERVAL_SECONDS` | 30 | How often pending notifications are checked. |
 | `S3_OPERATION_TIMEOUT_SECONDS` | 30 | Deadline for one object store operation. |

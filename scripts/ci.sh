@@ -597,6 +597,8 @@ api_integration_checks() {
   clear_rate_limits
   run "rust: sharing integration" bash -c "cd '$API' && cargo test --test sharing_test -- --test-threads=1"
   clear_rate_limits
+  run "rust: link invitations integration" bash -c "cd '$API' && cargo test --test link_invitation_test -- --test-threads=1"
+  clear_rate_limits
   run "rust: notifications integration" bash -c "cd '$API' && cargo test --test notifications_test -- --test-threads=1"
   clear_rate_limits
   run "rust: billing integration" billing_suite

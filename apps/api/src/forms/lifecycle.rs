@@ -14,7 +14,9 @@ use axum::extract::State;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
-use crate::forms::sharing::access::lock_and_require_owner_for_deletion;
+use crate::forms::sharing::{
+    access::lock_and_require_owner_for_deletion, link_invitations::end_for_transfer,
+};
 use crate::{
     accounts::auth::extractor::SessionUser,
     error::{ApiError, ApiJson, ApiPath, ApiResponse, ApiResult},
@@ -96,6 +98,8 @@ pub(crate) async fn apply_ownership_transfer(
     prepared: PreparedOwnershipTransfer,
     billing_enabled: bool,
 ) -> Result<(Uuid, Uuid), ApiError> {
+    // Before anything below locks a `users` row.
+    end_for_transfer(transaction, form_id).await?;
     crate::accounts::admin::settings::transfer_form_usage(
         transaction,
         prepared.current_owner_user_id,

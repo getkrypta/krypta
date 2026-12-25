@@ -54,11 +54,21 @@ copies to carry it. An owner's own keys are wrapped under their account key
 and need no pin.
 
 A collaborator receives a form's keys only from the owner's browser, and only
-for an address the owner invited. When the owner invites someone, their
-browser makes an approval tag over the form and the address with a key the
+for an address the owner invited or for someone who used a link the owner
+made. When the owner invites someone by email, their browser makes an approval tag over the form and the address with a key the
 server never holds, and before it hands keys to anyone waiting for them it
-checks that tag. A member added to the database directly gets nothing; the
-owner is told instead.
+checks that tag. A member added to the database directly gets nothing.
+
+An invitation link carries a secret the owner's browser makes from their
+account key. The server is sent only a token derived from that secret, and
+stores only the token's hash, so it can recognise the link and cannot open it.
+Using a link sends a tag, made with the secret, over the recipient's own
+sharing key. The server stores that tag and cannot make one, so it can neither
+add someone nor put another key in the recipient's place. A link works once,
+for seven days, and ends if the owner cancels it or the form changes owner.
+Using one gives no access by itself: the keys are handed over by the owner's
+browser, and the server refuses them for a member who came by a link unless
+the request repeats that member's tag.
 
 Your password never reaches the server. The browser, or the command-line
 client described below, derives a key from it and sends a one-way verifier
@@ -379,8 +389,9 @@ change:
 | Confirming your identity with a passkey | 10 per minute per account from each IP |
 | Vault recovery start | 5 per hour |
 | Vault recovery verify | 5 per minute |
-| Invitations sent | 20 per hour and 100 per day per sender, 3 per hour per recipient |
+| Invitations sent, by email or as a link | 20 per hour and 100 per day per sender; by email also 3 per hour per recipient |
 | Invitation continuation | 30 per hour |
+| Opening or accepting an invitation link | 30 per hour per account, counted together |
 | Response submission | 20 per minute per source per form, and 100 per minute per form |
 | Attachment upload | 5 per minute per source per form |
 | Opening a form | 600 per minute per source per form |

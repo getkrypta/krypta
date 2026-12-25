@@ -749,6 +749,17 @@ common, only a helper and a base64 constant. It is now, under
 - `sharing/invitations.rs`: the invitation lifecycle and the recipient's side
   of accepting one. Two actors, kept together because they share the
   `form_invitations` state machine.
+- `sharing/link_invitations.rs`: invitations with `kind = 'link'`, which name
+  nobody. Accepting one always leaves the member in `awaiting_keys`, and
+  `put_member_grant` activates them only if the request repeats their stored
+  `accept_tag`. That is a guard against a client that does not ask the owner,
+  not proof: the proof is the owner's browser checking the tag. A transfer
+  ends pending links and removes members still waiting on one, because only
+  the account key that made a link can check its tag.
+- **Lock order: the form, then its members and invitations, then `users`.**
+  Accepting takes `users` last (`lock_accepting_account`), so an account being
+  deleted or swept is waited for and then refused. The hourly cleanup holds
+  many forms' invitations and no form, so it skips locked rows.
 - `sharing/membership.rs`: who is on a form, in what role, with which keys.
 - `sharing/access.rs`: deciding under a lock whether a caller owns a form. The
   one thing the other three need from each other, which is why they no longer

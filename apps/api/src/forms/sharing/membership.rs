@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::forms::sharing::access::lock_and_require_owner;
 use crate::{
-    accounts::auth::extractor::SessionUser,
+    accounts::{auth::extractor::SessionUser, identity::private_short_name},
     error::{ApiError, ApiJson, ApiPath, ApiResponse, ApiResult},
     forms::sharing::models::{
         CollaborationInvitation, CollaborationMember, CollaborationResponse, FormRole,
@@ -29,7 +29,7 @@ pub async fn collaboration(
     lock_and_require_owner(&mut transaction, form_id, user.user_id).await?;
 
     let member_rows = sqlx::query!(
-        r#"SELECT members.id, users.email::text AS email, members.role,
+        r#"SELECT members.id, members.user_id, users.email::text AS email, members.role,
                   members.state, members.created_at, members.updated_at
            FROM form_members members
            JOIN users ON users.id = members.user_id
@@ -45,6 +45,7 @@ pub async fn collaboration(
         .map(|row| {
             Ok(CollaborationMember {
                 id: row.id,
+                short_name: private_short_name(row.user_id, row.email.as_deref()),
                 email: row.email,
                 role: FormRole::try_from(row.role.as_str()).map_err(ApiError::Internal)?,
                 state: row.state,
@@ -55,7 +56,7 @@ pub async fn collaboration(
         .collect::<Result<Vec<_>, ApiError>>()?;
 
     let invitation_rows = sqlx::query!(
-        r#"SELECT id, invited_email::text AS invited_email, role, status,
+        r#"SELECT id, kind, link_nonce, invited_email::text AS invited_email, role, status,
                   expires_at, created_at, updated_at
            FROM form_invitations
            WHERE form_id = $1
@@ -71,6 +72,8 @@ pub async fn collaboration(
         .map(|row| {
             Ok(CollaborationInvitation {
                 id: row.id,
+                kind: row.kind,
+                link_nonce: row.link_nonce,
                 invited_email: row.invited_email,
                 role: FormRole::try_from(row.role.as_str()).map_err(ApiError::Internal)?,
                 status: row.status,
@@ -325,8 +328,9 @@ pub async fn provisioning(
                   owner.key_scheme AS "owner_key_scheme!",
                   owner.encrypted_form_data_key AS "owner_encrypted_form_data_key!",
                   owner.encrypted_form_private_key AS "owner_encrypted_form_private_key!",
-                  recipient.email::text AS "member_email!",
-                  target.approval_tag,
+                  recipient.id AS recipient_user_id,
+                  recipient.email::text AS member_email,
+                  target.role, target.approval_tag, target.link_nonce, target.accept_tag,
                   owner.key_pin AS owner_key_pin
            FROM form_members owner
            JOIN forms ON forms.id = owner.form_id AND forms.deletion_started_at IS NULL
@@ -340,9 +344,12 @@ pub async fn provisioning(
              AND target.role IN ('editor', 'viewer')
              AND recipient.sharing_public_key IS NOT NULL
              AND recipient.sharing_key_version = 1
-             -- The owner's browser checks the approval tag against this
-             -- address, so a member without one cannot be approved this way.
-             AND recipient.email IS NOT NULL
+             -- The owner's browser checks one of two tags: the approval tag
+             -- over the member's address, or the accept tag over their key. A
+             -- member with neither an address nor an accept tag has nothing to
+             -- check. One with an address and no tag is still listed, and the
+             -- browser refuses it by name.
+             AND (recipient.email IS NOT NULL OR target.accept_tag IS NOT NULL)
            ORDER BY target.created_at, target.id"#,
         user.user_id,
     )
@@ -351,18 +358,24 @@ pub async fn provisioning(
     .map_err(|error| ApiError::Internal(error.into()))?;
     let items = rows
         .into_iter()
-        .map(|row| ProvisioningItem {
-            form_id: row.form_id,
-            member_id: row.member_id,
-            recipient_sharing_public_key: row.recipient_sharing_public_key,
-            owner_key_scheme: row.owner_key_scheme,
-            owner_encrypted_form_data_key: row.owner_encrypted_form_data_key,
-            owner_encrypted_form_private_key: row.owner_encrypted_form_private_key,
-            member_email: row.member_email,
-            approval_tag: row.approval_tag,
-            owner_key_pin: row.owner_key_pin,
+        .map(|row| {
+            Ok(ProvisioningItem {
+                form_id: row.form_id,
+                member_id: row.member_id,
+                recipient_sharing_public_key: row.recipient_sharing_public_key,
+                owner_key_scheme: row.owner_key_scheme,
+                owner_encrypted_form_data_key: row.owner_encrypted_form_data_key,
+                owner_encrypted_form_private_key: row.owner_encrypted_form_private_key,
+                short_name: private_short_name(row.recipient_user_id, row.member_email.as_deref()),
+                member_email: row.member_email,
+                role: FormRole::try_from(row.role.as_str()).map_err(ApiError::Internal)?,
+                approval_tag: row.approval_tag,
+                link_nonce: row.link_nonce,
+                accept_tag: row.accept_tag,
+                owner_key_pin: row.owner_key_pin,
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, ApiError>>()?;
     Ok(ApiResponse::ok(ProvisioningResponse { items }))
 }
 
@@ -398,20 +411,24 @@ pub async fn put_member_grant(
     }
 
     let activated_user_id = sqlx::query_scalar!(
-        // Both EXISTS clauses are part of the writing statement rather than
-        // checks before it, and both must stay that way. The first binds the
+        // The conditions below are part of the writing statement rather than
+        // checks before it, and must stay that way. The first binds the
         // grant to the exact sharing key the owner sealed to, so a recipient
         // who rotates their key between the owner reading it and this write
         // cannot end up holding a grant sealed to a key they no longer have.
-        // The second is the owner authorization. Neither has a window between
-        // deciding and acting, because deciding and acting are one statement;
-        // splitting either into a `FormAccess` call would create one.
+        // The second is the owner authorization. The accept tag has to be the
+        // stored one, which for a member who came by an email invitation means
+        // none: sending it is how the owner confirms a link. None of these has
+        // a window between deciding and acting, because deciding and acting
+        // are one statement; splitting any into a `FormAccess` call would
+        // create one.
         "UPDATE form_members target
          SET state = 'active', key_scheme = 'account_sealed_box_v1',
              encrypted_form_data_key = $1, encrypted_form_private_key = $2,
              updated_at = now()
          WHERE target.id = $3 AND target.form_id = $4
            AND target.state = 'awaiting_keys' AND target.role IN ('editor', 'viewer')
+           AND target.accept_tag IS NOT DISTINCT FROM $7
            AND EXISTS (
              SELECT 1 FROM users recipient
              WHERE recipient.id = target.user_id
@@ -430,6 +447,7 @@ pub async fn put_member_grant(
         form_id,
         &body.recipient_sharing_public_key,
         user.user_id,
+        body.accept_tag,
     )
     .fetch_optional(&mut *transaction)
     .await
@@ -452,6 +470,7 @@ pub async fn put_member_grant(
                WHERE target.id = $1 AND target.form_id = $2
                  AND target.state = 'active'
                  AND target.key_scheme = 'account_sealed_box_v1'
+                 AND target.accept_tag IS NOT DISTINCT FROM $7
                  AND target.encrypted_form_data_key = $3
                  AND target.encrypted_form_private_key = $4
                  AND recipient.sharing_public_key = $5
@@ -468,6 +487,7 @@ pub async fn put_member_grant(
             &body.encrypted_form_private_key,
             &body.recipient_sharing_public_key,
             user.user_id,
+            body.accept_tag,
         )
         .fetch_one(&mut *transaction)
         .await

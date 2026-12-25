@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM form_invitations\n         WHERE token_hash = $1 AND status = 'pending' AND expires_at > now()",
+  "query": "SELECT id FROM form_invitations\n         WHERE token_hash = $1 AND kind = 'email'\n           AND status = 'pending' AND expires_at > now()",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "8958cfe08a0451746d52cd6a33128f22838225cb7c6d6632109dd5e2ddc64436"
+  "hash": "d33322eba91adfa444ce2655e6e975adde2228b341761cc824bd9b4f821783c1"
 }

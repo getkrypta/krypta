@@ -67,6 +67,51 @@ pub struct AcceptInvitationBody {
     pub key_pin: String,
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkInvitationBody {
+    pub role: FormRole,
+    /// What the owner's browser needs, with its account key, to work the
+    /// link's secret out again. Of no use to anyone without that key.
+    pub link_nonce: String,
+    /// Derived from the secret. The secret itself is never sent, and a request
+    /// carrying anything else is refused so that a client cannot send it by
+    /// mistake.
+    pub token: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct LinkInvitationResponse {
+    pub id: uuid::Uuid,
+    #[serde(with = "time::serde::rfc3339")]
+    pub expires_at: time::OffsetDateTime,
+}
+
+/// The form id comes from the link too. It has to match, because the accept
+/// tag is made over it and one made for another form could never be verified.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkInvitationToken {
+    pub form_id: uuid::Uuid,
+    pub token: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct LinkInvitationPreview {
+    pub role: FormRole,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AcceptLinkInvitationBody {
+    pub form_id: uuid::Uuid,
+    pub token: String,
+    pub key_pin: String,
+    /// The recipient's statement of their own sharing key, made with the
+    /// link's secret. Stored on the membership for the owner's browser.
+    pub accept_tag: String,
+}
+
 #[derive(serde::Serialize)]
 pub struct InvitationResponse {
     pub id: uuid::Uuid,
@@ -120,6 +165,8 @@ pub struct CollaborationMember {
     pub id: uuid::Uuid,
     /// `None` for a private account, which has no address to show.
     pub email: Option<String>,
+    /// What to call a private account; `None` for one with an address.
+    pub short_name: Option<String>,
     pub role: FormRole,
     pub state: String,
     #[serde(with = "time::serde::rfc3339")]
@@ -131,6 +178,10 @@ pub struct CollaborationMember {
 #[derive(serde::Serialize)]
 pub struct CollaborationInvitation {
     pub id: uuid::Uuid,
+    pub kind: String,
+    /// Present for a link invitation, so the owner's browser can show the same
+    /// link again.
+    pub link_nonce: Option<String>,
     /// `None` for a link invitation, which names nobody.
     pub invited_email: Option<String>,
     pub role: FormRole,
@@ -159,8 +210,15 @@ pub struct ProvisioningItem {
     pub owner_encrypted_form_private_key: String,
     /// The member's address and the owner's approval tag for it, so the
     /// owner's browser can refuse to seal keys to a member it never invited.
-    pub member_email: String,
+    /// The address is `None` for a private account, which has a short name.
+    pub member_email: Option<String>,
+    pub short_name: Option<String>,
+    pub role: FormRole,
     pub approval_tag: Option<String>,
+    /// Both present for a member who came by a link, whose tag covers
+    /// `recipient_sharing_public_key` and replaces the approval tag.
+    pub link_nonce: Option<String>,
+    pub accept_tag: Option<String>,
     /// The owner's own pin, present when the owner holds a sealed grant (after
     /// an ownership transfer); the owner's browser checks it before trusting
     /// the private key it is about to approve and seal with.
@@ -177,6 +235,11 @@ pub struct PutMemberGrantBody {
     pub recipient_sharing_public_key: String,
     pub encrypted_form_data_key: String,
     pub encrypted_form_private_key: String,
+    /// The accept tag the owner confirmed. Required for a member who came by a
+    /// link, so a client that knows nothing of links cannot hand over keys
+    /// without asking the owner.
+    #[serde(default)]
+    pub accept_tag: Option<String>,
 }
 
 #[derive(serde::Serialize)]

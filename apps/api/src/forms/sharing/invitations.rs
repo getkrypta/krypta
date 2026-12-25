@@ -155,19 +155,17 @@ fn validate_invitation_body(body: &InvitationBody) -> Result<(), ApiError> {
 }
 
 /// A 32-byte BLAKE2b output in the unpadded URL-safe base64 libsodium writes.
-fn is_blake2b_tag(value: &str) -> bool {
+pub(super) fn is_blake2b_tag(value: &str) -> bool {
     base64::engine::general_purpose::URL_SAFE_NO_PAD
         .decode(value)
         .is_ok_and(|decoded| decoded.len() == 32)
 }
 
-async fn check_invitation_limits(
+/// Shared by both kinds of invitation, so a sender has one allowance.
+pub(super) async fn check_sender_limits(
     state: &mut AppState,
     owner_id: Uuid,
-    form_id: Uuid,
-    invited_email: &str,
 ) -> Result<(), ApiError> {
-    let recipient_hash = format!("{:x}", Sha256::digest(invited_email.as_bytes()));
     let limits = [
         (
             format!("invite_owner_hour:{owner_id}"),
@@ -179,21 +177,89 @@ async fn check_invitation_limits(
             state.config.invite_rate_limit_per_day,
             24 * 60 * 60,
         ),
-        (
-            format!("invite_recipient_hour:{form_id}:{recipient_hash}"),
-            state.config.invite_recipient_rate_limit_per_hour,
-            60 * 60,
-        ),
     ];
     for (key, maximum, window) in limits {
-        let allowed = crate::rate_limit::check_rate_limit(&mut state.redis, &key, maximum, window)
-            .await
-            .map_err(ApiError::Internal)?;
-        if !allowed {
-            return Err(ApiError::RateLimited);
-        }
+        check_limit(state, &key, maximum, window).await?;
     }
     Ok(())
+}
+
+async fn check_invitation_limits(
+    state: &mut AppState,
+    owner_id: Uuid,
+    form_id: Uuid,
+    invited_email: &str,
+) -> Result<(), ApiError> {
+    check_sender_limits(state, owner_id).await?;
+    let recipient_hash = format!("{:x}", Sha256::digest(invited_email.as_bytes()));
+    let maximum = state.config.invite_recipient_rate_limit_per_hour;
+    check_limit(
+        state,
+        &format!("invite_recipient_hour:{form_id}:{recipient_hash}"),
+        maximum,
+        60 * 60,
+    )
+    .await
+}
+
+async fn check_limit(
+    state: &mut AppState,
+    key: &str,
+    maximum: u32,
+    window: u64,
+) -> Result<(), ApiError> {
+    let allowed = crate::rate_limit::check_rate_limit(&mut state.redis, key, maximum, window)
+        .await
+        .map_err(ApiError::Internal)?;
+    if allowed {
+        Ok(())
+    } else {
+        Err(ApiError::RateLimited)
+    }
+}
+
+/// Email invitations are for email accounts. One sent by a private account
+/// would store a real person's address beside its form, and looking an address
+/// up is only of use for sending one.
+async fn require_email_account(db: &PgPool, user_id: Uuid) -> Result<(), ApiError> {
+    let private = sqlx::query_scalar!(
+        r#"SELECT code_hash IS NOT NULL AS "private!" FROM users WHERE id = $1"#,
+        user_id,
+    )
+    .fetch_optional(db)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?
+    .ok_or(ApiError::Unauthorized)?;
+    if private {
+        Err(ApiError::WrongAccountType)
+    } else {
+        Ok(())
+    }
+}
+
+pub(super) struct AcceptingAccount {
+    pub sharing_key_version: Option<i16>,
+}
+
+/// Holds the accepting account until the membership is committed, always after
+/// the form, the invitation and the member. Deleting an account locks the same
+/// row, so one that is going away is refused here rather than failing on the
+/// foreign key, and none gains a membership after its deletion has begun.
+pub(super) async fn lock_accepting_account(
+    transaction: &mut Transaction<'_, Postgres>,
+    user_id: Uuid,
+) -> Result<AcceptingAccount, ApiError> {
+    sqlx::query_as!(
+        AcceptingAccount,
+        "SELECT sharing_key_version FROM users
+         WHERE id = $1 AND suspended_at IS NULL AND deletion_started_at IS NULL
+         FOR SHARE",
+        user_id,
+    )
+    .fetch_optional(&mut **transaction)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?
+    .ok_or(ApiError::Unauthorized)
 }
 
 pub async fn recipient_key(
@@ -203,6 +269,7 @@ pub async fn recipient_key(
     ApiJson(body): ApiJson<RecipientKeyBody>,
 ) -> ApiResult<RecipientKeyResponse> {
     require_owner(&state.db, form_id, user.user_id).await?;
+    require_email_account(&state.db, user.user_id).await?;
     // This answers "does an account exist for this address" to any Owner, which
     // is the enumeration oracle the rest of the API is careful not to expose.
     // Sharing needs it, so it stays, but metered at the same hourly rate as the
@@ -304,6 +371,7 @@ async fn send_invitation(
     // Fast authorization prevents unrelated callers from consuming an
     // Owner's limits. The transaction repeats it under locks before mutation.
     require_owner(&state.db, form_id, owner_id).await?;
+    require_email_account(&state.db, owner_id).await?;
     check_invitation_limits(state, owner_id, form_id, &email).await?;
 
     let mut token_bytes = [0_u8; 32];
@@ -641,7 +709,8 @@ pub async fn continue_invitation(
     let token_hash = format!("{:x}", Sha256::digest(body.token.as_bytes()));
     let invitation_id = sqlx::query_scalar!(
         "SELECT id FROM form_invitations
-         WHERE token_hash = $1 AND status = 'pending' AND expires_at > now()",
+         WHERE token_hash = $1 AND kind = 'email'
+           AND status = 'pending' AND expires_at > now()",
         token_hash,
     )
     .fetch_optional(&state.db)
@@ -786,6 +855,7 @@ async fn decide_invitation(
     }
 
     let membership_state = if let Some(key_pin) = key_pin {
+        lock_accepting_account(&mut transaction, user_id).await?;
         let grant_ready = invitation.encrypted_form_data_key.is_some()
             && invitation.encrypted_form_private_key.is_some();
         let state = if grant_ready {

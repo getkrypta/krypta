@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM form_invitations\n         WHERE id IN (\n             SELECT id FROM form_invitations\n             WHERE status IN ('expired', 'revoked', 'delivery_failed')\n               AND updated_at <= now() - interval '30 days'\n             FOR UPDATE SKIP LOCKED\n         )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "63b3f5db95fec45ef9c0f9e1dd4160c6b6093e0de2888af8fb95bdc795fd40da"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE form_invitations\n         SET status = 'delivery_failed', token_hash = NULL, updated_at = now()\n         WHERE id IN (\n             SELECT id FROM form_invitations\n             WHERE status = 'sending' AND updated_at <= now() - interval '5 minutes'\n             FOR UPDATE SKIP LOCKED\n         )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "8b3290e876affee217cbd0eec9e1441448238f604e6e20b3c388e3fdfb8de274"
+}

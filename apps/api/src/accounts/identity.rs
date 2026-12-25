@@ -28,8 +28,18 @@ impl AccountType {
 pub fn account_label(user_id: Uuid, email: Option<&str>) -> String {
     match email {
         Some(email) => email.to_string(),
-        None => format!("Private account {}", &user_id.to_string()[..8]),
+        None => format!("Private account {}", short_name(user_id)),
     }
+}
+
+fn short_name(user_id: Uuid) -> String {
+    user_id.to_string()[..8].to_string()
+}
+
+/// The short name alone, for a page that words the rest in its own language.
+/// `None` for an account with an address, which is what it goes by.
+pub fn private_short_name(user_id: Uuid, email: Option<&str>) -> Option<String> {
+    email.is_none().then(|| short_name(user_id))
 }
 
 /// The account key sealed under the secret the caller signs in with: the

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM form_members\n         WHERE form_id = $1 AND state = 'awaiting_keys' AND accept_tag IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fe84b68b07f0d0200fb414b995ab8c52d632df641976b8f48c34f49fa51a78d1"
+}

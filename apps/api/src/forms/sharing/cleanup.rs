@@ -14,26 +14,41 @@ pub fn spawn(db: PgPool) {
     });
 }
 
+/// Holds invitations of many forms at once and none of their forms, so it skips
+/// a row someone else has rather than wait for it: a transfer ending a form's
+/// links holds several too, and the two could otherwise deadlock.
 async fn run(db: &PgPool) -> Result<(), sqlx::Error> {
     let mut transaction = db.begin().await?;
     sqlx::query!(
         "UPDATE form_invitations
          SET status = 'delivery_failed', token_hash = NULL, updated_at = now()
-         WHERE status = 'sending' AND updated_at <= now() - interval '5 minutes'"
+         WHERE id IN (
+             SELECT id FROM form_invitations
+             WHERE status = 'sending' AND updated_at <= now() - interval '5 minutes'
+             FOR UPDATE SKIP LOCKED
+         )"
     )
     .execute(&mut *transaction)
     .await?;
     sqlx::query!(
         "UPDATE form_invitations
          SET status = 'expired', token_hash = NULL, updated_at = now()
-         WHERE status = 'pending' AND expires_at <= now()"
+         WHERE id IN (
+             SELECT id FROM form_invitations
+             WHERE status = 'pending' AND expires_at <= now()
+             FOR UPDATE SKIP LOCKED
+         )"
     )
     .execute(&mut *transaction)
     .await?;
     sqlx::query!(
         "DELETE FROM form_invitations
-         WHERE status IN ('expired', 'revoked', 'delivery_failed')
-           AND updated_at <= now() - interval '30 days'"
+         WHERE id IN (
+             SELECT id FROM form_invitations
+             WHERE status IN ('expired', 'revoked', 'delivery_failed')
+               AND updated_at <= now() - interval '30 days'
+             FOR UPDATE SKIP LOCKED
+         )"
     )
     .execute(&mut *transaction)
     .await?;

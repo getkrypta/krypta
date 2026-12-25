@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE form_invitations\n         SET status = 'revoked', token_hash = NULL, updated_at = now()\n         WHERE form_id = $1 AND kind = 'link' AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "29b11125f0ee533decfdd2762131678150a612d25fd2524c3cd463529759af57"
+}

@@ -440,7 +440,13 @@ offline. A new account accepts into `awaiting_keys`; the next unlocked Owner
 dashboard opens its own grant locally, seals both form keys to the recipient's
 current sharing public key, and provisions access without server decryption.
 
-**The provisioning list is not trusted as served.** Every invitation carries
+An invitation can also be a link the owner copies (`kind = 'link'`), the only
+kind a private account can make. Its secret comes from the owner's account key
+and never reaches the server, which holds the hash of a token derived from it.
+The recipient's tag over their own sharing key takes the place of the approval
+tag below, and no keys are handed over until the owner confirms.
+
+**The provisioning list is not trusted as served.** Every email invitation carries
 an owner approval tag (`memberApprovalTag` in `packages/crypto/src/keys.ts`):
 keyed BLAKE2b over the form id and the invited address, under a key derived
 from the form private key, which no respondent and no server holds. Not from

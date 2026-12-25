@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, role, link_nonce AS \"link_nonce!\"\n           FROM form_invitations\n           WHERE token_hash = $1 AND form_id = $2\n             AND kind = 'link' AND status = 'pending' AND expires_at > now()\n           FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "form_invitations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "form_invitations",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "link_nonce!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "form_invitations",
+            "name": "link_nonce"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "c9911c930b9c4c818332473c1727cc3a8e74ffc521153f9183570120ce715737"
+}

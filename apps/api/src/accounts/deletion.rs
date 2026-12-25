@@ -303,6 +303,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_account_that_accepted_a_link_is_not_swept_while_it_waits_for_keys() {
+        let db = crate::test_db::pool().await;
+        let user_id = private_account(&db, 91).await;
+        let mut accepting = db.begin().await.unwrap();
+        add_membership(&mut accepting, user_id, "viewer", "awaiting_keys").await;
+        sqlx::query(
+            "UPDATE form_members
+             SET link_nonce = repeat('n', 43), accept_tag = repeat('t', 43)
+             WHERE user_id = $1",
+        )
+        .bind(user_id)
+        .execute(&mut *accepting)
+        .await
+        .unwrap();
+        let during = delete_unused_accounts(&db).await.unwrap();
+        accepting.commit().await.unwrap();
+        let after = delete_unused_accounts(&db).await.unwrap();
+
+        assert!(!during.contains(&user_id) && !after.contains(&user_id));
+        assert!(exists(&db, user_id).await);
+        remove(&db, user_id).await;
+    }
+
+    #[tokio::test]
     async fn an_account_making_its_first_form_is_not_swept_from_under_it() {
         let db = crate::test_db::pool().await;
         let user_id = private_account(&db, 91).await;

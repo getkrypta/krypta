@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE form_invitations\n         SET status = 'expired', token_hash = NULL, updated_at = now()\n         WHERE id IN (\n             SELECT id FROM form_invitations\n             WHERE status = 'pending' AND expires_at <= now()\n             FOR UPDATE SKIP LOCKED\n         )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "a86b5b578a65428efe6bb7258e09c13e545a1dff94184275c70d5e0827abf28c"
+}
