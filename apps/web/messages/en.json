@@ -664,7 +664,7 @@
       "confirm": "Delete for good",
       "deleting": "Deleting...",
       "deleted": "Your account was deleted",
-      "failed": "Your account was not deleted. Try again.",
+      "unconfirmed": "Could not confirm that your account was deleted. The deletion may still finish by itself. Reload this page, and if you are still signed in, try again.",
       "lastAdmin": "You are the only administrator here. Make someone else an administrator, then delete your account.",
       "activeSubscription": "You have an active subscription. Cancel it under Plan and usage, then delete your account.",
       "sharedForms": "You own forms that other people work on. Transfer or delete them, then delete your account.",

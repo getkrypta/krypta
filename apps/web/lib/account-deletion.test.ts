@@ -44,4 +44,28 @@ describe("deleting your own account", () => {
       expect(messages).not.toContain("server text")
     }
   )
+
+  it.each(["en", "ar"] as const)(
+    "never claims the account is still there when it cannot know, in %s",
+    async (language) => {
+      const t = appTranslator(language)
+      apiFetch.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      const lost: unknown = await deleteOwnAccount("receipt").catch(
+        (error: unknown) => error
+      )
+      const internal = new ApiClientError("internal_error", "server text")
+      for (const error of [lost, internal]) {
+        expect(describeDeletionError(error, "code", t, language)).toBe(
+          t("account.delete.unconfirmed")
+        )
+      }
+    }
+  )
+
+  it("still says the proof failed when the connection drops before the request", () => {
+    const t = appTranslator("en")
+    expect(
+      describeDeletionError(new TypeError("Failed to fetch"), "code", t, "en")
+    ).toBe(t("identity.failed"))
+  })
 })
