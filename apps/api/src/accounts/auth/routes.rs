@@ -1043,14 +1043,21 @@ pub async fn totp_setup(
     let uri = totp::provisioning_uri(&secret, &label).map_err(ApiError::Internal)?;
     let qr = totp::provisioning_qr(&secret, &label).map_err(ApiError::Internal)?;
 
-    sqlx::query!(
-        "UPDATE users SET totp_secret = $1 WHERE id = $2",
+    // Asked again in the write: the factor may have been enabled since the read
+    // above, and replacing its secret would lock the holder out.
+    let stored = sqlx::query!(
+        "UPDATE users SET totp_secret = $1 WHERE id = $2 AND NOT totp_enabled",
         &secret,
         user.user_id
     )
     .execute(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.into()))?;
+    if stored.rows_affected() == 0 {
+        return Err(ApiError::BadRequest(
+            "Two-factor authentication is already enabled".into(),
+        ));
+    }
 
     let _ = &mut state.redis;
     Ok(ApiResponse::ok(
@@ -1118,13 +1125,20 @@ pub async fn totp_enable(
         .begin()
         .await
         .map_err(|e| ApiError::Internal(e.into()))?;
-    sqlx::query!(
-        "UPDATE users SET totp_enabled = TRUE WHERE id = $1",
-        user.user_id
+    // Only the secret the code proved: a setup in another tab may have replaced
+    // it since, and nobody has scanned that one.
+    let enabled = sqlx::query!(
+        "UPDATE users SET totp_enabled = TRUE
+         WHERE id = $1 AND totp_secret = $2 AND NOT totp_enabled",
+        user.user_id,
+        &secret,
     )
     .execute(&mut *tx)
     .await
     .map_err(|e| ApiError::Internal(e.into()))?;
+    if enabled.rows_affected() == 0 {
+        return Err(ApiError::BadRequest("Start setup first".into()));
+    }
     // Replace rather than append, so re-enrolling never leaves an old code live.
     sqlx::query!(
         "DELETE FROM totp_recovery_codes WHERE user_id = $1",

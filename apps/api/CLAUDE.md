@@ -893,7 +893,10 @@ Three properties to preserve when touching `apps/api/src/accounts/totp.rs`:
   (`require_reauthentication` in `apps/api/src/accounts/admin/account_lifecycle.rs`).
   From a stolen session alone, enrolling a factor would lock the real owner out
   at their next login. Setup stays session-only because it stores an inactive
-  secret; the gate sits where the factor takes effect.
+  secret; the gate sits where the factor takes effect. Both writes carry their
+  condition: setup stores a secret only `AND NOT totp_enabled`, and enable
+  switches on only the secret its code proved, so whichever of two racing
+  requests loses is refused rather than locking the holder out.
 - **Recovery codes.** Eight, single use, Argon2 hashed so a database read yields
   nothing usable, marked `used_at` rather than deleted so a replay is
   distinguishable from an unknown code, and spent under a `used_at IS NULL`

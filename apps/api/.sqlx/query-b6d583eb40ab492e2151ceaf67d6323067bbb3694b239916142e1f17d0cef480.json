@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE users SET totp_secret = $1 WHERE id = $2",
+  "query": "UPDATE users SET totp_secret = $1 WHERE id = $2 AND NOT totp_enabled",
   "describe": {
     "columns": [],
     "parameters": {
@@ -11,5 +11,5 @@
     },
     "nullable": []
   },
-  "hash": "b44eae88a8936c02e82bf148b1255988e86bfce754a4628fb138bc09116f6c49"
+  "hash": "b6d583eb40ab492e2151ceaf67d6323067bbb3694b239916142e1f17d0cef480"
 }
