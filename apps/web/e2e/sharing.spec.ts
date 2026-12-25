@@ -255,7 +255,7 @@ test("real Editor and delayed Viewer grants enforce lifecycle, conflicts, closur
   ).toBeVisible()
   await viewerPage.locator('a[href^="/signup?"]').click()
   await waitForInteractive(viewerPage)
-  await viewerPage.getByLabel("Email").fill(viewerEmail)
+  await viewerPage.getByPlaceholder("Email").fill(viewerEmail)
   await viewerPage.getByLabel("Password").fill(viewerPassword)
   await viewerPage.getByRole("button", { name: "Sign up" }).click()
   await viewerPage.getByLabel("Verification code").waitFor()

@@ -108,7 +108,7 @@ test("an email account becomes private and keeps its forms", async ({
     exact: true,
   })
   await page.getByRole("tab", { name: t.auth.methods.signInEmail }).click()
-  await page.getByLabel(t.common.email).fill(account.email)
+  await page.getByPlaceholder(t.common.email).fill(account.email)
   await page.getByLabel(t.common.password).fill(account.password)
   await logIn.click()
   await expect(page.getByText(t.auth.login.invalidCredentials)).toBeVisible()

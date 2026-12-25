@@ -72,7 +72,7 @@ test("a recovered account still decrypts everything it had", async ({
   // Log in with the new password and confirm the vault survived.
   await page.waitForURL(/\/login/)
   await waitForInteractive(page)
-  await page.getByLabel("Email").fill(email)
+  await page.getByPlaceholder("Email").fill(email)
   await page.getByLabel("Password").fill("a-brand-new-password")
   await page.getByRole("button", { name: "Log in" }).click()
 

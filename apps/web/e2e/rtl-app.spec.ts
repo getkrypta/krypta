@@ -22,13 +22,14 @@ test("the entry screens switch to Arabic, right to left, and back", async ({
       page.evaluate(() =>
         Array.from(document.fonts).some(
           (face) =>
-            face.family.includes("IBM Plex Sans Arabic") && face.status === "loaded"
+            face.family.includes("IBM Plex Sans Arabic") &&
+            face.status === "loaded"
         )
       )
     )
     .toBe(true)
   // Credentials stay left to right on an Arabic page.
-  await expect(page.getByLabel("البريد الإلكتروني")).toHaveAttribute(
+  await expect(page.getByPlaceholder("البريد الإلكتروني")).toHaveAttribute(
     "dir",
     "ltr"
   )

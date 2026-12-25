@@ -124,7 +124,7 @@ for (const { name, locale, t, viewport } of LANGUAGES) {
 
     // Looking at the other kind of account must not cost a saved code.
     await page.getByRole("tab", { name: t.auth.methods.email }).click()
-    await expect(page.getByLabel(t.common.email)).toBeVisible()
+    await expect(page.getByPlaceholder(t.common.email)).toBeVisible()
     await checkScreen("signup-email")
     await page.getByRole("tab", { name: t.auth.methods.private }).click()
     await expect(shown).toHaveText(code)

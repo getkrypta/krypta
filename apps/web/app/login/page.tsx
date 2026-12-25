@@ -11,6 +11,7 @@ import {
   ShieldKeyIcon,
 } from "@hugeicons/core-free-icons"
 import { deriveAuthVerifier } from "@krypta/crypto"
+import { cn } from "@/lib/utils"
 import { apiFetch, ApiClientError } from "@/lib/api"
 import { safeAuthReturn } from "@/lib/auth-return"
 import {
@@ -32,10 +33,7 @@ import { Button } from "@/components/ui/button"
 import { CredentialInput } from "@/components/credential-input"
 import { useAppLanguage, useAppT } from "@/lib/app-i18n"
 import { describeApiError } from "@/lib/api-error-text"
-import {
-  AuthMethodTabs,
-  type AuthMethod,
-} from "@/components/auth-method-tabs"
+import { AuthMethodTabs, type AuthMethod } from "@/components/auth-method-tabs"
 import { AuthShell } from "@/components/auth-shell"
 import { usePasskeySupported } from "@/hooks/use-passkey-supported"
 import { useRedirectIfAuthenticated } from "@/hooks/use-redirect-if-authenticated"
@@ -312,41 +310,48 @@ function LoginPageContent() {
           }}
           disabled={loading}
           options={[
-            { method: "email", label: t("auth.methods.signInEmail") },
-            { method: "private", label: t("auth.methods.signInCode") },
+            {
+              method: "email",
+              label: t("auth.methods.signInEmail"),
+              content: (
+                <div className="flex flex-col gap-4">
+                  <CredentialInput
+                    type="email"
+                    required
+                    placeholder={t("common.email")}
+                    aria-label={t("common.email")}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                  <CredentialInput
+                    type="password"
+                    required
+                    placeholder={t("common.password")}
+                    aria-label={t("common.password")}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </div>
+              ),
+            },
+            {
+              method: "private",
+              label: t("auth.methods.signInCode"),
+              content: (
+                // No `name`: a submit before hydration must not carry the code.
+                <CredentialInput
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  placeholder={t("accountCode.label")}
+                  aria-label={t("accountCode.label")}
+                  value={accountCode}
+                  onChange={(e) => setAccountCode(e.target.value)}
+                />
+              ),
+            },
           ]}
         />
-        {isPrivate ? (
-          // No `name`: a submit before hydration must not carry the code.
-          <CredentialInput
-            type="password"
-            autoComplete="current-password"
-            required
-            placeholder={t("accountCode.label")}
-            aria-label={t("accountCode.label")}
-            value={accountCode}
-            onChange={(e) => setAccountCode(e.target.value)}
-          />
-        ) : (
-          <>
-            <CredentialInput
-              type="email"
-              required
-              placeholder={t("common.email")}
-              aria-label={t("common.email")}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <CredentialInput
-              type="password"
-              required
-              placeholder={t("common.password")}
-              aria-label={t("common.password")}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </>
-        )}
         <p
           className={`text-sm text-destructive transition-opacity duration-150 ease-out ${
             error ? "opacity-100" : "h-0 opacity-0"
@@ -397,12 +402,13 @@ function LoginPageContent() {
             {t("auth.login.signUp")}
           </Link>
         </p>
-        {isPrivate ? (
-          <p className="text-center text-xs text-muted-foreground">
+        {/* Both notes share one cell, so the form keeps its height as they
+            crossfade. The hidden one is out of reach of the keyboard too. */}
+        <div className="grid text-center text-muted-foreground *:transition-[opacity,visibility] *:duration-200 *:ease-out *:[grid-area:1/1]">
+          <p className={cn("text-xs", !isPrivate && "invisible opacity-0")}>
             {t("auth.login.lostCode")}
           </p>
-        ) : (
-          <p className="text-center text-sm text-muted-foreground">
+          <p className={cn("text-sm", isPrivate && "invisible opacity-0")}>
             <Link
               href="/recover"
               className="text-foreground underline underline-offset-4 hover:no-underline"
@@ -410,7 +416,7 @@ function LoginPageContent() {
               {t("auth.login.forgot")}
             </Link>
           </p>
-        )}
+        </div>
       </form>
     </AuthShell>
   )

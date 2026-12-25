@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { ShieldKeyIcon, UserAdd01Icon } from "@hugeicons/core-free-icons"
@@ -25,20 +25,19 @@ import { Button } from "@/components/ui/button"
 import { CredentialInput } from "@/components/credential-input"
 import { useAppLanguage, useAppT } from "@/lib/app-i18n"
 import { describeApiError } from "@/lib/api-error-text"
-import { AuthShell } from "@/components/auth-shell"
 import { RecoveryCodeCard } from "@/components/recovery-code-card"
 import { LogInLink } from "@/components/signup/log-in-link"
+import type { SignupStage } from "@/components/signup/signup-stage"
 import { VaultRetryForm } from "@/components/vault-retry-form"
 
 interface EmailSignupProps {
-  /** The choice between kinds of account, shown on the first step only. */
-  tabs: ReactNode
+  onStageChange: (stage: SignupStage) => void
   authReturn: SafeAuthReturn
   beginInteractiveAuth: () => void
 }
 
 export function EmailSignup({
-  tabs,
+  onStageChange,
   authReturn,
   beginInteractiveAuth,
 }: EmailSignupProps) {
@@ -49,9 +48,7 @@ export function EmailSignup({
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [vaultRetryUserId, setVaultRetryUserId] = useState<string | null>(
-    null
-  )
+  const [vaultRetryUserId, setVaultRetryUserId] = useState<string | null>(null)
   // Set when register succeeds and a mailed code is still outstanding. The
   // unlock key derived from the password is held across the two steps: only
   // the verifier hashed from it is ever sent, and the vault can only be
@@ -244,106 +241,106 @@ export function EmailSignup({
     return () => window.clearTimeout(timer)
   }, [resendCooldown])
 
+  // Before paint, so a later step never shows a frame under the tabs.
+  const stage =
+    pendingToken === null && vaultRetryUserId === null && recoveryCode === null
+      ? "choosing"
+      : "chosen"
+  useLayoutEffect(() => onStageChange(stage), [onStageChange, stage])
+
   const resendControl = resendControlState(resendCooldown, resendLoading, t)
 
   if (recoveryCode !== null) {
     return (
-      <AuthShell>
-        <RecoveryCodeCard code={recoveryCode} onConfirm={dismissRecoveryCode} />
-      </AuthShell>
+      <RecoveryCodeCard code={recoveryCode} onConfirm={dismissRecoveryCode} />
     )
   }
 
   if (vaultRetryUserId !== null) {
     return (
-      <AuthShell>
-        <VaultRetryForm
-          title={t("auth.signup.vaultRetryTitle")}
-          userId={vaultRetryUserId}
-          onReady={() => {
-            setVaultRetryUserId(null)
-            showRecoveryCode()
-          }}
-        />
-      </AuthShell>
+      <VaultRetryForm
+        title={t("auth.signup.vaultRetryTitle")}
+        userId={vaultRetryUserId}
+        onReady={() => {
+          setVaultRetryUserId(null)
+          showRecoveryCode()
+        }}
+      />
     )
   }
 
   if (pendingToken !== null) {
     return (
-      <AuthShell>
-        <form onSubmit={handleCodeSubmit} className="flex flex-col gap-4">
-          <div className="mb-2">
-            <h1 className="font-heading text-2xl font-medium tracking-[-0.01em]">
-              {t("auth.signup.checkEmailTitle")}
-            </h1>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              {t("auth.signup.checkEmailBody", { email })}
-            </p>
-          </div>
-          <CredentialInput
-            required
-            autoFocus
-            autoComplete="one-time-code"
-            inputMode="numeric"
-            maxLength={6}
-            placeholder={t("auth.signup.codePlaceholder")}
-            aria-label={t("auth.signup.codeLabel")}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
-          <p
-            className={`text-sm transition-opacity duration-150 ease-out ${
-              error
-                ? "text-destructive opacity-100"
-                : notice
-                  ? "text-muted-foreground opacity-100"
-                  : "h-0 opacity-0"
-            }`}
-            aria-live="polite"
-          >
-            {error ?? notice}
+      <form onSubmit={handleCodeSubmit} className="flex flex-col gap-4">
+        <div className="mb-2">
+          <h1 className="font-heading text-2xl font-medium tracking-[-0.01em]">
+            {t("auth.signup.checkEmailTitle")}
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            {t("auth.signup.checkEmailBody", { email })}
           </p>
+        </div>
+        <CredentialInput
+          required
+          autoFocus
+          autoComplete="one-time-code"
+          inputMode="numeric"
+          maxLength={6}
+          placeholder={t("auth.signup.codePlaceholder")}
+          aria-label={t("auth.signup.codeLabel")}
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+        />
+        <p
+          className={`text-sm transition-opacity duration-150 ease-out ${
+            error
+              ? "text-destructive opacity-100"
+              : notice
+                ? "text-muted-foreground opacity-100"
+                : "h-0 opacity-0"
+          }`}
+          aria-live="polite"
+        >
+          {error ?? notice}
+        </p>
+        <Button
+          type="submit"
+          disabled={loading}
+          className="transition-transform duration-150 ease-out active:scale-[0.97]"
+        >
+          {!loading && (
+            <HugeiconsIcon
+              icon={ShieldKeyIcon}
+              size={16}
+              data-icon="inline-start"
+            />
+          )}
+          {loading ? t("common.verifying") : t("common.verify")}
+        </Button>
+        <p className="text-center text-sm text-muted-foreground">
           <Button
-            type="submit"
-            disabled={loading}
-            className="transition-transform duration-150 ease-out active:scale-[0.97]"
+            variant="link"
+            onClick={handleResend}
+            disabled={resendControl.disabled}
+            className="h-auto p-0 font-normal text-foreground underline hover:no-underline disabled:text-muted-foreground disabled:no-underline disabled:opacity-100"
           >
-            {!loading && (
-              <HugeiconsIcon
-                icon={ShieldKeyIcon}
-                size={16}
-                data-icon="inline-start"
-              />
-            )}
-            {loading ? t("common.verifying") : t("common.verify")}
+            {resendControl.label}
           </Button>
-          <p className="text-center text-sm text-muted-foreground">
-            <Button
-              variant="link"
-              onClick={handleResend}
-              disabled={resendControl.disabled}
-              className="h-auto p-0 font-normal text-foreground underline hover:no-underline disabled:text-muted-foreground disabled:no-underline disabled:opacity-100"
-            >
-              {resendControl.label}
-            </Button>
-            {" · "}
-            <Button
-              variant="link"
-              onClick={startOver}
-              className="h-auto p-0 font-normal text-foreground underline hover:no-underline"
-            >
-              {t("auth.signup.differentAddress")}
-            </Button>
-          </p>
-        </form>
-      </AuthShell>
+          {" · "}
+          <Button
+            variant="link"
+            onClick={startOver}
+            className="h-auto p-0 font-normal text-foreground underline hover:no-underline"
+          >
+            {t("auth.signup.differentAddress")}
+          </Button>
+        </p>
+      </form>
     )
   }
 
   return (
-    <AuthShell>
-      {tabs !== null && <div className="mb-6">{tabs}</div>}
+    <>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="mb-2">
           <h1 className="font-heading text-2xl font-medium tracking-[-0.01em]">
@@ -397,6 +394,6 @@ export function EmailSignup({
         </Button>
       </form>
       <LogInLink authReturn={authReturn} />
-    </AuthShell>
+    </>
   )
 }

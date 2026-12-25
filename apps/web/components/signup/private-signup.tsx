@@ -1,12 +1,12 @@
 "use client"
 
-import { useEffect, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { FingerPrintIcon } from "@hugeicons/core-free-icons"
 import { AccountCodeCard } from "@/components/account-code-card"
-import { AuthShell } from "@/components/auth-shell"
 import { LogInLink } from "@/components/signup/log-in-link"
+import type { SignupStage } from "@/components/signup/signup-stage"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/toast"
 import { VaultRetryForm } from "@/components/vault-retry-form"
@@ -40,8 +40,7 @@ export interface PrivateSignupDraft {
 
 interface PrivateSignupProps {
   draft: PrivateSignupDraft
-  /** The choice between kinds of account, frozen while one is being made. */
-  renderTabs: (disabled: boolean) => ReactNode
+  onStageChange: (stage: SignupStage) => void
   authReturn: SafeAuthReturn
   beginInteractiveAuth: () => void
 }
@@ -53,7 +52,7 @@ const EXPLAIN_WAIT_AFTER_MS = 1500
 
 export function PrivateSignup({
   draft,
-  renderTabs,
+  onStageChange,
   authReturn,
   beginInteractiveAuth,
 }: PrivateSignupProps) {
@@ -74,6 +73,10 @@ export function PrivateSignup({
     const timer = window.setTimeout(() => setSlow(true), EXPLAIN_WAIT_AFTER_MS)
     return () => window.clearTimeout(timer)
   }, [creating])
+
+  // Before paint, so a later step never shows a frame under the tabs.
+  const stage = step !== "code" ? "chosen" : creating ? "busy" : "choosing"
+  useLayoutEffect(() => onStageChange(stage), [onStageChange, stage])
 
   function finish() {
     if (passkeySupported) setStep("passkey")
@@ -124,44 +127,35 @@ export function PrivateSignup({
 
   if (step === "vault-retry" && userId !== null) {
     return (
-      <AuthShell>
-        <VaultRetryForm
-          title={t("auth.signup.vaultRetryTitle")}
-          userId={userId}
-          onReady={finish}
-        />
-      </AuthShell>
+      <VaultRetryForm
+        title={t("auth.signup.vaultRetryTitle")}
+        userId={userId}
+        onReady={finish}
+      />
     )
   }
 
   if (step === "passkey") {
     return (
-      <AuthShell>
-        <PasskeyOffer
-          codeVerifier={codeVerifier}
-          onDone={() => router.replace(authReturn)}
-        />
-      </AuthShell>
+      <PasskeyOffer
+        codeVerifier={codeVerifier}
+        onDone={() => router.replace(authReturn)}
+      />
     )
   }
 
   if (draft.code === null) {
     return (
-      <AuthShell>
-        {renderTabs(true)}
-        <p role="status" className="mt-6 text-sm text-muted-foreground">
-          {userId === null
-            ? t("auth.signup.preparing")
-            : t("auth.signup.creating")}
-        </p>
-      </AuthShell>
+      <p role="status" className="text-sm text-muted-foreground">
+        {userId === null
+          ? t("auth.signup.preparing")
+          : t("auth.signup.creating")}
+      </p>
     )
   }
 
-  const tabs = renderTabs(creating)
   return (
-    <AuthShell>
-      {tabs !== null && <div className="mb-6">{tabs}</div>}
+    <>
       <AccountCodeCard
         code={draft.code}
         title={t("accountCode.title")}
@@ -181,7 +175,7 @@ export function PrivateSignup({
         {t("auth.signup.unusedNote")}
       </p>
       <LogInLink authReturn={authReturn} withCode />
-    </AuthShell>
+    </>
   )
 }
 
@@ -217,12 +211,7 @@ function PasskeyOffer({ codeVerifier, onDone }: PasskeyOfferProps) {
       if (!isPasskeyPromptDismissed(err)) {
         toast.add({
           title: t("account.passkeys.addFailed"),
-          description: describeIdentityError(
-            err,
-            "code_verifier",
-            t,
-            language
-          ),
+          description: describeIdentityError(err, "code_verifier", t, language),
           type: "error",
         })
       }

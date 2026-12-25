@@ -320,7 +320,7 @@ test("a verified bootstrap admin completes TOTP login and manages only account m
   // it writes no account, form, response, or audit data to a local instance.
   await page.goto("/signup")
   await waitForInteractive(page)
-  await page.getByLabel("Email").fill(initialAdminEmail)
+  await page.getByPlaceholder("Email").fill(initialAdminEmail)
   await page.getByLabel("Password").fill("correct horse battery staple")
   await page.getByRole("button", { name: "Sign up" }).click()
   await page.getByLabel("Verification code").fill("123456")
@@ -343,7 +343,7 @@ test("a verified bootstrap admin completes TOTP login and manages only account m
   await page.getByRole("button", { name: "Log out" }).click()
   await page.waitForURL(/\/login$/)
   await waitForInteractive(page)
-  await page.getByLabel("Email").fill(initialAdminEmail)
+  await page.getByPlaceholder("Email").fill(initialAdminEmail)
   await page.getByLabel("Password").fill("correct horse battery staple")
   await page.getByRole("button", { name: "Log in" }).click()
   await page.getByLabel("Two-factor code").fill("654321")

@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { AuthMethodTabs, type AuthMethod } from "@/components/auth-method-tabs"
+import type { SignupStage } from "@/components/signup/signup-stage"
 import { AuthShell } from "@/components/auth-shell"
 import { EmailSignup } from "@/components/signup/email-signup"
 import { LogInLink } from "@/components/signup/log-in-link"
@@ -43,6 +44,7 @@ function SignupPageContent() {
   // effect below produce another one.
   const [codeUsed, setCodeUsed] = useState(false)
   const [puzzle] = useState(() => createSignupPuzzle())
+  const [stage, setStage] = useState<SignupStage>("choosing")
 
   const loadOptions = useCallback(() => {
     return apiFetch<SignupOptions>("/auth/signup-options").then(
@@ -127,32 +129,42 @@ function SignupPageContent() {
     )
   }
 
-  const renderTabs = (disabled: boolean) =>
-    options.email && options.code ? (
+  const panels = [
+    {
+      method: "private" as const,
+      label: t("auth.methods.private"),
+      content: (
+        <PrivateSignup
+          draft={{ code, puzzle, forget }}
+          onStageChange={setStage}
+          authReturn={authReturn}
+          beginInteractiveAuth={beginInteractiveAuth}
+        />
+      ),
+    },
+    {
+      method: "email" as const,
+      label: t("auth.methods.email"),
+      content: (
+        <EmailSignup
+          onStageChange={setStage}
+          authReturn={authReturn}
+          beginInteractiveAuth={beginInteractiveAuth}
+        />
+      ),
+    },
+  ]
+
+  return (
+    <AuthShell>
       <AuthMethodTabs
         value={method}
         onChange={setChosen}
-        disabled={disabled}
-        options={[
-          { method: "private", label: t("auth.methods.private") },
-          { method: "email", label: t("auth.methods.email") },
-        ]}
+        disabled={stage === "busy" || (showsPrivate && code === null)}
+        listHidden={stage === "chosen" || !options.email || !options.code}
+        options={panels}
       />
-    ) : null
-
-  return method === "private" ? (
-    <PrivateSignup
-      draft={{ code, puzzle, forget }}
-      renderTabs={renderTabs}
-      authReturn={authReturn}
-      beginInteractiveAuth={beginInteractiveAuth}
-    />
-  ) : (
-    <EmailSignup
-      tabs={renderTabs(false)}
-      authReturn={authReturn}
-      beginInteractiveAuth={beginInteractiveAuth}
-    />
+    </AuthShell>
   )
 }
 
