@@ -701,6 +701,10 @@ who gets keys, and `components/sharing/link-member-requests.tsx` asks the owner.
 `lib/code-replacement.ts` replaces it and `lib/account-conversion.ts` makes an
 email account private. The API's half is in `apps/api/CLAUDE.md`.
 
+- **Signup and login keep their tabs mounted** (`components/auth-method-tabs.tsx`)
+  and give each kind of account a panel, because Animate UI can only slide
+  between panels of the same tabs. Signup's later steps hide the tab list
+  through `onStageChange` rather than leaving it, which would lose the code.
 - **The code never leaves the page.** Only its verifier is sent, and the e2e
   specs search every request body for it.
 - **It is saved before it starts working.** `AccountCodeCard` asks for the last

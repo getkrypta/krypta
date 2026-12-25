@@ -51,7 +51,7 @@ This is the whole point of the project, so it is worth stating plainly.
 
 | We can never read this | We can read this, because the server has to act on it |
 |---|---|
-| Form titles | Who has an account |
+| Form titles | That an account exists, and its email address if it has one |
 | Questions and options | Which account owns which form |
 | Answers | When a form was created |
 | Uploaded files | How many responses it holds |
@@ -73,6 +73,12 @@ stored. Responses are further out of reach again: each one is sealed to the
 form's public key, and the private half is wrapped under the owner's account
 key.
 
+An account does not need an email address. A **private account** signs in with
+an account code made in the browser, and the server holds only an id and the
+day it was created. Visitors' IP addresses are not stored either: rate limits
+count a keyed hash of them, under a random key that is never stored and changes
+whenever the API restarts.
+
 What the right column does give an operator is metadata: that an account
 exists, owns some number of forms, and that those forms received some number
 of responses at certain times. That is real, and it is the honest cost of a
@@ -87,8 +93,9 @@ server being able to enforce a quota or a close date at all.
 > else.
 >
 > **No administrator-assisted recovery.** Lose both the password and the vault
-> recovery code and the data is gone permanently. No one can restore it,
-> because no key that could exists anywhere.
+> recovery code, or the account code of a private account that has no passkey,
+> and the data is gone permanently. No one can restore it, because no key that
+> could exists anywhere.
 
 ## Features
 
@@ -103,10 +110,11 @@ server being able to enforce a quota or a close date at all.
 | **Anonymous responses** | No account needed. Open a link, fill it in, and the answers are sealed to the form's public key. |
 | **Encrypted uploads** | Any S3-compatible object store holds them, and cannot read them. |
 | **Drafts on the device** | Closing a tab does not throw away half-finished work. |
-| **Collaboration** | Invite Editors and Viewers. Access is granted by sealing the form keys to their account key, so the server provisions it without being able to use it. |
+| **Collaboration** | Invite Editors and Viewers by email, or with a link you send yourself. Access is granted by sealing the form keys to their account key, so the server provisions it without being able to use it. |
 | **Response limits** | A close date, a response cap, and a custom confirmation message. |
 | **Notifications** | Email when responses arrive, carrying a count and a link, never a title, because the server cannot read one. |
-| **Accounts** | Email and password with mandatory verification, TOTP, passkeys, and vault recovery. |
+| **Private accounts** | Sign up with no email address, using an account code made in your browser. An email account can be made private later. |
+| **Accounts** | Or email and password, with mandatory verification and vault recovery. Both kinds have TOTP and passkeys, and can delete themselves. |
 | **Administration** | Registration toggle, quotas, rate limits, account lifecycle, stopping a reported form, health view. An admin gains no ability to read anything. |
 | **Optional billing** | Stripe, for a hosted instance. Without Stripe configuration, no billing route is ever mounted. |
 | **Self-hostable** | One compose file, one env file, Traefik in front. |
@@ -114,11 +122,14 @@ server being able to enforce a quota or a close date at all.
 ## How the encryption works
 
 A password never reaches the server and never wraps anything directly. A random
-32-byte **account key**, generated in the browser, sits in the middle:
+32-byte **account key**, generated in the browser, sits in the middle. An email
+account has the first two ways to open it, a private account has the account
+code instead, and either can add passkeys:
 
 ```
 password       ->  Argon2id  ->  password unlock key  ->  wraps  ->  account key
 recovery code  ->  Argon2id  ->  recovery unlock key  ->  wraps  ->  account key
+account code   ->  BLAKE2b   ->  code unlock key      ->  wraps  ->  account key
 passkey PRF    ->  BLAKE2b   ->  passkey unlock key   ->  wraps  ->  account key
 
                                        account key  ->  wraps every form key you own
@@ -261,14 +272,15 @@ Open **http://localhost:3000**.
 
 ### 6. Create your account
 
-Sign up with any address. The verification code is not emailed anywhere real:
+Choose **Private** to sign up with only an account code, or **With email** to
+sign up with any address. For an email account, the verification code is not emailed anywhere real:
 open Mailpit at **http://localhost:8025** and read it there.
 
 > [!TIP]
 > To give yourself instance administrator rights, set
 > `KRYPTA_INITIAL_ADMIN_EMAIL` in `apps/api/.env` to that address **before** you
 > register, then enrol TOTP and log in again. `/admin` opens once the second
-> factor has been used.
+> factor has been used. An administrator needs an email account.
 
 ## The command-line client
 

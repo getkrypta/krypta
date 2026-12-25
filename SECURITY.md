@@ -218,7 +218,7 @@ What it cannot remove:
 - Copies made before: database backups until they are deleted (the backup
   script keeps local copies 14 days by default, and copies in a bucket for as
   long as the bucket is set to), and what the database keeps on disk until it
-  is overwritten.
+  is overwritten. An old copy can still be opened with the old password.
 - The name on passkeys enrolled before, which the device or password manager
   keeps and which is the old address, and the address the command-line client
   saved on a machine still signed in with it. Removing those passkeys and

@@ -28,16 +28,19 @@ PORT=8089 cargo run
 ## What is where
 
 ```
-src/auth          Registration, login, sessions, TOTP, passkeys, recovery.
-src/forms         Form CRUD, public submission, limits, notifications.
-src/sharing       Invitations, membership, grants, account sharing keys.
-src/attachments   Encrypted file storage and its cleanup sweep.
-src/admin         Instance settings, accounts, audit log.
-src/billing       Stripe. Inert, and unrouted, without Stripe configuration.
-src/health        Liveness, readiness and the admin health report.
-src/config.rs     Every setting, with its production default.
-migrations/       Numbered SQL, applied in order on start.
-tests/            Integration suites. They talk to a running API.
+src/accounts            Sessions, TOTP, passkeys, recovery, account deletion.
+src/accounts/auth       Registration and login, by email or account code, and
+                        making an email account private.
+src/accounts/admin      Instance settings, accounts, audit log.
+src/accounts/billing    Stripe. Inert, and unrouted, without Stripe configuration.
+src/forms               Form CRUD, public submission, limits, notifications,
+                        taking a form down.
+src/forms/sharing       Invitations by email and by link, membership, grants.
+src/forms/attachments   Encrypted file storage and its cleanup sweep.
+src/health              Liveness, readiness and the admin health report.
+src/config.rs           Every setting, with its production default.
+migrations/             Numbered SQL, applied in order on start.
+tests/                  Integration suites. They talk to a running API.
 ```
 
 ## Database access
