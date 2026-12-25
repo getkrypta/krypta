@@ -522,6 +522,7 @@ pub async fn delete_account(
         return Err(refuse_deletion(transaction, requester, target_user_id, refusal).await);
     }
 
+    crate::accounts::billing::routes::close_open_checkout(&state, target_user_id).await?;
     match run_account_deletion(&state, requester, target_user_id).await {
         Ok(()) => Ok(ApiResponse::ok(json!({}))),
         // The admin screen lists the shared forms itself and knows this code.
@@ -719,6 +720,10 @@ async fn finish_account_deletion(
             "best-effort session cleanup after delete barrier failed"
         );
     }
+
+    // Again, now that no session can start another: one may have been opened
+    // between the first time and the barrier.
+    crate::accounts::billing::routes::close_open_checkout(state, target_user_id).await?;
 
     // Asked again under the forms' locks: an acceptance or a transfer to this
     // account that was under way when the barrier went up may have committed
