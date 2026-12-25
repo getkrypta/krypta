@@ -37,6 +37,12 @@ export function InstanceSettings({ settings, onSaved }: InstanceSettingsProps) {
   const [registrationEnabled, setRegistrationEnabled] = useState(
     settings.registrationEnabled
   )
+  const [codeAccountsEnabled, setCodeAccountsEnabled] = useState(
+    settings.codeAccountsEnabled
+  )
+  const [powDifficulty, setPowDifficulty] = useState(
+    String(settings.powDifficulty)
+  )
   const [registerRate, setRegisterRate] = useState(
     String(settings.registerRateLimitPerHour)
   )
@@ -59,6 +65,8 @@ export function InstanceSettings({ settings, onSaved }: InstanceSettingsProps) {
     try {
       const updated = await updateAdminSettings({
         registrationEnabled,
+        codeAccountsEnabled,
+        powDifficulty: numericValue(powDifficulty, settings.powDifficulty),
         registerRateLimitPerHour: numericValue(
           registerRate,
           settings.registerRateLimitPerHour
@@ -114,6 +122,23 @@ export function InstanceSettings({ settings, onSaved }: InstanceSettingsProps) {
           />
         </div>
 
+        <div className="mt-5 flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-medium">
+              {t("admin.instance.privateAccounts")}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t("admin.instance.privateAccountsBody")}
+            </p>
+          </div>
+          <Switch
+            checked={codeAccountsEnabled}
+            onCheckedChange={setCodeAccountsEnabled}
+            disabled={pending || !registrationEnabled}
+            aria-label={t("admin.instance.privateAccounts")}
+          />
+        </div>
+
         <Separator className="my-5" />
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -164,7 +189,7 @@ export function InstanceSettings({ settings, onSaved }: InstanceSettingsProps) {
               disabled={pending}
             />
           </label>
-          <label className="grid gap-1.5 text-sm font-medium">
+          <label className="grid content-start gap-1.5 text-sm font-medium">
             {t("admin.instance.responsesQuota")}
             <Input
               type="number"
@@ -177,6 +202,21 @@ export function InstanceSettings({ settings, onSaved }: InstanceSettingsProps) {
             />
             <span className="text-xs font-normal text-muted-foreground">
               {t("admin.instance.noCap")}
+            </span>
+          </label>
+          <label className="grid content-start gap-1.5 text-sm font-medium">
+            {t("admin.instance.puzzleDifficulty")}
+            <Input
+              type="number"
+              min="1"
+              max="20"
+              inputMode="numeric"
+              value={powDifficulty}
+              onChange={(event) => setPowDifficulty(event.target.value)}
+              disabled={pending}
+            />
+            <span className="text-xs font-normal text-muted-foreground">
+              {t("admin.instance.puzzleDifficultyHint")}
             </span>
           </label>
         </div>

@@ -12,7 +12,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { useTheme } from "next-themes"
 import { apiFetch } from "@/lib/api"
-import { useAuthStore } from "@/lib/auth-store"
+import { useAuthStore, type AccountType } from "@/lib/auth-store"
 import { clearPersistedAccountKey } from "@/lib/device-key"
 import { KryptaLogo } from "@/components/krypta-logo"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -39,6 +39,7 @@ interface AppHeaderProps {
 
 export function AppHeader({ formName, actions }: AppHeaderProps) {
   const userId = useAuthStore((s) => s.userId)
+  const accountType = useAuthStore((s) => s.accountType)
   const instanceAdmin = useAuthStore((s) => s.instanceAdmin)
   const totpEnabled = useAuthStore((s) => s.totpEnabled)
   const totpVerified = useAuthStore((s) => s.totpVerified)
@@ -52,13 +53,16 @@ export function AppHeader({ formName, actions }: AppHeaderProps) {
       userId === null ||
       instanceAdmin !== null ||
       totpEnabled !== null ||
-      totpVerified !== null
+      totpVerified !== null &&
+      accountType !== null
     ) {
       return
     }
 
     let cancelled = false
     apiFetch<{
+      email: string | null
+      account_type: AccountType
       instance_admin: boolean
       totp_enabled: boolean
       second_factor_verified: boolean
@@ -67,6 +71,8 @@ export function AppHeader({ formName, actions }: AppHeaderProps) {
         if (!cancelled) {
           setAdminMetadata({
             userId,
+            email: me.email,
+            accountType: me.account_type,
             instanceAdmin: me.instance_admin,
             totpEnabled: me.totp_enabled,
             totpVerified: me.second_factor_verified,
@@ -81,7 +87,7 @@ export function AppHeader({ formName, actions }: AppHeaderProps) {
     return () => {
       cancelled = true
     }
-  }, [instanceAdmin, setAdminMetadata, totpEnabled, totpVerified, userId])
+  }, [accountType, instanceAdmin, setAdminMetadata, totpEnabled, totpVerified, userId])
 
   async function handleLogout() {
     try {

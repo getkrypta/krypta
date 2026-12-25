@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import type { AccountType } from "./auth-store"
 
 export interface AdminMe {
   instance_admin: boolean
@@ -18,6 +19,7 @@ interface AdminWireCursor {
 
 export interface AdminAccount {
   id: string
+  accountType: AccountType
   createdAt: string
   instanceAdmin: boolean
   suspended: boolean
@@ -31,6 +33,7 @@ export interface AdminAccount {
 
 interface AdminAccountWire {
   id: string
+  account_type: AccountType
   created_at: string
   instance_admin: boolean
   suspended: boolean
@@ -64,6 +67,8 @@ interface AdminAccountsWirePage {
 
 export interface AdminSettings {
   registrationEnabled: boolean
+  codeAccountsEnabled: boolean
+  powDifficulty: number
   registerRateLimitPerHour: number
   loginRateLimitPerMinute: number
   defaultMaxForms: number
@@ -80,6 +85,8 @@ export interface AdminSettings {
 
 interface AdminSettingsWire {
   registration_enabled: boolean
+  code_accounts_enabled: boolean
+  pow_difficulty: number
   register_rate_limit_per_hour: number
   login_rate_limit_per_minute: number
   default_max_forms: number
@@ -91,6 +98,8 @@ interface AdminSettingsWire {
 
 interface AdminSettingsPatch {
   registrationEnabled?: boolean
+  codeAccountsEnabled?: boolean
+  powDifficulty?: number
   registerRateLimitPerHour?: number
   loginRateLimitPerMinute?: number
   defaultMaxForms?: number
@@ -186,6 +195,7 @@ function withQuery(path: string, params: URLSearchParams): string {
 function fromAccount(account: AdminAccountWire): AdminAccount {
   return {
     id: account.id,
+    accountType: account.account_type,
     createdAt: account.created_at,
     instanceAdmin: account.instance_admin,
     suspended: account.suspended,
@@ -201,6 +211,8 @@ function fromAccount(account: AdminAccountWire): AdminAccount {
 function fromSettings(settings: AdminSettingsWire): AdminSettings {
   return {
     registrationEnabled: settings.registration_enabled,
+    codeAccountsEnabled: settings.code_accounts_enabled,
+    powDifficulty: settings.pow_difficulty,
     registerRateLimitPerHour: settings.register_rate_limit_per_hour,
     loginRateLimitPerMinute: settings.login_rate_limit_per_minute,
     defaultMaxForms: settings.default_max_forms,
@@ -259,6 +271,12 @@ export async function updateAdminSettings(
   const body = {
     ...(patch.registrationEnabled !== undefined
       ? { registration_enabled: patch.registrationEnabled }
+      : {}),
+    ...(patch.codeAccountsEnabled !== undefined
+      ? { code_accounts_enabled: patch.codeAccountsEnabled }
+      : {}),
+    ...(patch.powDifficulty !== undefined
+      ? { pow_difficulty: patch.powDifficulty }
       : {}),
     ...(patch.registerRateLimitPerHour !== undefined
       ? { register_rate_limit_per_hour: patch.registerRateLimitPerHour }

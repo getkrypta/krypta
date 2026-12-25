@@ -25,6 +25,13 @@ export interface AdminHealth {
     }
     invitations: { sending: number; delivery_failed: number }
   }
+  /** Null counts mean Redis did not answer. */
+  private_signup: {
+    enabled: boolean
+    signups_this_hour: number | null
+    /** What a new signup gets right now, raised while signups are busy. */
+    difficulty: number | null
+  }
   configuration: {
     billing: string
     mail: string

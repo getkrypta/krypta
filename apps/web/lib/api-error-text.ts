@@ -12,6 +12,12 @@ const BY_CODE: Record<string, string> = {
   active_subscription: "errors.activeSubscription",
   rate_limited: "errors.rateLimited",
   payload_too_large: "errors.payloadTooLarge",
+  wrong_account_type: "errors.wrongAccountType",
+  code_accounts_disabled: "errors.codeAccountsDisabled",
+  puzzle_rejected: "errors.puzzleRejected",
+  second_factor_required: "errors.signInWithSecondFactor",
+  last_admin: "errors.lastAdmin",
+  shared_forms: "errors.sharedForms",
   internal_error: "errors.internal",
 }
 

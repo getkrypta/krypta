@@ -53,9 +53,18 @@ export function promotePendingAccountKey(material: UserBoundAccountKey): boolean
   return true
 }
 
+/** `code` is a private account: signed in with an account code, no email. */
+export type AccountType = "email" | "code"
+
 interface AuthState {
   userId: string | null
+  /** Null for a private account, and also before `/auth/me` has answered. */
   email: string | null
+  /**
+   * Null until known. Never infer it from `email`: a passkey sign-in reports
+   * neither, whichever kind of account it opened.
+   */
+  accountType: AccountType | null
   accountKey: string | null
   /**
    * The account key still sealed under the password-derived unlock key, as the
@@ -77,7 +86,8 @@ interface AuthState {
   signedOut: boolean
   setSession: (session: {
     userId: string
-    email?: string
+    email?: string | null
+    accountType?: AccountType
     wrappedAccountKey?: string
     instanceAdmin?: boolean
     totpEnabled?: boolean
@@ -85,6 +95,8 @@ interface AuthState {
   }) => void
   setAdminMetadata: (metadata: {
     userId: string
+    email?: string | null
+    accountType?: AccountType
     instanceAdmin: boolean
     totpEnabled: boolean
     totpVerified: boolean
@@ -95,6 +107,7 @@ interface AuthState {
 export const useAuthStore = create<AuthState>((set) => ({
   userId: null,
   email: null,
+  accountType: null,
   accountKey: null,
   wrappedAccountKey: null,
   instanceAdmin: null,
@@ -108,7 +121,14 @@ export const useAuthStore = create<AuthState>((set) => ({
       return {
         signedOut: false,
         userId: session.userId,
-        email: session.email ?? null,
+        email:
+          session.email !== undefined
+            ? session.email
+            : userChanged
+              ? null
+              : state.email,
+        accountType:
+          session.accountType ?? (userChanged ? null : state.accountType),
         accountKey: userChanged ? null : state.accountKey,
         wrappedAccountKey:
           session.wrappedAccountKey ??
@@ -125,6 +145,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     set((state) =>
       state.userId === metadata.userId
         ? {
+            email:
+              metadata.email === undefined ? state.email : metadata.email,
+            accountType: metadata.accountType ?? state.accountType,
             instanceAdmin: metadata.instanceAdmin,
             totpEnabled: metadata.totpEnabled,
             totpVerified: metadata.totpVerified,
@@ -136,6 +159,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({
       userId: null,
       email: null,
+      accountType: null,
       accountKey: null,
       wrappedAccountKey: null,
       instanceAdmin: null,

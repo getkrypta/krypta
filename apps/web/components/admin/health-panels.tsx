@@ -1,6 +1,7 @@
 import { describeConfiguration, type AdminHealth } from "@/lib/admin-health"
 import {
   translateKey,
+  useAppFormat,
   useAppLanguage,
   useAppT,
   type AppTranslator,
@@ -101,8 +102,18 @@ function ConfigurationRow({
   )
 }
 
+function ValueRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-4 text-sm">
+      <dt>{label}</dt>
+      <dd className="text-muted-foreground">{value}</dd>
+    </div>
+  )
+}
+
 export function HealthPanels({ health }: HealthPanelsProps) {
-  const { dependencies, backlogs, configuration } = health
+  const format = useAppFormat()
+  const { dependencies, backlogs, configuration, private_signup } = health
   const t = useAppT()
   const language = useAppLanguage()
   const when = (value: string | null) => formatTimestamp(value, language)
@@ -195,6 +206,38 @@ export function HealthPanels({ health }: HealthPanelsProps) {
             </p>
           </div>
         </div>
+      </div>
+
+      <div className="mt-6 max-w-2xl rounded-xl border border-border p-4 sm:p-5">
+        <h2 className="text-sm font-medium">
+          {t("admin.health.privateSignup")}
+        </h2>
+        <dl className="mt-4 grid gap-3">
+          <ValueRow
+            label={t("admin.health.privateSignupStatus")}
+            value={
+              private_signup.enabled
+                ? t("admin.health.privateSignupOpen")
+                : t("admin.health.privateSignupClosed")
+            }
+          />
+          <ValueRow
+            label={t("admin.health.privateSignupsThisHour")}
+            value={
+              private_signup.signups_this_hour === null
+                ? t("admin.health.privateSignupUnknown")
+                : format.number(private_signup.signups_this_hour)
+            }
+          />
+          <ValueRow
+            label={t("admin.health.privateSignupDifficulty")}
+            value={
+              private_signup.difficulty === null
+                ? t("admin.health.privateSignupUnknown")
+                : format.number(private_signup.difficulty)
+            }
+          />
+        </dl>
       </div>
 
       <div className="mt-6 max-w-2xl rounded-xl border border-border p-4 sm:p-5">

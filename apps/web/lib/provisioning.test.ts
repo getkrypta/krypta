@@ -174,6 +174,18 @@ describe("provisionPendingMembers", () => {
     expect(onItemFailure).toHaveBeenCalledWith("unapproved")
   })
 
+  it("reports a member with no address, whom no tag can name", async () => {
+    mocks.apiFetch.mockResolvedValueOnce({
+      items: [{ ...provisioningItem, member_email: null }],
+    })
+    const onItemFailure = vi.fn()
+
+    await provisionPendingMembers(accountKey, sharingMaterial, onItemFailure)
+
+    expect(mocks.sealFormGrant).not.toHaveBeenCalled()
+    expect(onItemFailure).toHaveBeenCalledExactlyOnceWith("unapproved")
+  })
+
   it("refuses a tag made for another address", async () => {
     mocks.apiFetch.mockResolvedValueOnce({
       items: [{ ...provisioningItem, member_email: "eve@example.com" }],

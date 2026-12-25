@@ -121,7 +121,13 @@
     "startSetupFirst": "Start setup first",
     "registrationClosed": "Registration is closed",
     "secondFactorRequired": "Sign in again with your authentication code to add a passkey",
-    "formTooLarge": "This form is too large to save"
+    "formTooLarge": "This form is too large to save",
+    "wrongAccountType": "This does not apply to your account",
+    "codeAccountsDisabled": "Private signup is closed",
+    "puzzleRejected": "Request a new puzzle and try again",
+    "signInWithSecondFactor": "Sign in again with your authentication code first",
+    "lastAdmin": "Make someone else an admin before deleting this account",
+    "sharedForms": "Transfer or delete the forms you share first"
   },
   "auth": {
     "signup": {
@@ -142,7 +148,21 @@
       "resendSent": "A new code is on its way.",
       "resendWait": "Wait a minute before asking for another code.",
       "resendFailed": "Could not send another code.",
-      "differentAddress": "Use a different address"
+      "differentAddress": "Use a different address",
+      "titlePrivate": "Create your account",
+      "emailNote": "Adds email notifications, invitations sent to your address, and a password you choose. In return, this service stores your email address.",
+      "unusedNote": "A private account with no form and no passkey is removed after 90 days.",
+      "preparing": "Making your code…",
+      "create": "Create account",
+      "creating": "Creating your account...",
+      "puzzleNote": "Your browser is finishing a small puzzle that keeps bots out. This can take a minute, so keep this page open.",
+      "createFailed": "Could not create your account. Your code has not changed, so you can try again.",
+      "tooManySignups": "Too many accounts were made from your network. Your code has not changed. Try again in an hour.",
+      "closed": "Registration is closed on this service.",
+      "optionsFailed": "Could not load the sign up page.",
+      "passkeyTitle": "Your account is ready",
+      "passkeyBody": "Add a passkey as a second way in, kept by this device or your password manager. With no passkey, losing the code means losing the account.",
+      "passkeySkip": "Not now"
     },
     "resend": {
       "sendingAnother": "Sending another code...",
@@ -164,7 +184,10 @@
       "codeRejected": "That code was not accepted. Enter your password again.",
       "tooManySignIn": "Too many attempts. Wait a minute and sign in again.",
       "finishUnlocking": "Finish unlocking",
-      "loading": "Loading sign in…"
+      "loading": "Loading sign in…",
+      "invalidCode": "No account opens with that code",
+      "codeRejectedPrivate": "That code was not accepted. Enter your account code again.",
+      "lostCode": "Lost your code? Sign in with a passkey, then replace the code in settings. With no passkey, the account cannot be recovered."
     },
     "unlock": {
       "title": "Unlock your account",
@@ -174,7 +197,10 @@
       "incorrectPassword": "Incorrect password",
       "unlockFailed": "Could not unlock your account. Try again.",
       "sessionLoadFailed": "Could not load your session. Reload and try again.",
-      "loading": "Loading your vault…"
+      "loading": "Loading your vault…",
+      "bodyPrivate": "Enter your account code to decrypt your data on this device.",
+      "incorrectCode": "That code does not open this account",
+      "passkeyFailed": "That passkey could not unlock your account. Use your code instead."
     },
     "recover": {
       "startTitle": "Recover your vault",
@@ -196,7 +222,8 @@
       "newPasswordPlaceholder": "New password (min 12 characters)",
       "newPasswordLabel": "New password",
       "setPassword": "Set new password",
-      "settingPassword": "Setting password..."
+      "settingPassword": "Setting password...",
+      "privateNote": "This is for accounts with an email address. A private account has no recovery code: sign in with its account code or a passkey."
     },
     "recoveryCard": {
       "title": "Save your recovery code",
@@ -209,6 +236,13 @@
       "acknowledge": "I have saved this code somewhere safe. I understand it will not be shown again.",
       "fileTitle": "Krypta vault recovery code",
       "fileBody": "This recovers your encrypted forms and responses if you forget your\npassword. It is not a two-factor recovery code. Keep it somewhere\nonly you can reach. Nobody can reissue it.\n"
+    },
+    "methods": {
+      "label": "Kind of account",
+      "private": "Private",
+      "email": "With email",
+      "signInEmail": "Email",
+      "signInCode": "Account code"
     }
   },
   "header": {
@@ -532,7 +566,10 @@
       "disabledBody": "Require a code from an authenticator app when signing in, so a stolen password is not enough on its own.",
       "turnOffButton": "Turn off two-factor authentication",
       "setUp": "Set up two-factor authentication",
-      "preparing": "Preparing..."
+      "preparing": "Preparing...",
+      "scanPrivate": "Scan this with your authenticator app, then enter the code it shows and prove it is you.",
+      "accountCodeLabel": "Your account code, to turn on two-factor authentication",
+      "disabledBodyPrivate": "Require a code from an authenticator app when signing in, so your account code is not enough on its own."
     },
     "passkeys": {
       "never": "never",
@@ -554,7 +591,9 @@
       "waiting": "Waiting for your device",
       "add": "Add a passkey",
       "unlockFirst": "Unlock your vault to add a passkey.",
-      "unsupported": "This device or browser does not support passkeys."
+      "unsupported": "This device or browser does not support passkeys.",
+      "introPrivate": "Sign in and unlock your vault with your device instead of your code. A passkey also lets you replace a code you have lost.",
+      "accountCodeLabel": "Your account code, to add a passkey"
     },
     "recovery": {
       "generateFailed": "Could not generate a new code",
@@ -596,6 +635,41 @@
       "upgradeMonthly": "Upgrade, $12/month",
       "checkoutFailed": "Could not start checkout",
       "portalFailed": "Could not open billing management"
+    },
+    "signOutDescriptionPrivate": "Every device will be signed out, including this one, and you will need your account code or a passkey to get back in. Your forms and responses are not affected.",
+    "code": {
+      "heading": "Account code",
+      "intro": "Your code signs you in and opens your data. Replace it if someone else may have seen it, or if you lost it and can still prove it is you with a passkey.",
+      "noPasskeyTitle": "The code is the only way in",
+      "noPasskey": "This account has no passkey. If you lose the code, the account is gone and nobody can recover it. Add a passkey as a second way in.",
+      "start": "Replace code",
+      "replacing": "Replacing...",
+      "proveLabel": "Your current code, to replace it",
+      "proveBody": "Nothing changes until the new code is saved. Then the old code stops working and every other session ends.",
+      "replaced": "Account code replaced",
+      "replacedBody": "Your old code no longer works, and every other session has ended.",
+      "checkPasskeys": "These passkeys can still open the account. Remove any you do not recognise below.",
+      "failed": "The code was not replaced",
+      "failedBody": "Your current code still works. Start again.",
+      "uncertainBody": "The connection failed, so the code may or may not have changed. Keep both codes until you have signed in with one.",
+      "secondFactor": "Sign out, sign in with your authenticator code, then replace the code."
+    },
+    "delete": {
+      "heading": "Delete account",
+      "body": "Deletes your account, your forms and every response and file in them. This cannot be undone, and nobody can restore them.",
+      "start": "Delete account",
+      "question": "Delete your account?",
+      "passwordLabel": "Your password, to delete the account",
+      "codeLabel": "Your account code, to delete the account",
+      "confirm": "Delete for good",
+      "deleting": "Deleting...",
+      "deleted": "Your account was deleted",
+      "failed": "Your account was not deleted. Try again.",
+      "lastAdmin": "You are the only administrator here. Make someone else an administrator, then delete your account.",
+      "activeSubscription": "You have an active subscription. Cancel it under Plan and usage, then delete your account.",
+      "sharedForms": "You own forms that other people work on. Transfer or delete them, then delete your account.",
+      "checkoutInProgress": "A payment is still being confirmed. Wait a few minutes, then try again.",
+      "secondFactor": "Sign out, sign in with your authenticator code, then delete your account."
     }
   },
   "tabs": {
@@ -796,7 +870,9 @@
     "reloadLatest": "Reload latest",
     "copyDraft": "Copy my draft",
     "keepEditing": "Keep editing",
-    "confirmReload": "Reload the latest version? Your current local draft will be discarded."
+    "confirmReload": "Reload the latest version? Your current local draft will be discarded.",
+    "linkInvitation": "Invitation link",
+    "revokeLinkBody": "Revoke this invitation link? It will stop working."
   },
   "invitation": {
     "checking": "Checking invitation",
@@ -1131,7 +1207,14 @@
         "local_only": "Local only, nothing leaves this server",
         "partial": "Partly configured",
         "missing": "Not configured"
-      }
+      },
+      "privateSignup": "Private signup",
+      "privateSignupStatus": "Status",
+      "privateSignupOpen": "Open",
+      "privateSignupClosed": "Closed",
+      "privateSignupsThisHour": "Accounts made this hour",
+      "privateSignupDifficulty": "Puzzle difficulty now",
+      "privateSignupUnknown": "Unknown"
     },
     "instance": {
       "title": "Instance",
@@ -1157,7 +1240,11 @@
       "mailOff": "Server mail is not configured.",
       "configured": "Configured",
       "unavailable": "Unavailable",
-      "save": "Save settings"
+      "save": "Save settings",
+      "privateAccounts": "Private accounts",
+      "privateAccountsBody": "Allow accounts with a code and no email. Has no effect while registration is off.",
+      "puzzleDifficulty": "Private signup puzzle (1 to 20)",
+      "puzzleDifficultyHint": "Each step up doubles the work a browser does before it can create a private account."
     }
   },
   "legal": {
@@ -1206,7 +1293,7 @@
         "cipher": "Sealed ciphertext",
         "ids": "Form IDs and timestamps",
         "keys": "Form keys, wrapped with your account key",
-        "account": "Your email address and form settings"
+        "account": "Your email address, if you gave one, and form settings"
       },
       "neverItems": {
         "content": "Your questions and answers",
@@ -1471,5 +1558,32 @@
       "serverLink": "Read the self-hosting guide",
       "guidesTitle": "Guides"
     }
+  },
+  "accountCode": {
+    "label": "Your account code",
+    "incomplete": "That is not a complete account code. It has 32 letters and digits.",
+    "title": "Save your account code",
+    "newTitle": "Save your new account code",
+    "body": "This code is your whole login. It is shown only now, and it never leaves this device.",
+    "warningTitle": "Lose the code, lose the account",
+    "warning": "Without this code, and with no passkey, the account and everything in it are gone for good. Nobody can recover them, including the people who run this service.",
+    "copied": "Account code copied",
+    "copyFailedHint": "Select the code and copy it manually.",
+    "lastFour": "Type the last four characters, to check you saved it",
+    "lastFourWrong": "Those are not the last four characters of this code.",
+    "fileTitle": "krypta account code",
+    "fileBody": "This code signs you in to your private account and opens everything in\nit. Keep it somewhere only you can reach. If you lose it and have no\npasskey, nobody can recover the account.\n"
+  },
+  "privateAccount": {
+    "label": "Private account {id}",
+    "name": "Private account"
+  },
+  "identity": {
+    "usePasskey": "Use a passkey instead",
+    "waitingPasskey": "Waiting for your passkey...",
+    "noPasskey": "This account has no passkey. Use your account code.",
+    "passkeyFailed": "That passkey was not accepted",
+    "codeRejected": "Your account code was not accepted",
+    "failed": "Could not check that it is you"
   }
 }

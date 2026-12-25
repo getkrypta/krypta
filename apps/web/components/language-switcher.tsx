@@ -34,8 +34,10 @@ function chooseLanguage(
   )
   // A signed-in account keeps its mail in the language it picked. Best
   // effort: the page language has already changed, and a failure here only
-  // means the next email is in the previous one.
-  if (useAuthStore.getState().userId !== null) {
+  // means the next email is in the previous one. A private account gets no
+  // mail, so there is nothing to keep.
+  const { userId, accountType } = useAuthStore.getState()
+  if (userId !== null && accountType !== "code") {
     void apiFetch("/auth/language", {
       method: "PATCH",
       body: JSON.stringify({ language }),

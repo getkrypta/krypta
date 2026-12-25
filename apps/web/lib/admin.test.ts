@@ -207,4 +207,20 @@ describe("admin client seam", () => {
 
     await expect(listAdminAccounts()).rejects.toBe(failure)
   })
+
+  it("reads and changes the private signup settings", async () => {
+    mocks.apiFetch.mockResolvedValue({
+      registration_enabled: true,
+      code_accounts_enabled: false,
+      pow_difficulty: 7,
+    })
+
+    expect(
+      await updateAdminSettings({ codeAccountsEnabled: false, powDifficulty: 7 })
+    ).toMatchObject({ codeAccountsEnabled: false, powDifficulty: 7 })
+    expect(mocks.apiFetch).toHaveBeenCalledExactlyOnceWith("/admin/settings", {
+      method: "PATCH",
+      body: JSON.stringify({ code_accounts_enabled: false, pow_difficulty: 7 }),
+    })
+  })
 })

@@ -15,10 +15,11 @@ import { AppHeader } from "@/components/app-header"
 import { Separator } from "@/components/ui/separator"
 import { canOpenAdmin, type AdminMe } from "@/lib/admin"
 import { apiFetch } from "@/lib/api"
-import { useAuthStore } from "@/lib/auth-store"
+import { useAuthStore, type AccountType } from "@/lib/auth-store"
 import { useAppT } from "@/lib/app-i18n"
 
 interface AdminSessionMe extends AdminMe {
+  account_type: AccountType
   user_id: string
   email: string
 }
@@ -47,6 +48,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         setSession({
           userId: me.user_id,
           email: me.email,
+          accountType: me.account_type,
           instanceAdmin: me.instance_admin,
           totpEnabled: me.totp_enabled,
           totpVerified: me.second_factor_verified,

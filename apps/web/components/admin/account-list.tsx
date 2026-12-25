@@ -139,6 +139,9 @@ export function AccountList({
                         ? t("admin.accounts.totpOn")
                         : t("admin.accounts.totpOff")}
                     </span>
+                    {account.accountType === "code" && (
+                      <span>{t("privateAccount.name")}</span>
+                    )}
                     {account.instanceAdmin && (
                       <span>{t("admin.accounts.instanceAdmin")}</span>
                     )}

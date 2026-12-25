@@ -6,6 +6,7 @@ import { Switch } from "@/components/ui/switch"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { useAuthStore } from "@/lib/auth-store"
 import { useAppT } from "@/lib/app-i18n"
 import {
   localDateTimeToUtcIso,
@@ -140,6 +141,7 @@ export function FormSettingsPanel({
   isOwner,
   onDelete,
 }: FormSettingsPanelProps) {
+  const isPrivateAccount = useAuthStore((s) => s.accountType === "code")
   const t = useAppT()
 
   const [deleteConfirmation, setDeleteConfirmation] = useState("")
@@ -333,14 +335,17 @@ export function FormSettingsPanel({
        * Always rendered: this preference is per-person rather than part of the
        * form, so a Viewer's Settings tab is this group and nothing else.
        */}
-      <SettingsGroup title={t("formSettings.notifications")}>
-        <ToggleRow
-          label={t("formSettings.notify")}
-          description={t("formSettings.notifyBody")}
-          checked={notifyOnResponse}
-          onCheckedChange={onNotifyOnResponseChange}
-        />
-      </SettingsGroup>
+      {/* A private account has no address to send them to. */}
+      {!isPrivateAccount && (
+        <SettingsGroup title={t("formSettings.notifications")}>
+          <ToggleRow
+            label={t("formSettings.notify")}
+            description={t("formSettings.notifyBody")}
+            checked={notifyOnResponse}
+            onCheckedChange={onNotifyOnResponseChange}
+          />
+        </SettingsGroup>
+      )}
 
       {isOwner && (
         <section aria-labelledby="danger-zone-title">

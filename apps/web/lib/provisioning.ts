@@ -14,7 +14,8 @@ interface ProvisioningWireItem {
   owner_key_scheme: FormKeyScheme
   owner_encrypted_form_data_key: string
   owner_encrypted_form_private_key: string
-  member_email: string
+  /** Null for a private account, which no approval tag can name. */
+  member_email: string | null
   approval_tag: string | null
   /** The owner's own pin, present when the owner holds a sealed grant. */
   owner_key_pin: string | null
@@ -78,6 +79,7 @@ export async function provisionPendingMembers(
       // is reported, not served: the owner can remove and re-invite.
       if (
         item.approval_tag === null ||
+        item.member_email === null ||
         !matchesMemberApprovalTag(
           item.approval_tag,
           formPrivateKey,

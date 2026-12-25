@@ -28,6 +28,7 @@ const health = {
     },
     invitations: { sending: 1, delivery_failed: 0 },
   },
+  private_signup: { enabled: true, signups_this_hour: 7, difficulty: null },
   configuration: {
     billing: "inert",
     mail: "missing",
@@ -50,6 +51,8 @@ describe("HealthPanels", () => {
     expect(markup).toContain("Reachable, 4 ms")
     expect(markup).toContain("2 due, 1 backing off")
     expect(markup).toContain("Local only, nothing leaves this server")
+    expect(markup).toMatch(/Accounts made this hour<\/dt><dd[^>]*>7</)
+    expect(markup).toMatch(/Puzzle difficulty now<\/dt><dd[^>]*>Unknown</)
   })
 
   it("is in Arabic when the app is, with Western digits", () => {

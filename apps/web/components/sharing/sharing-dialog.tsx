@@ -33,50 +33,33 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { privateAccountLabel } from "@/lib/account-label"
 import { CredentialInput } from "@/components/credential-input"
-
-type MemberRole = "owner" | "editor" | "viewer"
-type CollaboratorRole = Exclude<MemberRole, "owner">
-
-interface CollaborationMember {
-  id: string
-  email: string
-  role: MemberRole
-  state: "active" | "awaiting_keys"
-  created_at: string
-  updated_at: string
-}
-
-interface CollaborationInvitation {
-  id: string
-  invited_email: string
-  role: CollaboratorRole
-  status: "sending" | "pending" | "delivery_failed"
-  expires_at: string | null
-  created_at: string
-  updated_at: string
-}
-
-interface CollaborationData {
-  members: CollaborationMember[]
-  invitations: CollaborationInvitation[]
-}
+import {
+  isCollaboratorRole,
+  parseCollaboration,
+  type CollaborationData,
+  type CollaborationInvitation,
+  type CollaborationMember,
+  type CollaboratorRole,
+  type MemberRole,
+} from "@/lib/collaboration"
 
 type Confirmation =
   | {
       kind: "remove"
       id: string
-      email: string
+      name: string
     }
   | {
       kind: "revoke"
       id: string
-      email: string
+      name: string | null
     }
   | {
       kind: "transfer"
       id: string
-      email: string
+      name: string
     }
 
 interface SharingDialogProps {
@@ -88,66 +71,6 @@ interface SharingDialogProps {
 
 const pressFeedback =
   "transition-transform duration-150 ease-out active:translate-y-0 active:scale-[0.97]"
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function isMemberRole(value: unknown): value is MemberRole {
-  return value === "owner" || value === "editor" || value === "viewer"
-}
-
-function isCollaboratorRole(value: unknown): value is CollaboratorRole {
-  return value === "editor" || value === "viewer"
-}
-
-function parseCollaboration(value: unknown): CollaborationData {
-  if (
-    !isRecord(value) ||
-    !Array.isArray(value.members) ||
-    !Array.isArray(value.invitations)
-  ) {
-    throw new Error("Invalid collaboration response")
-  }
-
-  const members = value.members.map((member): CollaborationMember => {
-    if (
-      !isRecord(member) ||
-      typeof member.id !== "string" ||
-      typeof member.email !== "string" ||
-      !isMemberRole(member.role) ||
-      (member.state !== "active" && member.state !== "awaiting_keys") ||
-      typeof member.created_at !== "string" ||
-      typeof member.updated_at !== "string"
-    ) {
-      throw new Error("Invalid collaboration response")
-    }
-    return member as unknown as CollaborationMember
-  })
-
-  const invitations = value.invitations.map(
-    (invitation): CollaborationInvitation => {
-      if (
-        !isRecord(invitation) ||
-        typeof invitation.id !== "string" ||
-        typeof invitation.invited_email !== "string" ||
-        !isCollaboratorRole(invitation.role) ||
-        (invitation.status !== "sending" &&
-          invitation.status !== "pending" &&
-          invitation.status !== "delivery_failed") ||
-        (invitation.expires_at !== null &&
-          typeof invitation.expires_at !== "string") ||
-        typeof invitation.created_at !== "string" ||
-        typeof invitation.updated_at !== "string"
-      ) {
-        throw new Error("Invalid collaboration response")
-      }
-      return invitation as unknown as CollaborationInvitation
-    }
-  )
-
-  return { members, invitations }
-}
 
 function RoleSelect({
   value,
@@ -210,7 +133,7 @@ function ConfirmationDialog({
     confirmation.kind === "transfer"
       ? {
           title: t("sharing.transferTitle"),
-          description: t("sharing.transferBody", { email: confirmation.email }),
+          description: t("sharing.transferBody", { email: confirmation.name }),
           action: t("sharing.transferAction"),
           destructive: false,
           icon: UserSwitchIcon,
@@ -218,14 +141,17 @@ function ConfirmationDialog({
       : confirmation.kind === "remove"
         ? {
             title: t("sharing.removeTitle"),
-            description: t("sharing.removeBody", { email: confirmation.email }),
+            description: t("sharing.removeBody", { email: confirmation.name }),
             action: t("common.remove"),
             destructive: true,
             icon: UserRemove01Icon,
           }
         : {
             title: t("sharing.revokeTitle"),
-            description: t("sharing.revokeBody", { email: confirmation.email }),
+            description:
+              confirmation.name === null
+                ? t("sharing.revokeLinkBody")
+                : t("sharing.revokeBody", { email: confirmation.name }),
             action: t("sharing.revoke"),
             destructive: true,
             icon: Cancel01Icon,
@@ -302,6 +228,10 @@ export function SharingDialog({
   const ownerControlsActiveRef = useRef(true)
   const refreshSequenceRef = useRef(0)
   const cancelConfirmationRef = useRef<HTMLButtonElement>(null)
+
+  function memberName(member: CollaborationMember): string {
+    return member.email ?? privateAccountLabel(member.short_name ?? "", t)
+  }
 
   const anyActionBusy = busyActions.size > 0
 
@@ -443,11 +373,13 @@ export function SharingDialog({
   }
 
   async function resend(invitation: CollaborationInvitation) {
+    const { invited_email: invitedEmail } = invitation
+    if (invitedEmail === null) return
     await runGuardedAction(`resend:${invitation.id}`, async () => {
       await sendInvitation({
         formId,
         invitationId: invitation.id,
-        email: invitation.invited_email,
+        email: invitedEmail,
         role: invitation.role,
         formDataKey,
         formPrivateKey,
@@ -643,10 +575,10 @@ export function SharingDialog({
                           >
                             <div className="min-w-0">
                               <p
-                                dir="ltr"
+                                dir={member.email === null ? undefined : "ltr"}
                                 className="text-start text-sm font-medium break-all"
                               >
-                                {member.email}
+                                {memberName(member)}
                               </p>
                               {!controls.canChangeRole ? (
                                 <p className="mt-0.5 text-xs text-muted-foreground">
@@ -663,7 +595,7 @@ export function SharingDialog({
                                 <RoleSelect
                                   value={member.role as CollaboratorRole}
                                   label={t("sharing.roleFor", {
-                                    email: member.email,
+                                    email: memberName(member),
                                   })}
                                   disabled={busyActions.has(roleAction)}
                                   onChange={(next) =>
@@ -679,7 +611,7 @@ export function SharingDialog({
                                       setConfirmation({
                                         kind: "transfer",
                                         id: member.id,
-                                        email: member.email,
+                                        name: memberName(member),
                                       })
                                     }
                                     className={pressFeedback}
@@ -703,7 +635,7 @@ export function SharingDialog({
                                       setConfirmation({
                                         kind: "remove",
                                         id: member.id,
-                                        email: member.email,
+                                        name: memberName(member),
                                       })
                                     }
                                     className={pressFeedback}
@@ -741,10 +673,10 @@ export function SharingDialog({
                         >
                           <div className="min-w-0">
                             <p
-                              dir="ltr"
+                              dir={member.email === null ? undefined : "ltr"}
                               className="text-start text-sm font-medium break-all"
                             >
-                              {member.email}
+                              {memberName(member)}
                             </p>
                             <p className="mt-0.5 text-xs text-muted-foreground">
                               {t("sharing.waiting", {
@@ -761,7 +693,7 @@ export function SharingDialog({
                                 setConfirmation({
                                   kind: "remove",
                                   id: member.id,
-                                  email: member.email,
+                                  name: memberName(member),
                                 })
                               }
                               className={pressFeedback}
@@ -796,10 +728,15 @@ export function SharingDialog({
                         >
                           <div className="min-w-0">
                             <p
-                              dir="ltr"
+                              dir={
+                                invitation.invited_email === null
+                                  ? undefined
+                                  : "ltr"
+                              }
                               className="text-start text-sm font-medium break-all"
                             >
-                              {invitation.invited_email}
+                              {invitation.invited_email ??
+                                t("sharing.linkInvitation")}
                             </p>
                             <p className="mt-0.5 text-xs text-muted-foreground">
                               {invitation.expires_at
@@ -822,26 +759,28 @@ export function SharingDialog({
                             </p>
                           </div>
                           <div className="flex items-center gap-2">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busyActions.has(
-                                `resend:${invitation.id}`
-                              )}
-                              onClick={() => void resend(invitation)}
-                              className={pressFeedback}
-                            >
-                              {!busyActions.has(`resend:${invitation.id}`) && (
-                                <HugeiconsIcon
-                                  icon={RotateClockwiseIcon}
-                                  size={14}
-                                  data-icon="inline-start"
-                                />
-                              )}
-                              {busyActions.has(`resend:${invitation.id}`)
-                                ? t("sharing.sending")
-                                : t("sharing.resend")}
-                            </Button>
+                            {invitation.invited_email !== null && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busyActions.has(
+                                  `resend:${invitation.id}`
+                                )}
+                                onClick={() => void resend(invitation)}
+                                className={pressFeedback}
+                              >
+                                {!busyActions.has(`resend:${invitation.id}`) && (
+                                  <HugeiconsIcon
+                                    icon={RotateClockwiseIcon}
+                                    size={14}
+                                    data-icon="inline-start"
+                                  />
+                                )}
+                                {busyActions.has(`resend:${invitation.id}`)
+                                  ? t("sharing.sending")
+                                  : t("sharing.resend")}
+                              </Button>
+                            )}
                             <Button
                               size="sm"
                               variant="destructive"
@@ -852,7 +791,7 @@ export function SharingDialog({
                                 setConfirmation({
                                   kind: "revoke",
                                   id: invitation.id,
-                                  email: invitation.invited_email,
+                                  name: invitation.invited_email,
                                 })
                               }
                               className={pressFeedback}
