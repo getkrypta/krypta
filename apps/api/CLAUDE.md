@@ -903,7 +903,10 @@ Six things to preserve:
 `DELETE /api/v1/account` serves both kinds of account through
 `run_account_deletion`, the path the admin deletion takes, so its refusals
 cannot drift. The admin rows are locked first, in id order, which is what
-stops the last two admins from leaving at the same moment.
+stops the last two admins from leaving at the same moment. Its last
+transaction locks the forms the account belongs to before its `users` row,
+because every other path locks form, then members, then `users`; the other
+order deadlocks with an ownership transfer.
 
 `delete_unused_accounts` in `accounts/deletion.rs` removes private accounts
 older than 90 days with no form, shared form, passkey or payment, every hour.

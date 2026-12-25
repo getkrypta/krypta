@@ -659,6 +659,24 @@ pub async fn run_account_deletion(
         .begin()
         .await
         .map_err(|error| ApiError::Internal(error.into()))?;
+    // Everything else locks a form, then its members and invitations, then
+    // `users`. The deletes below reach other people's forms through those same
+    // rows, so the forms are locked first here too: an ownership transfer or an
+    // accepted invitation in progress is waited for, not deadlocked with.
+    sqlx::query(
+        "SELECT id FROM forms
+         WHERE id IN (
+             SELECT form_id FROM form_members WHERE user_id = $1
+             UNION
+             SELECT form_id FROM form_invitations WHERE recipient_user_id = $1
+         )
+         ORDER BY id
+         FOR UPDATE",
+    )
+    .bind(target_user_id)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
     if fetch_locked_user(&mut transaction, target_user_id)
         .await?
         .is_none()
