@@ -131,10 +131,11 @@ export async function regenerateRecoveryCode({
 }: RegenerateRecoveryCodeInput): Promise<{ recoveryCode: string }> {
   await ensureSodiumReady()
 
-  const reauthentication_receipt = await requestReauthenticationReceipt(
+  const reauthentication_receipt = await requestReauthenticationReceipt({
+    kind: "password",
     email,
-    password
-  )
+    password,
+  })
 
   const recoveryCode = generateRecoveryCode()
   const recoveryUnlockKey = await deriveRecoveryUnlockKey(recoveryCode, email)

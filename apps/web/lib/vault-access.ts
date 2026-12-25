@@ -6,6 +6,7 @@ import {
   deriveVaultSalt,
   unwrapAccountKey,
 } from "@krypta/crypto"
+import { openAccountCode } from "./account-code"
 import { apiFetch } from "./api"
 import {
   AccountSharingKeyError,
@@ -16,21 +17,24 @@ import {
   promotePendingAccountKey,
   setPendingAccountKey,
   useAuthStore,
+  type AccountType,
   type UserBoundAccountKey,
 } from "./auth-store"
 import { loadPersistedAccountKey, persistAccountKey } from "./device-key"
+import { reauthenticateWithPasskey } from "./passkey"
 import { ensureSodiumReady } from "./sodium-ready"
 
 interface CurrentSession {
   user_id: string
-  email: string
+  email: string | null
+  account_type: AccountType
   instance_admin: boolean
   totp_enabled: boolean
   second_factor_verified: boolean
   wrapped_account_key: string
 }
 
-interface PasswordProof {
+interface UnlockProof {
   user_id: string
   wrapped_account_key: string
 }
@@ -60,25 +64,52 @@ export async function deriveVaultUnlockKey(
 }
 
 /**
- * Proves the password for the signed-in account and returns a single-use
- * receipt for an operation a session alone must not be able to perform:
- * enrolling a second factor, minting a vault recovery code, deleting an
- * account.
+ * How someone proves an account is theirs. `code_verifier` is for the moment
+ * after signup, when the page has let go of the code itself.
+ */
+export type IdentityProof =
+  | { kind: "password"; email: string; password: string }
+  | { kind: "code"; code: string }
+  | { kind: "code_verifier"; codeVerifier: string }
+  | { kind: "passkey" }
+
+/**
+ * Proves the signed-in account and returns a single-use receipt for an
+ * operation a session alone must not be able to perform: enrolling a second
+ * factor or a passkey, replacing a code, deleting an account.
  *
- * Only a verifier derived from the password is sent, never the password.
+ * Only a verifier derived from the password or code is sent, never either one.
  */
 export async function requestReauthenticationReceipt(
-  email: string,
-  password: string
+  proof: IdentityProof
 ): Promise<string> {
-  const unlockKey = await deriveVaultUnlockKey(email, password)
+  if (proof.kind === "passkey") {
+    return (await reauthenticateWithPasskey()).reauthenticationReceipt
+  }
   const { reauthentication_receipt } = await apiFetch<{
     reauthentication_receipt: string
   }>("/auth/reauthenticate", {
     method: "POST",
-    body: JSON.stringify({ verifier: deriveAuthVerifier(unlockKey) }),
+    body: JSON.stringify(await verifierBody(proof)),
   })
   return reauthentication_receipt
+}
+
+async function verifierBody(
+  proof: Exclude<IdentityProof, { kind: "passkey" }>
+): Promise<{ verifier: string } | { code_verifier: string }> {
+  switch (proof.kind) {
+    case "password":
+      return {
+        verifier: deriveAuthVerifier(
+          await deriveVaultUnlockKey(proof.email, proof.password)
+        ),
+      }
+    case "code":
+      return { code_verifier: (await openAccountCode(proof.code)).verifier }
+    case "code_verifier":
+      return { code_verifier: proof.codeVerifier }
+  }
 }
 
 /**
@@ -115,15 +146,21 @@ async function finishVaultBootstrap(
  *
  * The unlock key opens nothing but the account key. Everything downstream
  * (form keys, the account sharing keypair) is wrapped under the *account* key,
- * so that is what is persisted and published.
+ * so that is what is persisted and published. A null `email` is a private
+ * account, whose unlock key came from its code.
  */
 export async function bootstrapVaultWithUnlockKey(
   userId: string,
-  email: string,
+  email: string | null,
   unlockKey: string,
   wrappedAccountKey: string
 ): Promise<void> {
-  useAuthStore.getState().setSession({ userId, email, wrappedAccountKey })
+  useAuthStore.getState().setSession({
+    userId,
+    email,
+    accountType: email === null ? "code" : "email",
+    wrappedAccountKey,
+  })
   await ensureSodiumReady()
   assertCurrentUser(userId)
 
@@ -178,9 +215,43 @@ export async function unlockVaultWithPassword(password: string): Promise<void> {
   const unlockKey = await deriveVaultUnlockKey(email, password)
   assertCurrentUser(expectedUserId)
 
-  const proof = await apiFetch<PasswordProof>("/auth/reauthenticate", {
+  await proveAndOpenVault(expectedUserId, email, unlockKey, {
+    verifier: deriveAuthVerifier(unlockKey),
+  })
+}
+
+/** The same unlock for a private account, by its code. */
+export async function unlockVaultWithCode(typedCode: string): Promise<void> {
+  const expectedUserId = useAuthStore.getState().userId
+  if (expectedUserId === null) throw vaultError()
+
+  const { verifier, unlockKey } = await openAccountCode(typedCode)
+  assertCurrentUser(expectedUserId)
+  await proveAndOpenVault(expectedUserId, null, unlockKey, {
+    code_verifier: verifier,
+  })
+}
+
+/** Unlocks the current session with one of the account's own passkeys. */
+export async function unlockVaultWithPasskey(): Promise<void> {
+  const expectedUserId = useAuthStore.getState().userId
+  if (expectedUserId === null) throw vaultError()
+
+  const { userId, openAccountKey } = await reauthenticateWithPasskey()
+  if (userId !== expectedUserId) throw vaultError()
+  assertCurrentUser(expectedUserId)
+  await bootstrapVaultWithAccountKey(expectedUserId, openAccountKey())
+}
+
+async function proveAndOpenVault(
+  expectedUserId: string,
+  email: string | null,
+  unlockKey: string,
+  verifier: { verifier: string } | { code_verifier: string }
+): Promise<void> {
+  const proof = await apiFetch<UnlockProof>("/auth/reauthenticate", {
     method: "POST",
-    body: JSON.stringify({ verifier: deriveAuthVerifier(unlockKey) }),
+    body: JSON.stringify(verifier),
   })
   if (
     proof.user_id !== expectedUserId ||
@@ -220,6 +291,7 @@ async function runRestoreForDashboard(): Promise<DashboardVaultOutcome> {
   useAuthStore.getState().setSession({
     userId: me.user_id,
     email: me.email,
+    accountType: me.account_type,
     wrappedAccountKey: me.wrapped_account_key,
     instanceAdmin: me.instance_admin,
     totpEnabled: me.totp_enabled,

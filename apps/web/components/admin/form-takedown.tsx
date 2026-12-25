@@ -57,7 +57,11 @@ export function FormTakedown() {
       const email = useAuthStore.getState().email
       if (email === null) throw new Error("no authenticated session")
       // A receipt is spent by one request, so every action asks for its own.
-      const receipt = await requestReauthenticationReceipt(email, password)
+      const receipt = await requestReauthenticationReceipt({
+        kind: "password",
+        email,
+        password,
+      })
       proved = true
       if (action === "block") await blockForm(formId, receipt)
       else await unblockForm(formId, receipt)

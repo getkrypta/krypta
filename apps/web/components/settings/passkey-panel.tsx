@@ -3,10 +3,19 @@
 import { useEffect, useState } from "react"
 import { apiFetch, ApiClientError } from "@/lib/api"
 import { useAuthStore } from "@/lib/auth-store"
-import { requestReauthenticationReceipt } from "@/lib/vault-access"
+import {
+  requestReauthenticationReceipt,
+  type IdentityProof,
+} from "@/lib/vault-access"
+import { AccountCodeFormatError } from "@/lib/account-code"
 import { useAppFormat, useAppLanguage, useAppT } from "@/lib/app-i18n"
-import { describeApiError } from "@/lib/api-error-text"
-import { CredentialInput } from "@/components/credential-input"
+import {
+  describeIdentityError,
+  isPasskeyPromptDismissed,
+} from "@/lib/identity-error"
+import { IdentityField, PasskeyProofButton } from "@/components/identity-proof"
+import { useIdentityProof } from "@/hooks/use-identity-proof"
+import { usePasskeySupported } from "@/hooks/use-passkey-supported"
 import {
   enrollPasskey,
   PasskeyStrandedCredentialError,
@@ -24,7 +33,12 @@ interface PasskeyRow {
   last_used_at: string | null
 }
 
-export function PasskeyPanel() {
+interface PasskeyPanelProps {
+  /** Reports how many there are, whenever the list is read. */
+  onCountChange: (count: number) => void
+}
+
+export function PasskeyPanel({ onCountChange }: PasskeyPanelProps) {
   const t = useAppT()
   const language = useAppLanguage()
   const format = useAppFormat()
@@ -33,43 +47,27 @@ export function PasskeyPanel() {
       ? t("account.passkeys.never")
       : format.date(value) || t("account.passkeys.unknown")
   const accountKey = useAuthStore((s) => s.accountKey)
-  const email = useAuthStore((s) => s.email)
   const [passkeys, setPasskeys] = useState<PasskeyRow[] | null>(null)
   const [nickname, setNickname] = useState("")
-  const [password, setPassword] = useState("")
+  const identity = useIdentityProof()
   const [busy, setBusy] = useState(false)
-  // Checked in an effect, never during render: the server always renders
-  // without this button, and reading window.PublicKeyCredential at render
-  // time would make the client's first render disagree with it, failing
-  // hydration. Mirrors the same check on the login page.
-  const [passkeySupported, setPasskeySupported] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    Promise.resolve().then(() => {
-      if (!cancelled) {
-        setPasskeySupported(
-          typeof window !== "undefined" && !!window.PublicKeyCredential
-        )
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const passkeySupported = usePasskeySupported()
 
   async function refresh() {
     const { passkeys } = await apiFetch<{ passkeys: PasskeyRow[] }>(
       "/auth/passkeys"
     )
     setPasskeys(passkeys)
+    onCountChange(passkeys.length)
   }
 
   useEffect(() => {
     let cancelled = false
     apiFetch<{ passkeys: PasskeyRow[] }>("/auth/passkeys")
       .then(({ passkeys }) => {
-        if (!cancelled) setPasskeys(passkeys)
+        if (cancelled) return
+        setPasskeys(passkeys)
+        onCountChange(passkeys.length)
       })
       .catch(() => {
         // useEnsureUnlocked already handles a dead session. Leaving the list
@@ -78,15 +76,19 @@ export function PasskeyPanel() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [onCountChange])
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault()
-    if (!accountKey || !email || !passkeySupported) return
+    await addWith(identity.typedProof())
+  }
+
+  async function addWith(proof: IdentityProof | null) {
+    if (!accountKey || !passkeySupported || proof === null) return
     setBusy(true)
     try {
-      const receipt = await requestReauthenticationReceipt(email, password)
-      setPassword("")
+      const receipt = await requestReauthenticationReceipt(proof)
+      identity.setSecret("")
       await enrollPasskey(
         accountKey,
         nickname.trim() || t("account.passkeys.defaultName"),
@@ -114,21 +116,14 @@ export function PasskeyPanel() {
           description: t("account.passkeys.strandedBody"),
           type: "error",
         })
-      } else if (err instanceof ApiClientError && err.code === "unauthorized") {
-        toast.add({
-          title: t("account.twoFactor.passwordRejected"),
-          type: "error",
-        })
-      } else if (
-        err instanceof DOMException &&
-        err.name === "NotAllowedError"
-      ) {
+      } else if (isPasskeyPromptDismissed(err)) {
         toast.add({ title: t("account.passkeys.cancelled") })
       } else {
         toast.add({
           title:
-            err instanceof ApiClientError
-              ? describeApiError(err, t, language)
+            err instanceof ApiClientError ||
+            err instanceof AccountCodeFormatError
+              ? describeIdentityError(err, proof.kind, t, language)
               : t("account.passkeys.addFailed"),
           type: "error",
         })
@@ -153,7 +148,9 @@ export function PasskeyPanel() {
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        {t("account.passkeys.intro")}
+        {identity.accountType === "code"
+          ? t("account.passkeys.introPrivate")
+          : t("account.passkeys.intro")}
       </p>
 
       {passkeys?.length ? (
@@ -196,14 +193,10 @@ export function PasskeyPanel() {
           maxLength={64}
           className="min-w-40 flex-1"
         />
-        <CredentialInput
-          required
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder={t("common.yourPassword")}
-          aria-label={t("account.passkeys.passwordLabel")}
+        <IdentityField
+          field={identity}
+          passwordLabel={t("account.passkeys.passwordLabel")}
+          codeLabel={t("account.passkeys.accountCodeLabel")}
           className="min-w-40 flex-1"
         />
         <Button
@@ -212,6 +205,14 @@ export function PasskeyPanel() {
         >
           {busy ? t("account.passkeys.waiting") : t("account.passkeys.add")}
         </Button>
+        {accountKey !== null && !!passkeys?.length && (
+          <PasskeyProofButton
+            size="default"
+            field={identity}
+            disabled={busy}
+            onClick={() => void addWith({ kind: "passkey" })}
+          />
+        )}
       </form>
       {!accountKey ? (
         <p className="text-xs text-muted-foreground">

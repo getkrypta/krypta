@@ -4,8 +4,8 @@ import {
   unwrapAccountKeyForPasskey,
   wrapAccountKeyForPasskey,
 } from "@krypta/crypto"
-import { apiFetch } from "@/lib/api"
-import { ensureSodiumReady } from "@/lib/sodium-ready"
+import { apiFetch } from "./api"
+import { ensureSodiumReady } from "./sodium-ready"
 
 /** Thrown when the authenticator cannot hold an encryption key. */
 export class PasskeyUnsupportedError extends Error {
@@ -223,24 +223,21 @@ export async function enrollPasskey(
   })
 }
 
-/** Signs in with a discoverable passkey and opens the vault. */
-export async function loginWithPasskey(): Promise<{
-  userId: string
-  accountKey: string
-}> {
-  await ensureSodiumReady()
-  const salt = passkeyPrfSalt()
+interface PasskeyAssertion {
+  /** The assertion as webauthn-rs reads it. */
+  credential: unknown
+  /** What opens this passkey's wrapper, if the authenticator gave it. */
+  prfOutput: Uint8Array | null
+}
 
-  const start = await apiFetch<{ ceremony_token: string; options: unknown }>(
-    "/auth/passkeys/login/start",
-    { method: "POST", body: JSON.stringify({}) }
-  )
-  const options = decodeOptions<{
+/** Asks the browser for one passkey assertion, with the PRF output. */
+async function requestAssertion(options: unknown): Promise<PasskeyAssertion> {
+  const decoded = decodeOptions<{
     publicKey: PublicKeyCredentialRequestOptions
-  }>(start.options)
-  options.publicKey.extensions = {
-    ...options.publicKey.extensions,
-    prf: { eval: { first: salt } },
+  }>(options)
+  decoded.publicKey.extensions = {
+    ...decoded.publicKey.extensions,
+    prf: { eval: { first: passkeyPrfSalt() } },
   } as AuthenticationExtensionsClientInputs
 
   // Pass ONLY `publicKey`. The server's response also carries
@@ -251,35 +248,48 @@ export async function loginWithPasskey(): Promise<{
   // it here, for instance by spreading the whole options object, would turn
   // the "Sign in with a passkey" button into a no-op with no error.
   const assertion = (await navigator.credentials.get({
-    publicKey: options.publicKey,
+    publicKey: decoded.publicKey,
   })) as PublicKeyCredential | null
   if (!assertion) throw new PasskeyUnsupportedError()
 
-  const prfOutput = readPrfOutput(assertion.getClientExtensionResults())
+  const response = assertion.response as AuthenticatorAssertionResponse
+  return {
+    prfOutput: readPrfOutput(assertion.getClientExtensionResults()),
+    credential: {
+      id: assertion.id,
+      rawId: bufferToBase64Url(assertion.rawId),
+      type: assertion.type,
+      response: {
+        authenticatorData: bufferToBase64Url(response.authenticatorData),
+        clientDataJSON: bufferToBase64Url(response.clientDataJSON),
+        signature: bufferToBase64Url(response.signature),
+        userHandle: response.userHandle
+          ? bufferToBase64Url(response.userHandle)
+          : null,
+      },
+    },
+  }
+}
+
+/** Signs in with a discoverable passkey and opens the vault. */
+export async function loginWithPasskey(): Promise<{
+  userId: string
+  accountKey: string
+}> {
+  await ensureSodiumReady()
+  const start = await apiFetch<{ ceremony_token: string; options: unknown }>(
+    "/auth/passkeys/login/start",
+    { method: "POST", body: JSON.stringify({}) }
+  )
+  const { credential, prfOutput } = await requestAssertion(start.options)
   if (!prfOutput) throw new PasskeyUnsupportedError()
 
-  const response = assertion.response as AuthenticatorAssertionResponse
   const result = await apiFetch<{
     user_id: string
     wrapped_account_key: string
   }>("/auth/passkeys/login/finish", {
     method: "POST",
-    body: JSON.stringify({
-      ceremony_token: start.ceremony_token,
-      credential: {
-        id: assertion.id,
-        rawId: bufferToBase64Url(assertion.rawId),
-        type: assertion.type,
-        response: {
-          authenticatorData: bufferToBase64Url(response.authenticatorData),
-          clientDataJSON: bufferToBase64Url(response.clientDataJSON),
-          signature: bufferToBase64Url(response.signature),
-          userHandle: response.userHandle
-            ? bufferToBase64Url(response.userHandle)
-            : null,
-        },
-      },
-    }),
+    body: JSON.stringify({ ceremony_token: start.ceremony_token, credential }),
   })
 
   return {
@@ -288,5 +298,44 @@ export async function loginWithPasskey(): Promise<{
       result.wrapped_account_key,
       derivePasskeyUnlockKey(prfOutput)
     ),
+  }
+}
+
+/**
+ * Proves the signed-in account with one of its own passkeys, in place of its
+ * password or code. The wrapper that comes back is that passkey's, so only its
+ * PRF output opens it, and only an unlock needs it opened: a receipt alone is
+ * still good from an authenticator that returned no PRF output.
+ */
+export async function reauthenticateWithPasskey(): Promise<{
+  userId: string
+  reauthenticationReceipt: string
+  openAccountKey: () => string
+}> {
+  await ensureSodiumReady()
+  const start = await apiFetch<{ ceremony_token: string; options: unknown }>(
+    "/auth/reauthenticate/passkey/start",
+    { method: "POST", body: JSON.stringify({}) }
+  )
+  const { credential, prfOutput } = await requestAssertion(start.options)
+  const result = await apiFetch<{
+    user_id: string
+    reauthentication_receipt: string
+    wrapped_account_key: string
+  }>("/auth/reauthenticate/passkey/finish", {
+    method: "POST",
+    body: JSON.stringify({ ceremony_token: start.ceremony_token, credential }),
+  })
+
+  return {
+    userId: result.user_id,
+    reauthenticationReceipt: result.reauthentication_receipt,
+    openAccountKey: () => {
+      if (!prfOutput) throw new PasskeyUnsupportedError()
+      return unwrapAccountKeyForPasskey(
+        result.wrapped_account_key,
+        derivePasskeyUnlockKey(prfOutput)
+      )
+    },
   }
 }

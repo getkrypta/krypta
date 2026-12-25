@@ -4,8 +4,18 @@ import { useState } from "react"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { CheckmarkCircle02Icon, Copy01Icon } from "@hugeicons/core-free-icons"
 import { apiFetch, ApiClientError } from "@/lib/api"
-import { syncCurrentSessionTotpMetadata, useAuthStore } from "@/lib/auth-store"
-import { requestReauthenticationReceipt } from "@/lib/vault-access"
+import { syncCurrentSessionTotpMetadata } from "@/lib/auth-store"
+import {
+  requestReauthenticationReceipt,
+  type IdentityProof,
+} from "@/lib/vault-access"
+import { AccountCodeFormatError } from "@/lib/account-code"
+import {
+  describeIdentityError,
+  isPasskeyPromptDismissed,
+} from "@/lib/identity-error"
+import { IdentityField, PasskeyProofButton } from "@/components/identity-proof"
+import { useIdentityProof } from "@/hooks/use-identity-proof"
 import { useAppLanguage, useAppT } from "@/lib/app-i18n"
 import { describeApiError } from "@/lib/api-error-text"
 import { CredentialInput } from "@/components/credential-input"
@@ -28,12 +38,11 @@ export function TwoFactorPanel({
 }: TwoFactorPanelProps) {
   const t = useAppT()
   const language = useAppLanguage()
-  const email = useAuthStore((s) => s.email)
+  const identity = useIdentityProof()
   const [setup, setSetup] = useState<Setup | null>(null)
   const [code, setCode] = useState("")
   // Turning a factor on takes the password as well as a code: from a stolen
   // session alone it would add a gate that locks the real owner out.
-  const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
   // Shown once after enrolling. Kept in state rather than refetched because the
   // server cannot return them again: only their hashes are stored.
@@ -53,10 +62,14 @@ export function TwoFactorPanel({
 
   async function confirmSetup(e: React.FormEvent) {
     e.preventDefault()
-    if (email === null) return
+    await enableWith(identity.typedProof())
+  }
+
+  async function enableWith(proof: IdentityProof | null) {
+    if (proof === null) return
     setBusy(true)
     try {
-      const receipt = await requestReauthenticationReceipt(email, password)
+      const receipt = await requestReauthenticationReceipt(proof)
       const { recovery_codes } = await apiFetch<{ recovery_codes: string[] }>(
         "/auth/2fa/enable",
         {
@@ -70,17 +83,16 @@ export function TwoFactorPanel({
       setRecoveryCodes(recovery_codes)
       setSetup(null)
       setCode("")
-      setPassword("")
+      identity.setSecret("")
       onEnabledChange(true)
       syncCurrentSessionTotpMetadata(true)
     } catch (err) {
+      if (isPasskeyPromptDismissed(err)) return
       toast.add({
         title:
-          err instanceof ApiClientError && err.code === "unauthorized"
-            ? t("account.twoFactor.passwordRejected")
-            : err instanceof ApiClientError
-              ? describeApiError(err, t, language)
-              : t("account.twoFactor.enableFailed"),
+          err instanceof ApiClientError || err instanceof AccountCodeFormatError
+            ? describeIdentityError(err, proof.kind, t, language)
+            : t("account.twoFactor.enableFailed"),
         type: "error",
       })
     } finally {
@@ -176,7 +188,9 @@ export function TwoFactorPanel({
     return (
       <form onSubmit={confirmSetup} className="flex flex-col items-start gap-3">
         <p className="text-sm text-muted-foreground">
-          {t("account.twoFactor.scan")}
+          {identity.accountType === "code"
+            ? t("account.twoFactor.scanPrivate")
+            : t("account.twoFactor.scan")}
         </p>
         {/* Rendered by the API, so no QR library ships to the browser. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -207,20 +221,21 @@ export function TwoFactorPanel({
           value={code}
           onChange={(e) => setCode(e.target.value)}
         />
-        <CredentialInput
-          required
-          type="password"
-          autoComplete="current-password"
-          placeholder={t("common.yourPassword")}
-          aria-label={t("account.twoFactor.passwordLabel")}
+        <IdentityField
+          field={identity}
+          passwordLabel={t("account.twoFactor.passwordLabel")}
+          codeLabel={t("account.twoFactor.accountCodeLabel")}
           className="max-w-72"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
         />
         <div className="flex gap-2">
           <Button type="submit" size="sm" disabled={busy}>
             {busy ? t("common.verifying") : t("account.twoFactor.turnOn")}
           </Button>
+          <PasskeyProofButton
+            field={identity}
+            disabled={busy || code.trim() === ""}
+            onClick={() => void enableWith({ kind: "passkey" })}
+          />
           <Button
             type="button"
             variant="outline"
@@ -228,7 +243,7 @@ export function TwoFactorPanel({
             onClick={() => {
               setSetup(null)
               setCode("")
-              setPassword("")
+              identity.setSecret("")
             }}
           >
             {t("common.cancel")}
@@ -284,7 +299,9 @@ export function TwoFactorPanel({
       <p className="max-w-prose text-sm text-muted-foreground">
         {enabled
           ? t("account.twoFactor.enabledBody")
-          : t("account.twoFactor.disabledBody")}
+          : identity.accountType === "code"
+            ? t("account.twoFactor.disabledBodyPrivate")
+            : t("account.twoFactor.disabledBody")}
       </p>
       {enabled ? (
         <Button
