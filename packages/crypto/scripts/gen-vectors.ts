@@ -325,6 +325,12 @@ const sharing = {
   accountKey: sharingAccountKey,
   record: sharingRecord,
   sharingPrivateKey: openSharingPrivateKey(sharingRecord, sharingAccountKey),
+  // Wrapped under the account key itself, as it was before it had a wrapping
+  // key of its own. Must fail.
+  accountKeyWrap: wrapKey(
+    openSharingPrivateKey(sharingRecord, sharingAccountKey),
+    sharingAccountKey,
+  ),
 };
 
 const recipientPrivate = key(110);

@@ -5,14 +5,28 @@ use zeroize::Zeroizing;
 
 use crate::encoding::{b64, unb64};
 use crate::error::{Error, Result};
-use crate::keys::generate_seal_key_pair;
+use crate::keys::{derive_subkey, generate_seal_key_pair};
 use crate::seal::{seal_box, unseal_box};
 use crate::secret::SecretKey;
 use crate::symmetric::{secretbox_open, secretbox_seal};
 use crate::wrap::{unwrap_key, wrap_key};
 
+// Frozen. Changing it makes every account's sharing key unreadable to it.
+const SHARING_WRAP_DOMAIN: &str = "krypta:sharing-key-wrap:v1";
+
+/// The version the API stores beside the key, raised when the wrapping
+/// changed so that a page loaded before then is refused rather than stored.
+pub const SHARING_KEY_VERSION: u8 = 2;
+
+/// The sharing private key has a wrapping key of its own. Under the account
+/// key itself, anything else that key ever wrapped could stand in for it, a
+/// form's data key included, which everyone with the form's link holds.
+fn sharing_wrap_key(account_key: &SecretKey) -> SecretKey {
+    derive_subkey(SHARING_WRAP_DOMAIN, account_key)
+}
+
 /// What the API stores for an account's sharing keypair: the public key and the
-/// private key wrapped under the account key.
+/// private key wrapped under a key derived from the account key.
 pub struct AccountSharingKeyRecord {
     pub sharing_public_key: String,
     pub wrapped_sharing_private_key: String,
@@ -37,8 +51,8 @@ pub fn create_account_sharing_key(account_key: &SecretKey) -> AccountSharingKeyR
     let pair = generate_seal_key_pair();
     AccountSharingKeyRecord {
         sharing_public_key: pair.public_key,
-        wrapped_sharing_private_key: wrap_key(&pair.private_key, account_key),
-        version: 1,
+        wrapped_sharing_private_key: wrap_key(&pair.private_key, &sharing_wrap_key(account_key)),
+        version: SHARING_KEY_VERSION,
     }
 }
 
@@ -46,7 +60,10 @@ pub fn open_sharing_private_key(
     record: &AccountSharingKeyRecord,
     account_key: &SecretKey,
 ) -> Result<SecretKey> {
-    unwrap_key(&record.wrapped_sharing_private_key, account_key)
+    unwrap_key(
+        &record.wrapped_sharing_private_key,
+        &sharing_wrap_key(account_key),
+    )
 }
 
 /// Both form keys travel in one box, in `encrypted_form_private_key`: the

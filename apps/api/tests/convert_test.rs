@@ -340,7 +340,7 @@ async fn a_converted_account_keeps_its_forms_and_loses_its_address() {
         "expected_user_id": id,
         "sharing_public_key": base64_of(&[7; 1216]),
         "wrapped_sharing_private_key": base64_of(&[9; 72]),
-        "sharing_key_version": 1,
+        "sharing_key_version": 2,
     });
     let created = person
         .client

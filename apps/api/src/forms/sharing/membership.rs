@@ -343,7 +343,7 @@ pub async fn provisioning(
              AND target.state = 'awaiting_keys'
              AND target.role IN ('editor', 'viewer')
              AND recipient.sharing_public_key IS NOT NULL
-             AND recipient.sharing_key_version = 1
+             AND recipient.sharing_key_version = 2
              -- The owner's browser checks one of two tags: the approval tag
              -- over the member's address, or the accept tag over their key. A
              -- member with neither an address nor an accept tag has nothing to
@@ -433,7 +433,7 @@ pub async fn put_member_grant(
              SELECT 1 FROM users recipient
              WHERE recipient.id = target.user_id
                AND recipient.sharing_public_key = $5
-               AND recipient.sharing_key_version = 1
+               AND recipient.sharing_key_version = 2
            )
            AND EXISTS (
              SELECT 1 FROM form_members owner
@@ -474,7 +474,7 @@ pub async fn put_member_grant(
                  AND target.encrypted_form_data_key = $3
                  AND target.encrypted_form_private_key = $4
                  AND recipient.sharing_public_key = $5
-                 AND recipient.sharing_key_version = 1
+                 AND recipient.sharing_key_version = 2
                  AND EXISTS (
                    SELECT 1 FROM form_members owner
                    WHERE owner.form_id = target.form_id AND owner.user_id = $6

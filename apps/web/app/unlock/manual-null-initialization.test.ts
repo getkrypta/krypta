@@ -49,7 +49,7 @@ describe("manual unlock with a null account sharing record", () => {
     mocks.createAccountSharingKey.mockReturnValue({
       sharingPublicKey: "new-public",
       wrappedSharingPrivateKey: "new-wrapped-private",
-      version: 1,
+      version: 2,
     })
     mocks.openSharingPrivateKey.mockReturnValue("opened-private")
   })
@@ -87,7 +87,7 @@ describe("manual unlock with a null account sharing record", () => {
             expected_user_id: "user-one",
             sharing_public_key: "new-public",
             wrapped_sharing_private_key: "new-wrapped-private",
-            sharing_key_version: 1,
+            sharing_key_version: 2,
           }),
         },
       ],
@@ -102,7 +102,7 @@ describe("manual unlock with a null account sharing record", () => {
       {
         sharingPublicKey: "new-public",
         wrappedSharingPrivateKey: "new-wrapped-private",
-        version: 1,
+        version: 2,
       },
       "opened-account-key"
     )

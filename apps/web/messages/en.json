@@ -349,7 +349,7 @@
     "renameConflict": "This form changed elsewhere. Your typed title is still here. Try again.",
     "unavailable": "Form unavailable",
     "deleteUnavailableTitle": "Delete a form that does not open",
-    "deleteUnavailableBody": "Your account's keys do not open this form. If you made it with an older version of krypta, you need to make it again. This one still takes answers that you cannot read. People you shared it with may still be able to open it, so ask them to export its responses before you delete it. If you did not make it with an older version, ask whoever runs this server before you delete it, because its keys may have been changed and a backup may bring them back.",
+    "deleteUnavailableBody": "Your account's keys do not open this form. If you made it with an older version of krypta, make it again and delete this one: it still takes answers, and nobody can read them. If you did not make it with an older version, ask whoever runs this server before you delete it, because its keys may have been changed and a backup may bring them back.",
     "awaiting": "Shared form: waiting for secure access",
     "duplicate": "Duplicate",
     "duplicating": "Duplicating...",

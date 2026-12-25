@@ -68,7 +68,7 @@ impl Suite {
         sqlx::query(
             "UPDATE users
              SET sharing_public_key = $2, wrapped_sharing_private_key = 'wrapped',
-                 sharing_key_version = 1, sharing_key_created_at = now()
+                 sharing_key_version = 2, sharing_key_created_at = now()
              WHERE id = $1",
         )
         .bind(id)

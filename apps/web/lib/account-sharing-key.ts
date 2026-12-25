@@ -17,7 +17,7 @@ export interface AccountSharingMaterial {
   sharingPublicKey: string
   wrappedSharingPrivateKey: string
   sharingPrivateKey: string
-  version: 1
+  version: 2
 }
 
 export class AccountSharingKeyError extends Error {
@@ -71,7 +71,7 @@ function recordFromResponse(
   if (
     typeof response.sharing_public_key !== "string" ||
     typeof response.wrapped_sharing_private_key !== "string" ||
-    response.sharing_key_version !== 1
+    response.sharing_key_version !== 2
   ) {
     throw vaultInitializationError()
   }
@@ -79,7 +79,7 @@ function recordFromResponse(
   return {
     sharingPublicKey: response.sharing_public_key,
     wrappedSharingPrivateKey: response.wrapped_sharing_private_key,
-    version: 1,
+    version: 2,
   }
 }
 

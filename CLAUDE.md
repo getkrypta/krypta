@@ -165,7 +165,7 @@ account code  ──BLAKE2b-256(domain)────────> code unlock key
 
 passkey PRF   ──BLAKE2b-256(domain)────────> passkey unlock key ─── wraps ──> account key
 
-account key ──> wraps the account sharing private key
+account key ──BLAKE2b-256(domain)──> sharing wrap key ─── wraps ──> the account sharing private key
             ──BLAKE2b-256(domain), keyed by form id──> owner grant key ─── wraps ──> one form's private key and data key
 ```
 
@@ -239,10 +239,16 @@ Six things to preserve:
   input selecting a parser, and it must never select a weaker scheme than the
   account is entitled to. `packages/crypto/reference/seal.ts` and
   `packages/core/src/seal.rs` carry the same note; keep all three.
-- **`SHARING_KEY_VERSION` stays at 1, and version 1 means X-Wing.** No
-  version-1 X25519 key survives the clean break, so bumping it would buy
-  nothing. Algorithm identity lives in the blob tag; the length check is what
-  actually rejects an old key.
+- **Nothing is wrapped under the account key itself, and nothing may be
+  again.** Each use has a key derived for it. The sharing private key was the
+  last exception, and a data key an older form had left under the account key
+  could be planted as it, by someone holding that form's link, and then open
+  whatever was shared with the account.
+- **`SHARING_KEY_VERSION` is 2, and never picks a parser.** Version 2 is an
+  X-Wing key wrapped under the sharing wrap key. Migration `0039` cleared
+  every version-1 key, and the number exists so the API refuses one from a
+  page loaded before the upgrade, which its account could not open afterwards.
+  A client knows one format and refuses the rest.
 - **The form public key is committed to inside the encrypted schema.**
   `forms.form_public_key` is plaintext and served to respondents, so the
   schema carries `publicKeyCommitment`, `formKeyCommitment` of that key
@@ -318,7 +324,7 @@ Six things to preserve:
   `key_scheme`: that column is plaintext, so a second accepted scheme would let
   the database pick the weaker parser, which is the condition the seal tag
   note above warns about. The scheme name stayed and the old shape stopped
-  being accepted, as `SHARING_KEY_VERSION` stayed at 1 across the X-Wing break.
+  being accepted.
 - **An owner's grant names its form** (`seal_owner_grant` in
   `packages/forms-core/src/grants.rs`, and the reference's `owner-grant.ts`).
   Both keys sit in one `crypto_secretbox` under a key derived from the account
@@ -333,9 +339,9 @@ Six things to preserve:
   keeps a hash of each, or deleting a blocked form and making it
   again would undo the block behind the same link. The old shape is refused as `KeyMismatch`, with no
   fallback and no new `key_scheme`, for the reason given in the bullet above.
-  And a form made before this does not open for its owner, who has to make it
-  again; the dashboard offers to delete the old one. A collaborator's sealed
-  grant is unchanged and still opens it.
+  And a form made before this does not open: it has to be made again, and the
+  dashboard offers to delete it. Collaborators cannot open it either, because
+  migration `0039` replaced the sharing keys their grants were sealed to.
 - **The KEM is not constant-time**: the browser runs the Rust KEM in
   `packages/core`, compiled to WebAssembly, and no claim of constant time is
   made for it (rule 2 records what its crates say); a WebAssembly engine
@@ -454,7 +460,7 @@ collecting exactly what encryption is for.
 ## Form sharing and collaboration
 
 Every account initializes one hybrid X-Wing sharing keypair in the browser (`generateSealKeyPair`; see "Sealing to a public key"). The public
-key and the private key wrapped under the account key are stored by the
+key and the private key, wrapped under a key derived from the account key, are stored by the
 API; the unwrapped private key remains client-memory-only. Owners retain a
 `master_wrap_v1` grant, while accepted collaborators receive an
 `account_sealed_box_v1` grant that seals both form keys in one box (see "Both

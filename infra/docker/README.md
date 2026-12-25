@@ -395,11 +395,13 @@ docker compose exec redis redis-cli BGREWRITEAOF
 ```
 
 The same release changes how a form's keys are stored, and **a form made with
-0.3.0 or earlier no longer opens for its owner**. Its link goes on working, so
-people could still send answers that its owner cannot read. Before upgrading, ask
-everyone with an account to export their responses, copy their questions and
-turn off responses. Afterwards they make their forms again and delete the old
-ones from the dashboard. The command-line client has to be updated too: an
+0.3.0 or earlier no longer opens for anyone**, its owner and the people it was
+shared with included. Its link goes on working, so people could still send
+answers that nobody can read. Before upgrading, ask everyone with an account
+to export the responses they need, copy their questions and turn off
+responses. Afterwards they make their forms again, share them
+again, and delete the old ones from the dashboard. Reload any krypta page that
+was open during the upgrade. The command-line client has to be updated too: an
 older one cannot create a form.
 
 If you ship container logs or server snapshots elsewhere, remove the old ones
@@ -412,10 +414,12 @@ rebuild, because the web app inlines the API address at build time.
 ### Going back to 0.3.0
 
 The release after 0.3.0 adds accounts that have no email address (migration 37)
-and refuses to use a deleted form's id again (migration 38), and 0.3.0 refuses
-to start on a database that has them. The script below undoes both. A form
-made with the new release does not open in 0.3.0, and one made before does
-again. It works only until one of the new features has been used: it
+and refuses to use a deleted form's id again (migration 38). It also replaces
+every account's sharing key (migration 39). 0.3.0 refuses to start on a
+database that has these. The script below undoes them. A form made with the
+new release does not open in 0.3.0, and one made before opens again for its
+owner, but not for the people it was shared with: only the backup you took
+before upgrading brings their access back. It works only until one of the new features has been used: it
 stops, changing nothing, if a private account, an invitation link, a member who
 joined through one, or an audit record of a blocked form exists. Past that
 point, keep the new release and turn off new private accounts instead, or
@@ -500,7 +504,20 @@ DROP FUNCTION remember_used_form_id();
 DROP FUNCTION refuse_used_form_id();
 DROP TABLE used_form_ids;
 
-DELETE FROM _sqlx_migrations WHERE version IN (37, 38);
+-- 0.3.0 cannot open the new sharing keys. Accounts make new ones when unlocked.
+ALTER TABLE users DROP CONSTRAINT users_sharing_key_complete;
+UPDATE users
+SET sharing_public_key = NULL, wrapped_sharing_private_key = NULL,
+    sharing_key_version = NULL, sharing_key_created_at = NULL;
+ALTER TABLE users ADD CONSTRAINT users_sharing_key_complete CHECK (
+    (sharing_public_key IS NULL AND wrapped_sharing_private_key IS NULL
+        AND sharing_key_version IS NULL AND sharing_key_created_at IS NULL)
+    OR
+    (sharing_public_key IS NOT NULL AND wrapped_sharing_private_key IS NOT NULL
+        AND sharing_key_version = 1 AND sharing_key_created_at IS NOT NULL)
+);
+
+DELETE FROM _sqlx_migrations WHERE version IN (37, 38, 39);
 
 COMMIT;
 SQL

@@ -6,7 +6,7 @@ export type FormKeyScheme = "master_wrap_v1" | "account_sealed_box_v1";
 export interface AccountSharingKeyRecord {
   sharingPublicKey: string;
   wrappedSharingPrivateKey: string;
-  version: 1;
+  version: 2;
 }
 
 export interface EncryptedFormGrant {

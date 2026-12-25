@@ -33,7 +33,7 @@ pub struct SharingKeyResponse {
 /// Version 1 means X-Wing. No version-1 X25519 key survived the clean break,
 /// so the number buys nothing on its own: algorithm identity lives in the blob
 /// tag, and the length check below is what actually rejects an old key.
-pub(crate) const SHARING_KEY_VERSION: i16 = 1;
+pub(crate) const SHARING_KEY_VERSION: i16 = 2;
 /// X-Wing's public key: ML-KEM-768's 1184 bytes plus the 32-byte X25519 half.
 /// Swapping the sealing primitive changes this constant.
 const SHARING_PUBLIC_KEY_BYTES: usize = 1216;
@@ -95,7 +95,7 @@ pub async fn put_sharing_key(
         "UPDATE users
          SET sharing_public_key = $1,
              wrapped_sharing_private_key = $2,
-             sharing_key_version = 1,
+             sharing_key_version = 2,
              -- Written straight after signup, so for a private account the
              -- exact time would be its signup time.
              sharing_key_created_at = CASE
@@ -106,7 +106,7 @@ pub async fn put_sharing_key(
            AND (
              sharing_public_key IS NULL
              OR (sharing_public_key = $1 AND wrapped_sharing_private_key = $2
-                 AND sharing_key_version = 1)
+                 AND sharing_key_version = 2)
            )",
         body.sharing_public_key,
         body.wrapped_sharing_private_key,
@@ -188,7 +188,7 @@ mod tests {
         ));
 
         let mut body = valid_body();
-        body.sharing_key_version = 2;
+        body.sharing_key_version = 1;
         assert!(matches!(
             validate_sharing_key_body(&body),
             Err(ApiError::BadRequest(message)) if message == "Invalid request"

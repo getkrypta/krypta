@@ -123,7 +123,7 @@ fn sharing_key_404_is_none() {
 
 #[test]
 fn sharing_key_reads_the_record_and_treats_null_fields_as_none() {
-    let body = r#"{"success":true,"data":{"user_id":"u","sharing_public_key":"pub","wrapped_sharing_private_key":"wrap","sharing_key_version":1},"error":null}"#;
+    let body = r#"{"success":true,"data":{"user_id":"u","sharing_public_key":"pub","wrapped_sharing_private_key":"wrap","sharing_key_version":2},"error":null}"#;
     let (origin, _rx) = mock(http("200 OK", "", body));
     let record = ApiClient::new(&origin, Some("t".into()))
         .sharing_key()
@@ -131,7 +131,7 @@ fn sharing_key_reads_the_record_and_treats_null_fields_as_none() {
         .unwrap();
     assert_eq!(record.sharing_public_key, "pub");
     assert_eq!(record.wrapped_sharing_private_key, "wrap");
-    assert_eq!(record.version, 1);
+    assert_eq!(record.version, 2);
 
     let body = r#"{"success":true,"data":{"user_id":"u","sharing_public_key":null,"wrapped_sharing_private_key":null,"sharing_key_version":null},"error":null}"#;
     let (origin, _rx) = mock(http("200 OK", "", body));

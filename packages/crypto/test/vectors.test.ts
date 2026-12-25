@@ -190,6 +190,11 @@ describe("randomised values open", () => {
     expect(toB64(opened)).toBe(v.sealBox.bytes.bytes);
   });
 
+  it("refuses a sharing private key wrapped under the account key itself", () => {
+    const planted = { ...v.sharing.record, wrappedSharingPrivateKey: v.sharing.accountKeyWrap };
+    expect(() => openSharingPrivateKey(planted as never, v.sharing.accountKey)).toThrow();
+  });
+
   it("opens the sharing private key", () => {
     expect(openSharingPrivateKey(v.sharing.record as never, v.sharing.accountKey)).toBe(
       v.sharing.sharingPrivateKey,

@@ -44,13 +44,18 @@ fn opens_typescript_sharing_key_record() {
         seal_public_key_from_private(&opened),
         record.sharing_public_key
     );
+    let planted = AccountSharingKeyRecord {
+        wrapped_sharing_private_key: s(&v["accountKeyWrap"]).to_owned(),
+        ..record
+    };
+    assert!(open_sharing_private_key(&planted, &key(&v["accountKey"])).is_err());
 }
 
 #[test]
 fn created_sharing_key_record_opens() {
     let account_key = generate_account_key();
     let record = create_account_sharing_key(&account_key);
-    assert_eq!(record.version, 1);
+    assert_eq!(record.version, 2);
     let private = open_sharing_private_key(&record, &account_key).unwrap();
     assert_eq!(
         seal_public_key_from_private(&private),

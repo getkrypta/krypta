@@ -142,7 +142,7 @@ test("a verified bootstrap admin completes TOTP login and manages only account m
             sharing_public_key: sharingKey?.sharingPublicKey ?? null,
             wrapped_sharing_private_key:
               sharingKey?.wrappedSharingPrivateKey ?? null,
-            sharing_key_version: sharingKey ? 1 : null,
+            sharing_key_version: sharingKey ? 2 : null,
           })
         )
       }
