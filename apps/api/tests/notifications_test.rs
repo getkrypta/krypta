@@ -56,6 +56,7 @@ async fn a_member_sets_only_their_own_notification_preference() {
     let created: serde_json::Value = client
         .post(format!("{}/api/v1/forms", base()))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "title",
             "schema_ciphertext": "schema",
             "form_public_key": "public-key",
@@ -121,6 +122,7 @@ async fn a_form_created_through_the_api_opts_its_owner_in() {
     let created: serde_json::Value = client
         .post(format!("{}/api/v1/forms", base()))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "title",
             "schema_ciphertext": "schema",
             "form_public_key": "public-key",
@@ -156,6 +158,7 @@ async fn a_non_member_cannot_set_a_notification_preference() {
     let created: serde_json::Value = owner
         .post(format!("{}/api/v1/forms", base()))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "title",
             "schema_ciphertext": "schema",
             "form_public_key": "public-key",

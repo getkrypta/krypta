@@ -64,6 +64,9 @@ and the Cargo workspace the two bindings crates belong to, are in
   over different libraries, so that agreement between the two means
   something, and it is what writes the vectors. Its unit tests sit beside it
   in `reference/` and in `test/`.
+  `reference/owner-grant.ts` is not exported from its index, because the
+  wrapper offers no counterpart: owner grants are sealed inside
+  `newFormRequest` and opened by `openMemberGrantKeys`.
 - `scripts/build-wasm.ts` builds the wasm; `scripts/gen-vectors.ts` writes
   `vectors/v1.json` from the reference.
 

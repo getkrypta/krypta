@@ -8,6 +8,7 @@ use crate::error::{Error, Result};
 use crate::keys::generate_seal_key_pair;
 use crate::seal::{seal_box, unseal_box};
 use crate::secret::SecretKey;
+use crate::symmetric::{secretbox_open, secretbox_seal};
 use crate::wrap::{unwrap_key, wrap_key};
 
 /// What the API stores for an account's sharing keypair: the public key and the
@@ -64,9 +65,7 @@ pub fn seal_form_grant(
     form_private_key: &SecretKey,
     recipient_public_key: &str,
 ) -> Result<EncryptedFormGrant> {
-    let mut both = Zeroizing::new([0u8; FORM_KEY_BYTES * 2]);
-    both[..FORM_KEY_BYTES].copy_from_slice(form_private_key.as_bytes());
-    both[FORM_KEY_BYTES..].copy_from_slice(form_data_key.as_bytes());
+    let both = join_form_keys(form_data_key, form_private_key);
     Ok(EncryptedFormGrant {
         encrypted_form_data_key: seal_box(&form_data_key.to_base64(), recipient_public_key)?,
         encrypted_form_private_key: seal_box(
@@ -92,7 +91,41 @@ pub fn open_sealed_form_grant(
 /// The two keys out of the combined box's text. Shared with the wasm binding,
 /// which opens the box itself to keep the reference's error messages.
 pub fn split_form_keys(text: &str) -> Result<FormKeys> {
-    let both = Zeroizing::new(unb64(text)?);
+    split_key_bytes(&Zeroizing::new(unb64(text)?))
+}
+
+/// Both form keys in one secretbox under `key`, in the same order and with the
+/// same two columns as [`seal_form_grant`]: `nonce(24) || secretbox(private key
+/// || data key)`, base64url. The data-key column is stored and never read.
+pub fn wrap_form_keys(
+    form_data_key: &SecretKey,
+    form_private_key: &SecretKey,
+    key: &SecretKey,
+) -> EncryptedFormGrant {
+    let both = join_form_keys(form_data_key, form_private_key);
+    EncryptedFormGrant {
+        encrypted_form_data_key: wrap_key(form_data_key, key),
+        encrypted_form_private_key: b64(&secretbox_seal(both.as_slice(), key)),
+    }
+}
+
+/// Opens what [`wrap_form_keys`] put in the private-key column. A box holding
+/// one key alone is `KeyMismatch`, as it is for a sealed grant.
+pub fn unwrap_form_keys(wrapped: &str, key: &SecretKey) -> Result<FormKeys> {
+    split_key_bytes(&Zeroizing::new(secretbox_open(&unb64(wrapped)?, key)?))
+}
+
+fn join_form_keys(
+    form_data_key: &SecretKey,
+    form_private_key: &SecretKey,
+) -> Zeroizing<[u8; FORM_KEY_BYTES * 2]> {
+    let mut both = Zeroizing::new([0u8; FORM_KEY_BYTES * 2]);
+    both[..FORM_KEY_BYTES].copy_from_slice(form_private_key.as_bytes());
+    both[FORM_KEY_BYTES..].copy_from_slice(form_data_key.as_bytes());
+    both
+}
+
+fn split_key_bytes(both: &[u8]) -> Result<FormKeys> {
     if both.len() != FORM_KEY_BYTES * 2 {
         return Err(Error::KeyMismatch);
     }

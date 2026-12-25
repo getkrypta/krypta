@@ -132,6 +132,7 @@ async fn form_with_response(base: &str) -> Form {
             .client
             .post(format!("{base}/api/v1/forms"))
             .json(&json!({
+                "id": uuid::Uuid::new_v4(),
                 "title_ciphertext": "title",
                 "schema_ciphertext": "schema",
                 "form_public_key": "public-key",

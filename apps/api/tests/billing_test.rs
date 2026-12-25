@@ -50,6 +50,7 @@ async fn a_free_account_past_its_allowance_stops_collecting_without_saying_why()
     let form: serde_json::Value = client
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "t",
             "schema_ciphertext": "s",
             "form_public_key": "k",

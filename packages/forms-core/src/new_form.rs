@@ -6,10 +6,11 @@ use serde_json::{Map, Value, json};
 
 use krypta_core::{
     Error, Result, SecretKey, encrypt_with_key, generate_seal_key_pair, generate_symmetric_key,
-    is_js_whitespace, wrap_key,
+    is_js_whitespace,
 };
 
 use crate::answer_key::reconcile_answer_key;
+use crate::grants::seal_owner_grant;
 use crate::keys::{derive_quiz_key, form_key_commitment};
 
 /// The body of `POST /forms`, and the form data key its title and schema are
@@ -39,7 +40,15 @@ fn switch(form: &Value, name: &str) -> Result<bool> {
 /// The request that creates `form_start`, exactly the JSON
 /// `parse_form_markdown` returns under "form", with keys generated here and
 /// wrapped under `account_key`.
-pub fn new_form_request(form_start: &Value, account_key: &SecretKey) -> Result<NewFormRequest> {
+///
+/// `form_id` is a fresh random UUID (v4) from the caller, lowercase and
+/// hyphenated. It is chosen here rather than by the API because the owner's
+/// grant is bound to it, and the grant is part of the same request.
+pub fn new_form_request(
+    form_start: &Value,
+    account_key: &SecretKey,
+    form_id: &str,
+) -> Result<NewFormRequest> {
     let title = field(form_start, "title")?
         .as_str()
         .ok_or(Error::Malformed)?;
@@ -82,12 +91,15 @@ pub fn new_form_request(form_start: &Value, account_key: &SecretKey) -> Result<N
     );
     let schema = serde_json::to_string(&Value::Object(schema)).map_err(|_| Error::Malformed)?;
 
+    let grant = seal_owner_grant(&form_data_key, &key_pair.private_key, account_key, form_id)?;
+
     let mut body = json!({
+        "id": form_id,
         "title_ciphertext": encrypt_with_key(title, &form_data_key),
         "schema_ciphertext": encrypt_with_key(&schema, &form_data_key),
         "form_public_key": key_pair.public_key,
-        "wrapped_form_private_key": wrap_key(&key_pair.private_key, account_key),
-        "wrapped_form_data_key": wrap_key(&form_data_key, account_key),
+        "wrapped_form_private_key": grant.encrypted_form_private_key,
+        "wrapped_form_data_key": grant.encrypted_form_data_key,
         // The confirmation message and one-response-per-person are not here:
         // they sit in `settings`, inside the encrypted schema.
         "allow_response_editing": allow_response_editing,

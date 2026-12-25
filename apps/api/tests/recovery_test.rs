@@ -160,6 +160,7 @@ async fn an_existing_form_is_untouched_by_recovery() {
     let created: serde_json::Value = client
         .post(format!("{}/api/v1/forms", base()))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "title-ciphertext-before-recovery",
             "schema_ciphertext": "schema-ciphertext-before-recovery",
             "form_public_key": "form-public-key",

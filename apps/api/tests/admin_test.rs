@@ -332,6 +332,7 @@ async fn create_form(client: &Client, base_url: &str) -> Uuid {
     let response: serde_json::Value = client
         .post(format!("{base_url}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title",
             "schema_ciphertext": "ct-schema",
             "form_public_key": "form-public-key",
@@ -352,6 +353,7 @@ async fn create_form_response(client: &Client, base_url: &str) -> reqwest::Respo
     client
         .post(format!("{base_url}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title",
             "schema_ciphertext": "ct-schema",
             "form_public_key": "form-public-key",

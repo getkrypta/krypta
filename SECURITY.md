@@ -51,8 +51,10 @@ the key that decrypts the form's questions as well as the one that opens
 responses, and a grant whose box holds only one key is refused. So someone who
 can write the database cannot hand a collaborator a key of their own, whether
 or not they also hold the link, and cannot get the links that collaborator
-copies to carry it. An owner's own keys are wrapped under their account key
-and need no pin.
+copies to carry it. An owner's own keys need
+no pin: they are wrapped together under a key made from the account key and
+the form's id, so only the owner can make such a grant, and one moved from
+another form, or with its parts exchanged, does not open.
 
 A collaborator receives a form's keys only from the owner's browser, and only
 for an address the owner invited or for someone who used a link the owner

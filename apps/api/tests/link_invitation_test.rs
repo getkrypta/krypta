@@ -139,6 +139,7 @@ impl Suite {
                 owner,
                 "forms",
                 json!({
+                    "id": uuid::Uuid::new_v4(),
                     "title_ciphertext": "title",
                     "schema_ciphertext": "schema",
                     "form_public_key": "public-key",

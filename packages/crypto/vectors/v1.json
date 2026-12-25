@@ -253,13 +253,43 @@
         "grant": {
           "membership_state": "active",
           "key_scheme": "master_wrap_v1",
-          "encrypted_form_data_key": "QyEfjlkNx621LOn81-ybdFqTHD2KdZSJNDJDGvi5nJN-O6iIJPyiQmWjjZ-MIq2qmv3xA2ayg84D3hvSJfbabi5OJ6vZ-bD5",
-          "encrypted_form_private_key": "Tyw03WrXXpeKEz-PGiDDA1OcTK6t_RVv4MDvcRvrZKgDLDHSgP1V3-C4th1nBAhFoB1x683sO-ax8aSUeHbvY_LnZ23ugIvJ",
+          "encrypted_form_data_key": "kTxrFvLJY4gaolK41fmN1JrVvxt1zPSCBXOasjyAEyJTivW4JNYFazmib7Xids8Vws1vWBtD8_SRgr0icLdox2ZAO-3x6haa",
+          "encrypted_form_private_key": "hh7TNTPRC3clOTr2Ptd_4It0knkRCiHzqVvBHjyyhKrWWolITvg5sAc1HyFqrqzHgp9XdXJnocCIMAy2gHnxuxjaW1vLJnm2_M2ViTrCP9EbxAoVsQ-TnnTr_jYyTNV-BGOVMEz0Xvc",
           "key_pin": null
         },
         "expect": "ok",
         "formDataKey": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8",
         "formPrivateKey": "qqusra6vsLGys7S1tre4ubq7vL2-v8DBwsPExcbHyMk"
+      },
+      "owner_other_form": {
+        "grant": {
+          "membership_state": "active",
+          "key_scheme": "master_wrap_v1",
+          "encrypted_form_data_key": "8wzKajHA1la9ETHKLv5GwiZ135SxBUsk0EQ1KRqLVZY6tJioWDUGbLT49dRWzC_2vxCuanUi2idgThlJ5ak-7RnybYrFoAlZ",
+          "encrypted_form_private_key": "-qB5cwyGULNYhwvxL6aUDHwhltrIDnWdWbid2EsERSBVLXOFpmgmkNALGFRPYvdsDGFuMTHLPHCG3yP_qfz-_RezXrOlN2eO85m2yGV-bVTw--n0FYm7BOLKnEgXnSYmONGIM_RUctc",
+          "key_pin": null
+        },
+        "expect": "key_mismatch"
+      },
+      "owner_swapped_columns": {
+        "grant": {
+          "membership_state": "active",
+          "key_scheme": "master_wrap_v1",
+          "encrypted_form_data_key": "hh7TNTPRC3clOTr2Ptd_4It0knkRCiHzqVvBHjyyhKrWWolITvg5sAc1HyFqrqzHgp9XdXJnocCIMAy2gHnxuxjaW1vLJnm2_M2ViTrCP9EbxAoVsQ-TnnTr_jYyTNV-BGOVMEz0Xvc",
+          "encrypted_form_private_key": "kTxrFvLJY4gaolK41fmN1JrVvxt1zPSCBXOasjyAEyJTivW4JNYFazmib7Xids8Vws1vWBtD8_SRgr0icLdox2ZAO-3x6haa",
+          "key_pin": null
+        },
+        "expect": "key_mismatch"
+      },
+      "owner_unbound_wrap": {
+        "grant": {
+          "membership_state": "active",
+          "key_scheme": "master_wrap_v1",
+          "encrypted_form_data_key": "DUW9VqDtOT2LIwGpeRjRpOzO3bHgr7rQGrjiw1AVr_IGl6LZsARpiWZCCVo3_woy6YA7wfy3qS76Dvk2725OyEgem7hqq0q1",
+          "encrypted_form_private_key": "j8X7T7f91A3nnFPa7jQ1xlQspp6rLPGpmRxeM09fdzBEa8IMlBNOypwQA2EmPCh65iuSpXRmBrxwNZYwxMV0RNxfPueSBHT6",
+          "key_pin": null
+        },
+        "expect": "key_mismatch"
       },
       "collaborator_pinned": {
         "grant": {

@@ -56,7 +56,8 @@ export async function createForm(
   const { accountKey, ...formStart } = input
   const { bodyJson, formDataKey } = newFormRequest(
     JSON.stringify(formStart, wellFormed),
-    accountKey
+    accountKey,
+    crypto.randomUUID()
   )
 
   const { id } = await apiFetch<{ id: string }>("/forms", {

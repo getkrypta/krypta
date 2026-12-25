@@ -98,8 +98,16 @@ where
     time::serde::rfc3339::option::deserialize(deserializer).map(Some)
 }
 
+/// A v4 UUID of the standard variant: nothing in it says when it was made.
+fn is_random_uuid(id: Uuid) -> bool {
+    id.get_version_num() == 4 && id.get_variant() == uuid::Variant::RFC4122
+}
+
 #[derive(Deserialize)]
 pub struct CreateFormBody {
+    /// Chosen by the client, because the owner's wrapped keys in this same
+    /// request open for this form id alone.
+    id: Uuid,
     title_ciphertext: String,
     schema_ciphertext: String,
     form_public_key: String,
@@ -144,6 +152,9 @@ pub async fn create_form(
     {
         return Err(ApiError::BadRequest(FORM_TOO_LARGE_MESSAGE.to_string()));
     }
+    if !is_random_uuid(body.id) {
+        return Err(ApiError::BadRequest("Invalid request".to_string()));
+    }
     let allowed = crate::rate_limit::check_rate_limit(
         &mut state.redis,
         &format!("form_create_day:{}", user.user_id),
@@ -163,7 +174,8 @@ pub async fn create_form(
     // the id is correspondingly harder to guess. The cost is index insert
     // locality: v7 keeps primary key inserts at the right edge of the B-tree
     // and v4 scatters them, which is why responses and members keep v7.
-    let form_id = Uuid::new_v4();
+    // `is_random_uuid` above holds the client's choice to that.
+    let form_id = body.id;
     let member_id = Uuid::now_v7();
     let mut transaction = state
         .db
@@ -199,6 +211,10 @@ pub async fn create_form(
     .map_err(|e| match &e {
         sqlx::Error::Database(db_err) if db_err.is_check_violation() => {
             ApiError::BadRequest("invalid form settings".to_string())
+        }
+        // The id is taken. A client that draws it at random never gets here.
+        sqlx::Error::Database(db_err) if db_err.is_unique_violation() => {
+            ApiError::BadRequest("Invalid request".to_string())
         }
         _ => ApiError::Internal(e.into()),
     })?;

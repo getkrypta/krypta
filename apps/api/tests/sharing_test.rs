@@ -202,6 +202,7 @@ async fn create_test_form(client: &Client, base: &str, label: &str) -> Uuid {
     let response = client
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": format!("{label}-title"),
             "schema_ciphertext": format!("{label}-schema"),
             "form_public_key": format!("{label}-public-key"),
@@ -778,6 +779,7 @@ async fn role_matrix_controls_authenticated_form_content_and_key_access() {
     let create = owner
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "role-matrix-title",
             "schema_ciphertext": "role-matrix-schema",
             "form_public_key": "role-matrix-public-key",
@@ -940,6 +942,7 @@ async fn owner_invitation_lifecycle() {
     let create_form = owner
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "invitation-title-ciphertext",
             "schema_ciphertext": "invitation-schema-ciphertext",
             "form_public_key": "invitation-public-key",

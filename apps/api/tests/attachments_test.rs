@@ -50,6 +50,7 @@ async fn create_form(client: &Client, base: &str) -> String {
     let create_res = client
         .post(format!("{base}/api/v1/forms"))
         .json(&json!({
+            "id": uuid::Uuid::new_v4(),
             "title_ciphertext": "ct-title", "schema_ciphertext": "ct-schema",
             "form_public_key": "pubkey", "wrapped_form_private_key": "wrapped-priv",
             "wrapped_form_data_key": "wrapped-data-key",

@@ -316,7 +316,7 @@
     },
     "keysMismatch": {
       "title": "This form's keys do not match",
-      "description": "The key your account holds for this form is not the one the form was set up with, so it was not opened and nothing can be saved to it. Ask the owner to remove you and share the form with you again."
+      "description": "The key your account holds for this form is not the one the form was set up with, so it was not opened and nothing can be saved to it. If someone shared this form with you, ask them to remove you and share it again. If it is your own form, it was either made with an older version of krypta, and you need to make it again, or its keys were changed on the server."
     },
     "formsListUnreachable": {
       "title": "Your forms could not be loaded",
@@ -348,6 +348,8 @@
     "titleEmpty": "Title can't be empty.",
     "renameConflict": "This form changed elsewhere. Your typed title is still here. Try again.",
     "unavailable": "Form unavailable",
+    "deleteUnavailableTitle": "Delete a form that does not open",
+    "deleteUnavailableBody": "Your account's keys do not open this form. If you made it with an older version of krypta, make it again and delete this one: it still takes answers, and nobody can read them. If you did not, ask whoever runs this server before you delete it, because its keys may have been changed and a backup may bring them back.",
     "awaiting": "Shared form: waiting for secure access",
     "duplicate": "Duplicate",
     "duplicating": "Duplicating...",

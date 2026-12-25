@@ -2,8 +2,9 @@ use std::path::Path;
 
 use krypta_cli::commands::import;
 use krypta_cli::store::{MemoryStore, SecretStore};
-use krypta_core::{SecretKey, decrypt_with_key, unwrap_key};
+use krypta_core::{SecretKey, decrypt_with_key};
 use krypta_forms_core::FORM_MARKDOWN_MAX_BYTES;
+use krypta_forms_core::{MemberGrant, open_member_grant};
 use serde_json::{Value, json};
 
 mod common;
@@ -83,7 +84,8 @@ fn file(bytes: &[u8]) -> (tempfile::TempDir, std::path::PathBuf) {
     (dir, path)
 }
 
-const CREATE_FIELDS: [&str; 11] = [
+const CREATE_FIELDS: [&str; 12] = [
+    "id",
     "title_ciphertext",
     "schema_ciphertext",
     "form_public_key",
@@ -97,8 +99,22 @@ const CREATE_FIELDS: [&str; 11] = [
     "answer_key_ciphertext",
 ];
 
+fn data_key_of(body: &Value, key: &SecretKey) -> SecretKey {
+    let field = |name: &str| body[name].as_str().map(str::to_owned);
+    let grant = MemberGrant {
+        membership_state: "active".into(),
+        key_scheme: Some("master_wrap_v1".into()),
+        encrypted_form_data_key: field("wrapped_form_data_key"),
+        encrypted_form_private_key: field("wrapped_form_private_key"),
+        key_pin: None,
+    };
+    open_member_grant(&grant, key, None, body["id"].as_str().unwrap())
+        .unwrap()
+        .form_data_key
+}
+
 fn title_of(body: &Value, key: &SecretKey) -> String {
-    let data_key = unwrap_key(body["wrapped_form_data_key"].as_str().unwrap(), key).unwrap();
+    let data_key = data_key_of(body, key);
     decrypt_with_key(body["title_ciphertext"].as_str().unwrap(), &data_key).unwrap()
 }
 
@@ -417,7 +433,7 @@ fn no_output_contains_file_content_or_secrets() {
     let request = creates(&seen).remove(0);
     let request_body = request.split("\r\n\r\n").nth(1).unwrap().to_string();
     let body = body_of(&request);
-    let data_key = unwrap_key(body["wrapped_form_data_key"].as_str().unwrap(), &key).unwrap();
+    let data_key = data_key_of(&body, &key);
     let mut secrets = vec![
         TOKEN.to_string(),
         key.to_base64().to_string(),
