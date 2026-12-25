@@ -803,6 +803,8 @@ start_test_servers() {
   API_URL="http://localhost:$TEST_API_PORT"
   WEB_URL="http://localhost:$TEST_WEB_PORT"
   export TEST_API_BASE="$API_URL"
+  # The passkey tests sign for this origin, and would read .env's otherwise.
+  export WEBAUTHN_ORIGIN="$WEB_URL"
   export PLAYWRIGHT_BASE_URL="$WEB_URL"
   export PLAYWRIGHT_API_BASE="$api_base"
 }
