@@ -30,9 +30,9 @@ entryPoints:
 providers:
   docker:
     exposedByDefault: false
-    # The compose file mounts the socket read-only. Traefik only needs to
-    # watch containers; a read-write socket would let a compromised proxy
-    # start containers as root on the host.
+    # Mounted read-only, which protects the socket file and nothing more:
+    # whoever can open the socket can still tell Docker to start a container
+    # as root. "Container hardening" in the README says how to close that.
     endpoint: "unix:///var/run/docker.sock"
 
 certificatesResolvers:
