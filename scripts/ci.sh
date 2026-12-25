@@ -783,6 +783,15 @@ start_test_servers() {
   # file override the process environment. Run from apps/api it would read
   # the developer's .env, Stripe keys included, so it runs from a directory
   # whose only .env is the test one.
+  # A DATABASE_URL already in the environment wins over that file, for the
+  # server and for every suite, and the static checks export the development
+  # one. Without this a full run signs up its accounts in the developer's data.
+  DATABASE_URL="$(dotenv_value DATABASE_URL "$API/.env.test")"
+  export DATABASE_URL
+  case "$DATABASE_URL" in
+    */krypta_test) ;;
+    *) printf 'refusing to run the suites on a database other than krypta_test\n'; return 1 ;;
+  esac
   API_RUN_DIR="$(mktemp -d)"
   ln -s "$API/.env.test" "$API_RUN_DIR/.env"
   trap stop_test_servers EXIT
