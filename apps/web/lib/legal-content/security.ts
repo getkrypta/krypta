@@ -103,6 +103,14 @@ export const SECURITY: LocalizedDoc = {
             kind: "text",
             text: "Responses are sealed to the public key of a form with X-Wing, the hybrid of ML-KEM-768 and X25519, under XSalsa20-Poly1305. The hybrid is deliberate: a total break of ML-KEM leaves the seal exactly as safe as the X25519 it replaced. In your browser, all of this runs as pure Rust crates from the RustCrypto and dalek-cryptography projects, compiled to WebAssembly. Worth knowing before you depend on it, the post-quantum crates are fixed to exact versions, and their maintainers state that they have never been independently audited, while the XSalsa20-Poly1305 and Salsa20 crates state that they have had no security audit and have not been thoroughly assessed for constant-time operation.",
           },
+          {
+            kind: "text",
+            text: "A collaborator receives a form's keys only from the owner's browser, and only for an address the owner invited or for someone who used a link the owner made. A member added to the database directly gets nothing.",
+          },
+          {
+            kind: "text",
+            text: "An invitation link carries a secret the owner's browser makes from their account key. The server is sent only a token derived from that secret, and stores only the token's hash, so it can recognise the link and cannot open it. Using a link sends a tag, made with the secret, over the recipient's own sharing key. The server stores that tag and cannot make one, so it can neither add someone nor put another key in the recipient's place. A link works once, for seven days, and ends if the owner cancels it or the form changes owner. Using one gives no access by itself: the owner's browser checks the tag and asks the owner before it hands over any keys.",
+          },
         ],
       },
       {
@@ -215,6 +223,14 @@ export const SECURITY: LocalizedDoc = {
           {
             kind: "text",
             text: "تُختم الردود بالمفتاح العام للنموذج بخوارزمية X-Wing، وهي هجين من ML-KEM-768 وX25519، تحت XSalsa20-Poly1305. الهجين مقصود: كسر ML-KEM كسرًا كاملًا يترك الختم آمنًا تمامًا كما كان X25519 الذي حلّ محله. ويجري هذا كله في متصفحك عبر حزم مكتوبة بلغة Rust وحدها من مشروعي RustCrypto وdalek-cryptography، مُصرَّفة إلى WebAssembly. ومما يجدر معرفته قبل الاعتماد عليه أن حزم ما بعد الكم مثبّتة على إصدارات محددة، وأن القائمين عليها يذكرون أنها لم تُدقَّق قط تدقيقًا مستقلًا، وأن حزمتي XSalsa20-Poly1305 وSalsa20 تذكران أنهما لم تخضعا لأي تدقيق أمني ولم تُقيَّما تقييمًا وافيًا من حيث ثبات زمن التنفيذ.",
+          },
+          {
+            kind: "text",
+            text: "لا يتلقى المتعاون مفاتيح النموذج إلا من متصفح المالك، ولا يكون ذلك إلا لعنوان دعاه المالك أو لشخص استخدم رابطًا أنشأه المالك. ومن يُضاف إلى قاعدة البيانات مباشرة لا يحصل على شيء.",
+          },
+          {
+            kind: "text",
+            text: "يحمل رابط الدعوة سرًا يصنعه متصفح المالك من مفتاح حسابه. ولا يُرسل إلى الخادم إلا رمز مشتق من هذا السر، ولا يخزّن الخادم إلا تجزئة ذلك الرمز، فيستطيع التعرف على الرابط ولا يستطيع فتحه. وعند استخدام الرابط تُرسل علامة تحقق مصنوعة بالسر على مفتاح المشاركة الخاص بالمستلم نفسه. يخزّن الخادم هذه العلامة ولا يستطيع صنع مثلها، فلا يمكنه إضافة أحد ولا وضع مفتاح آخر مكان مفتاح المستلم. يعمل الرابط مرة واحدة خلال سبعة أيام، وينتهي إذا ألغاه المالك أو تغيّر مالك النموذج. ولا يمنح استخدامه أي وصول بحد ذاته: يفحص متصفح المالك العلامة ويسأل المالك قبل أن يسلّم أي مفاتيح.",
           },
         ],
       },
