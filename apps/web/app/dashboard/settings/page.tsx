@@ -13,6 +13,7 @@ import {
   UserCircleIcon,
   ViewOffIcon,
 } from "@hugeicons/core-free-icons"
+import { NoticePanel } from "@/components/notice-panel"
 import { apiFetch } from "@/lib/api"
 import { privateAccountLabel } from "@/lib/account-label"
 import { useAuthStore } from "@/lib/auth-store"
@@ -52,6 +53,7 @@ export default function AccountSettingsPage() {
   const userId = useAuthStore((s) => s.userId)
   const clear = useAuthStore((s) => s.clear)
   const signedOut = useAuthStore((s) => s.signedOut)
+  const [justConverted, setJustConverted] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [totpEnabled, setTotpEnabled] = useState<boolean | null>(null)
 
@@ -265,6 +267,15 @@ export default function AccountSettingsPage() {
 
         <Separator className="my-8" />
 
+        {isPrivate && justConverted && (
+          <>
+            <NoticePanel title={t("account.convert.cleanUpTitle")}>
+              {t("account.convert.cleanUpBody")}
+            </NoticePanel>
+            <Separator className="my-8" />
+          </>
+        )}
+
         {accountType === "email" && (
           <>
             <section>
@@ -273,7 +284,10 @@ export default function AccountSettingsPage() {
                 {t("account.convert.heading")}
               </h2>
               <div className="mt-3">
-                <ConvertAccountPanel onSignedOut={leave} />
+                <ConvertAccountPanel
+                  onSignedOut={leave}
+                  onConverted={() => setJustConverted(true)}
+                />
               </div>
             </section>
 

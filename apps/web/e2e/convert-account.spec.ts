@@ -98,6 +98,7 @@ test("an email account becomes private and keeps its forms", async ({
     page.getByRole("heading", { name: t.account.convert.heading })
   ).toHaveCount(0)
   await expect(page.getByText(account.email)).toHaveCount(0)
+  await expect(page.getByText(t.account.convert.cleanUpTitle)).toBeVisible()
   await shoot("converted")
 
   await page.getByRole("button", { name: t.header.logOut }).click()

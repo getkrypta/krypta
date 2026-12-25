@@ -77,14 +77,16 @@ export function ProseText({ children }: { children: ReactNode }) {
 }
 
 export function ProseSection({
+  id,
   title,
   children,
 }: {
+  id?: string
   title: string
   children: ReactNode
 }) {
   return (
-    <section className="mt-16">
+    <section id={id} className="mt-16 scroll-mt-8">
       <h2 className="font-heading text-2xl font-semibold tracking-[-0.02em]">
         {title}
       </h2>

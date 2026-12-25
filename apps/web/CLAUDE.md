@@ -709,5 +709,6 @@ email account private. The API's half is in `apps/api/CLAUDE.md`.
   have changed, and telling someone it did not would have them throw away the
   only code that works. Conversion tries the new code to find out; replacement
   says to keep both. Once one answer was lost, a later refusal proves nothing.
-- **What conversion cannot erase is on the screen before the first button**, and
-  the list is the same as in `SECURITY.md`. Change both together.
+- **That an old address can outlive conversion is on the screen before the first
+  button**, with the advice for someone in danger. The full list is on
+  `/security` and in `SECURITY.md`. Change both together.

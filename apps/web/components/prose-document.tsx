@@ -96,7 +96,7 @@ export function ProseDocument({
         <ProseText key={text}>{renderInline(text, vars)}</ProseText>
       ))}
       {doc.sections.map((section) => (
-        <ProseSection key={section.title} title={section.title}>
+        <ProseSection key={section.title} id={section.id} title={section.title}>
           {section.blocks.map((block, index) => (
             <BlockView key={index} block={block} vars={vars} />
           ))}

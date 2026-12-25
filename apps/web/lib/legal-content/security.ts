@@ -89,6 +89,33 @@ export const SECURITY: LocalizedDoc = {
         ],
       },
       {
+        id: "making-an-account-private",
+        title: "Making an email account private",
+        blocks: [
+          {
+            kind: "text",
+            text: "An account with an email address can be made private, for good. The server removes the address and the password from it. These are the places an old address can remain:",
+          },
+          {
+            kind: "list",
+            items: [
+              "Database backups made before, until they are deleted. The backup script keeps copies on the server for 14 days unless the operator changed that, and copies stored elsewhere can be kept longer. An old copy can still be opened with your old password.",
+              "The database's own files, until the space is used again. That has no fixed time.",
+              "The records of the mail provider that delivered your emails.",
+              "Stripe's records, if you ever paid. Stripe can still link them to the account.",
+              "What other people already saw, such as your address in a form's member list.",
+              "The name on passkeys you saved before, and sign-ins saved by the krypta command-line tool. Remove those passkeys and add them again, and log out of the tool.",
+              "The server's short-term memory, for up to an hour: a recent signup for the address, and rate-limit counters stored under a hash of it.",
+              "The numbers of the account, its passkeys and its form memberships do not hold the address, but they show when each was first made.",
+            ],
+          },
+          {
+            kind: "text",
+            text: "If being linked to an address could put you in danger, sign up for a new private account instead of making the old one private.",
+          },
+        ],
+      },
+      {
         title: "How keys are handled",
         blocks: [
           {
@@ -206,6 +233,33 @@ export const SECURITY: LocalizedDoc = {
                 body: "الإرسال مجهول الهوية بالتصميم، لذا فهذا مجاملة تُفرض في المتصفح لا غير. ولا يمكن فرضه دون جمع شيء يعرّف بالشخص.",
               },
             ],
+          },
+        ],
+      },
+      {
+        id: "making-an-account-private",
+        title: "تحويل حساب بريد إلى حساب خاص",
+        blocks: [
+          {
+            kind: "text",
+            text: "يمكن تحويل حساب له بريد إلكتروني إلى حساب خاص، تحويلًا نهائيًا. يزيل الخادم منه العنوان وكلمة المرور. وهذه هي الأماكن التي قد يبقى فيها العنوان القديم:",
+          },
+          {
+            kind: "list",
+            items: [
+              "النسخ الاحتياطية من قاعدة البيانات التي أُخذت من قبل، إلى أن تُحذف. يحتفظ برنامج النسخ بالنسخ على الخادم 14 يومًا ما لم يغيّر المشغّل ذلك، وقد تُحفظ النسخ المخزّنة في مكان آخر مدة أطول. وما زال يمكن فتح نسخة قديمة بكلمة مرورك القديمة.",
+              "ملفات قاعدة البيانات نفسها، إلى أن يُعاد استخدام المساحة. وليس لذلك وقت محدد.",
+              "سجلات مزوّد البريد الذي أوصل رسائلك.",
+              "سجلات Stripe، إن سبق أن دفعت. وما زال بإمكان Stripe ربطها بالحساب.",
+              "ما رآه الآخرون من قبل، مثل عنوانك في قائمة أعضاء أحد النماذج.",
+              "الاسم الظاهر على مفاتيح المرور التي حفظتها من قبل، وعمليات الدخول المحفوظة في أداة krypta لسطر الأوامر. أزل تلك المفاتيح وأضفها من جديد، وسجّل الخروج من الأداة.",
+              "الذاكرة المؤقتة للخادم، لمدة تصل إلى ساعة: تسجيل حديث بهذا العنوان، وعدّادات تحديد المعدل المخزّنة تحت بصمة مشفّرة (hash) له.",
+              "أرقام الحساب ومفاتيح المرور وعضويات النماذج لا تحمل العنوان، لكنها تُظهر متى أُنشئ كل منها أول مرة.",
+            ],
+          },
+          {
+            kind: "text",
+            text: "إن كان ربطك بعنوان ما قد يعرّضك للخطر، فأنشئ حسابًا خاصًا جديدًا بدلًا من تحويل الحساب القديم.",
           },
         ],
       },

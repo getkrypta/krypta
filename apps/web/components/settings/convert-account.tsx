@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
 import { AccountCodeCard } from "@/components/account-code-card"
 import { CredentialInput } from "@/components/credential-input"
@@ -23,14 +24,19 @@ type Step = "explain" | "prove" | "save" | "confirm"
 interface ConvertAccountPanelProps {
   /** Converted, but only a sign-in with the new code opens the account. */
   onSignedOut: () => Promise<void>
+  /** Converted and still signed in. This panel leaves the screen with it. */
+  onConverted: () => void
 }
 
 /**
- * Makes an email account private. What cannot be erased is read before the
- * first button, and nothing changes until the mailed code is entered at the
+ * Makes an email account private. That the old address can outlive this is
+ * read before the first button, with the full list on /security, and nothing changes until the mailed code is entered at the
  * very end, after the new account code has been saved.
  */
-export function ConvertAccountPanel({ onSignedOut }: ConvertAccountPanelProps) {
+export function ConvertAccountPanel({
+  onSignedOut,
+  onConverted,
+}: ConvertAccountPanelProps) {
   const t = useAppT()
   const language = useAppLanguage()
   const email = useAuthStore((state) => state.email)
@@ -118,6 +124,7 @@ export function ConvertAccountPanel({ onSignedOut }: ConvertAccountPanelProps) {
           return
         case "converted":
           toast.add({ title: t("account.convert.done"), type: "success" })
+          onConverted()
           // The account is another kind from here on, so the settings page
           // takes this panel, and the code in it, off the screen.
           setSession({
@@ -181,6 +188,9 @@ export function ConvertAccountPanel({ onSignedOut }: ConvertAccountPanelProps) {
               </bdi>
             ),
           })}
+        </p>
+        <p className="max-w-prose text-sm text-muted-foreground">
+          {t("account.convert.alsoEnds")}
         </p>
         <CredentialInput
           required
@@ -281,39 +291,39 @@ export function ConvertAccountPanel({ onSignedOut }: ConvertAccountPanelProps) {
     )
   }
 
+  if (isAdmin) {
+    return (
+      <p className="max-w-prose text-sm text-muted-foreground">
+        {t("account.convert.adminAccount")}
+      </p>
+    )
+  }
+
   return (
     <div className="flex flex-col items-start gap-4 text-sm">
-      <div className="flex max-w-prose flex-col gap-2 text-muted-foreground">
-        <p>{t("account.convert.intro")}</p>
-        <p>{t("account.convert.stays")}</p>
-        <p>{t("account.convert.ends")}</p>
-      </div>
+      <p className="max-w-prose text-muted-foreground">
+        {t("account.convert.intro")}
+      </p>
       <NoticePanel title={t("account.convert.remainsTitle")}>
-        <ul className="list-disc space-y-1 ps-4">
-          <li>{t("account.convert.remainsBackups")}</li>
-          <li>{t("account.convert.remainsFiles")}</li>
-          <li>{t("account.convert.remainsMail")}</li>
-          <li>{t("account.convert.remainsStripe")}</li>
-          <li>{t("account.convert.remainsPeople")}</li>
-          <li>{t("account.convert.remainsDevices")}</li>
-          <li>{t("account.convert.remainsId")}</li>
-        </ul>
-        <p className="mt-3">{t("account.convert.atRisk")}</p>
+        {t.rich("account.convert.remainsBody", {
+          link: (chunks) => (
+            <Link
+              href="/security#making-an-account-private"
+              className="text-foreground underline underline-offset-4 hover:no-underline"
+            >
+              {chunks}
+            </Link>
+          ),
+        })}
       </NoticePanel>
-      {isAdmin ? (
-        <p className="text-muted-foreground">
-          {t("account.convert.adminAccount")}
-        </p>
-      ) : (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={accountKey === null || email === null}
-          onClick={() => goTo("prove")}
-        >
-          {t("account.convert.start")}
-        </Button>
-      )}
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={accountKey === null || email === null}
+        onClick={() => goTo("prove")}
+      >
+        {t("account.convert.start")}
+      </Button>
     </div>
   )
 }

@@ -13,6 +13,8 @@ export type Block =
   | { kind: "limits"; items: { title: string; body: string }[] }
 
 export interface Section {
+  /** Lets another page link straight to this section. */
+  id?: string
   title: string
   blocks: Block[]
 }
