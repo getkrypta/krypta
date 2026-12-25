@@ -28,6 +28,18 @@ fn the_smallest_answer_in_range_matches() {
 }
 
 #[test]
+fn each_hash_has_exactly_the_zero_bits_recorded() {
+    let v = vectors();
+    for h in v["pow"]["hashes"].as_array().unwrap() {
+        let challenge = unb64(&h["challenge"]);
+        let number = h["number"].as_u64().unwrap();
+        let bits = h["leadingZeroBits"].as_u64().unwrap() as u32;
+        assert_eq!(solve_pow(&challenge, bits, number, 1), Ok(Some(number)));
+        assert_eq!(solve_pow(&challenge, bits + 1, number, 1), Ok(None));
+    }
+}
+
+#[test]
 fn a_challenge_that_is_not_16_bytes_is_refused() {
     for len in [0usize, 15, 17, 32] {
         // Even with no tries, so a caller learns before it starts looping.

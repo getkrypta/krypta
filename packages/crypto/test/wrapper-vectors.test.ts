@@ -136,6 +136,13 @@ describe("deterministic values are reproduced", () => {
     }
   });
 
+  it("finds exactly the recorded zero bits for each puzzle number", () => {
+    for (const h of v.pow.hashes) {
+      expect(solvePow(h.challenge, h.leadingZeroBits, h.number, 1)).toBe(h.number);
+      expect(solvePow(h.challenge, h.leadingZeroBits + 1, h.number, 1)).toBeNull();
+    }
+  });
+
   it("finds the smallest puzzle answer in range, or none", () => {
     for (const c of v.pow.solve) {
       expect(solvePow(c.challenge, c.difficulty, c.start, c.tries)).toBe(c.answer);

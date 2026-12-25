@@ -17,7 +17,9 @@ and the Cargo workspace the two bindings crates belong to, are in
   lacks: `openMemberGrantKeys`, which `openMemberGrant` in
   `apps/web/lib/form-grants.ts` calls, and its `GrantError`.
 - `src/pow.ts` (`solvePow`) is synchronous and searches one chunk per call, so
-  its caller runs it in a worker and decides when to report or stop. It takes
+  its caller decides when to report or stop. A web worker cannot call it yet:
+  readiness counts only a page, with a `window` or `document`, as a browser,
+  and refuses a worker as it would a server. It takes
   and returns plain numbers, refusing a range they cannot hold exactly; the
   binding's own integers are `BigInt`. Measured on 2026-12-25 on an Apple M5,
   one try took about 14 ms under V8 and 13 ms under JavaScriptCore. No phone

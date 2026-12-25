@@ -3,8 +3,8 @@ import { requireCore } from "./runtime";
 /**
  * Searches one chunk of a signup puzzle: the smallest answer in `start` up to
  * but not including `start + tries`, or null when there is none. Synchronous,
- * so call it from a worker, in chunks small enough to report progress between
- * and to stop. The challenge is 16 bytes as base64url.
+ * so call it in chunks small enough to report progress between and to stop.
+ * The challenge is 16 bytes as base64url.
  */
 export function solvePow(
   challengeBase64: string,
