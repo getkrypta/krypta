@@ -1444,57 +1444,64 @@ async fn the_last_admin_cannot_leave_even_when_two_leave_at_once() {
     assert_eq!(left, 1);
 }
 
-/// An ownership transfer holds the form and its members and then wants the new
-/// owner's `users` row. Deletion has to queue behind the form, not take the
-/// `users` row first and deadlock with it.
+/// Every path that changes a form locks the form first and may then want its
+/// owner's or a member's `users` row. Deletion has to queue behind the form,
+/// not hold the `users` row and deadlock with it.
 #[tokio::test]
-async fn deleting_a_member_waits_for_a_transfer_instead_of_deadlocking() {
+async fn deleting_an_account_waits_for_work_on_its_forms_instead_of_deadlocking() {
     let suite = suite().await;
-    let (owner, _) = suite.sign_up().await;
+    let (owner, owner_account) = suite.sign_up().await;
     let form_id = id_of(&data(suite.create_form(&owner).await).await["id"]);
-    let (member, account) = suite.sign_up().await;
-    suite.add_editor(form_id, account.id).await;
-    let receipt = suite.receipt(&member, &account.code).await;
+    let (member, member_account) = suite.sign_up().await;
+    suite.add_editor(form_id, member_account.id).await;
 
-    let mut transfer = suite.db.begin().await.unwrap();
-    for statement in [
-        "SELECT id FROM forms WHERE id = $1 FOR UPDATE",
-        "SELECT id FROM form_members WHERE form_id = $1 ORDER BY id FOR UPDATE",
+    // The member first, as a form with other members keeps its owner. An
+    // ownership transfer locks the members too; an upload does not.
+    for (client, account, lock_members) in [
+        (&member, &member_account, true),
+        (&owner, &owner_account, false),
     ] {
-        sqlx::query(statement)
+        let receipt = suite.receipt(client, &account.code).await;
+        let mut work = suite.db.begin().await.unwrap();
+        sqlx::query("SELECT id FROM forms WHERE id = $1 FOR UPDATE")
             .bind(form_id)
-            .execute(&mut *transfer)
+            .execute(&mut *work)
             .await
             .unwrap();
-    }
-    let transfer = async {
-        // Deletion has reached its last transaction once something waits on
-        // the locks held here.
-        let mut waiting = false;
-        for _ in 0..100 {
-            waiting = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-                 WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
-            )
-            .fetch_one(&mut *transfer)
-            .await
-            .unwrap();
-            if waiting {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(50)).await;
+        if lock_members {
+            sqlx::query("SELECT id FROM form_members WHERE form_id = $1 ORDER BY id FOR UPDATE")
+                .bind(form_id)
+                .execute(&mut *work)
+                .await
+                .unwrap();
         }
-        assert!(waiting, "deletion never reached the locked rows");
-        let promoted = sqlx::query("SELECT id FROM users WHERE id = $1 FOR SHARE")
-            .bind(account.id)
-            .execute(&mut *transfer)
-            .await;
-        transfer.commit().await.unwrap();
-        promoted
-    };
-    let (deleted, promoted) = tokio::join!(suite.delete_account(&member, &receipt), transfer);
+        let work = async {
+            let mut waiting = false;
+            for _ in 0..100 {
+                waiting = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                     WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
+                )
+                .fetch_one(&mut *work)
+                .await
+                .unwrap();
+                if waiting {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            assert!(waiting, "deletion never reached the locked rows");
+            let locked = sqlx::query("SELECT id FROM users WHERE id = $1 FOR UPDATE")
+                .bind(account.id)
+                .execute(&mut *work)
+                .await;
+            work.commit().await.unwrap();
+            locked
+        };
+        let (deleted, locked) = tokio::join!(suite.delete_account(client, &receipt), work);
 
-    assert!(promoted.is_ok(), "the transfer deadlocked: {promoted:?}");
-    assert_eq!(deleted.status(), 200);
-    assert!(!suite.account_exists(account.id).await);
+        assert!(locked.is_ok(), "the other work deadlocked: {locked:?}");
+        assert_eq!(deleted.status(), 200);
+        assert!(!suite.account_exists(account.id).await);
+    }
 }

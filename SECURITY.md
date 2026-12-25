@@ -362,7 +362,7 @@ change:
 |---|---|
 | Registration | 5 per hour per address, 5 per hour per IP |
 | Login | 5 per minute per address from each IP, and 30 per hour per address from all browsers that have not signed in to it before (each that has gets 30 of its own) |
-| Private account signup | Shares the registration count per IP: 5 per hour at the normal puzzle difficulty, then a harder puzzle for each one up to 20, then refused |
+| Private account signup | Shares the registration count per IP: 5 per hour at the normal puzzle difficulty, then harder puzzles up to a ceiling, and refused after 20 |
 | Private account puzzles | 60 per hour per IP |
 | Private account login | 10 per minute per IP |
 | Verification code entry | 10 per minute |
