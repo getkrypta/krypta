@@ -193,8 +193,8 @@ keeping one session:
   must hide everything; a flag or a visible "leave empty for a code" would
   still have a visible prompt to paste it into. The cost is an address typed
   unseen, so the password question shows it back. For a private account the
-  two-factor question is hidden too, and an answer as long as an account code
-  is refused unsent: it is the second "code" asked for in a row, and typing
+  two-factor question is hidden too, and an answer shaped like neither a
+  two-factor code nor a two-factor recovery code is refused unsent: it is the second "code" asked for in a row, and typing
   the first one again would show it and send it.
 - **`identify` refuses what is neither, before any request.** It checks a
   code's alphabet as well as its length, and holds anything of a code's length

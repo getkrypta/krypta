@@ -52,6 +52,17 @@ fn identify(answer: &str) -> Option<Identity> {
         .then(|| Identity::Email(canonical_email(answer)))
 }
 
+/// Whether an answer has the shape of a two-factor code (six digits) or a
+/// two-factor recovery code (ten letters and digits, in two groups).
+fn is_second_factor(answer: &str) -> bool {
+    let typed = || answer.chars().filter(|c| !c.is_whitespace() && *c != '-');
+    match typed().count() {
+        6 => typed().all(|c| c.is_ascii_digit()),
+        10 => typed().all(|c| c.is_ascii_alphanumeric()),
+        _ => false,
+    }
+}
+
 /// What the server and the web app call a private account: the start of its
 /// id, which is neither secret nor a way in. `None` for an id that is not one,
 /// since this goes to the terminal and names the keychain entry.
@@ -173,9 +184,9 @@ pub fn login(
                 Ok(answer) => Zeroizing::new(answer.trim().to_string()),
                 Err(e) => return prompt_failed(&e, err),
             };
-            // No second factor is this long, so this is the account code,
-            // which must not reach the server.
-            if email.is_none() && normalize_account_code(&code).is_ok() {
+            // Anything else is likely the account code, perhaps mistyped, which
+            // must not reach the server.
+            if email.is_none() && !is_second_factor(&code) {
                 let _ = writeln!(err, "{SECOND_FACTOR_REFUSED}");
                 return 1;
             }

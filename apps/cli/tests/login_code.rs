@@ -239,19 +239,38 @@ fn a_code_and_a_second_factor_sign_in() {
 
 #[test]
 fn the_account_code_typed_as_the_second_factor_is_not_sent() {
+    let missing_one = &CODE[..CODE.len() - 1];
+    let one_extra = format!("{CODE}7");
+    let twice = format!("{CODE}{CODE}");
+    for answer in [CODE, missing_one, &one_extra, &twice] {
+        let stub = stub(Behaviour {
+            totp: true,
+            ..NORMAL
+        });
+        let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
+        let mut prompt = Scripted::new(&[], &[CODE, answer]);
+        let ran = run_login(&stub.origin, &mut prompt, &store, dir.path());
+        assert_eq!(
+            (ran.code, ran.err.as_str()),
+            (1, "That code was not accepted. Run krypta login again.\n")
+        );
+        assert!(requests_to(&stub.seen, "POST /api/v1/auth/2fa/verify ").is_empty());
+        assert!(store.is_empty());
+    }
+}
+
+#[test]
+fn a_two_factor_recovery_code_is_sent() {
     let stub = stub(Behaviour {
         totp: true,
         ..NORMAL
     });
     let (store, dir) = (MemoryStore::default(), tempfile::tempdir().unwrap());
-    let mut prompt = Scripted::new(&[], &[CODE, CODE]);
-    let ran = run_login(&stub.origin, &mut prompt, &store, dir.path());
-    assert_eq!(
-        (ran.code, ran.err.as_str()),
-        (1, "That code was not accepted. Run krypta login again.\n")
-    );
-    assert!(requests_to(&stub.seen, "POST /api/v1/auth/2fa/verify ").is_empty());
-    assert!(store.is_empty());
+    let mut prompt = Scripted::new(&[], &[CODE, "ABCDE-FGH23"]);
+    run_login(&stub.origin, &mut prompt, &store, dir.path());
+    let sent = requests_to(&stub.seen, "POST /api/v1/auth/2fa/verify ");
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].contains("ABCDE-FGH23"));
 }
 
 #[test]
