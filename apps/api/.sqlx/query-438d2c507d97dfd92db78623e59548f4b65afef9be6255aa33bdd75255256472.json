@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT members.id, users.email::text AS \"email!\", members.role,\n                  members.state, members.created_at, members.updated_at\n           FROM form_members members\n           JOIN users ON users.id = members.user_id\n           WHERE members.form_id = $1\n           ORDER BY members.created_at, members.id",
+  "query": "SELECT members.id, users.email::text AS email, members.role,\n                  members.state, members.created_at, members.updated_at\n           FROM form_members members\n           JOIN users ON users.id = members.user_id\n           WHERE members.form_id = $1\n           ORDER BY members.created_at, members.id",
   "describe": {
     "columns": [
       {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "email!",
+        "name": "email",
         "type_info": "Text",
         "origin": "Expression"
       },
@@ -79,5 +79,5 @@
       false
     ]
   },
-  "hash": "ad3fa3be89aacf438c17b2f85fdb2cabd27a30d9c1cf8668042eadc8b519e20a"
+  "hash": "438d2c507d97dfd92db78623e59548f4b65afef9be6255aa33bdd75255256472"
 }

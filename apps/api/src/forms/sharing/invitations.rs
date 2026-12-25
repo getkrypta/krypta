@@ -521,14 +521,12 @@ async fn send_invitation(
     let lang = match recipient_user_id {
         Some(_) => mail::language_for_email(&state.db, &email).await,
         None => {
-            mail::language_for_email(
-                &state.db,
-                &sqlx::query_scalar!("SELECT email FROM users WHERE id = $1", owner_id)
-                    .fetch_one(&state.db)
-                    .await
-                    .map_err(|error| ApiError::Internal(error.into()))?,
-            )
-            .await
+            // Read by id, because the inviter may have no address to look up.
+            let code = sqlx::query_scalar!("SELECT language FROM users WHERE id = $1", owner_id)
+                .fetch_one(&state.db)
+                .await
+                .map_err(|error| ApiError::Internal(error.into()))?;
+            mail::Language::from_code(Some(&code))
         }
     };
     if state
@@ -679,9 +677,8 @@ pub async fn current_invitation(
     .await
     .map_err(|error| ApiError::Internal(error.into()))?
     .ok_or(ApiError::NotFound)?;
-    let invited_email = invitation.invited_email.ok_or_else(|| {
-        ApiError::Internal(anyhow::anyhow!("invitation email projection was null"))
-    })?;
+    // A link invitation names no address, and this answer is about one.
+    let invited_email = invitation.invited_email.ok_or(ApiError::NotFound)?;
     let role = FormRole::try_from(invitation.role.as_str()).map_err(ApiError::Internal)?;
     Ok(ApiResponse::ok(CurrentInvitationResponse {
         role,

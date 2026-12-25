@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT email::text AS \"email!\" FROM users WHERE id = $1",
+  "query": "SELECT email::text FROM users WHERE id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "email!",
+        "name": "email",
         "type_info": "Text",
         "origin": "Expression"
       }
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "b88ed8ebd264082e00d17015e82681d830abdad7bb9cbb37c9adf1a26b7e3e46"
+  "hash": "a5e9c61d8356602e2eb10b6f9f0ef20cddcd7a60ffdc93abf9742109834121f5"
 }

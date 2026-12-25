@@ -86,6 +86,8 @@ pub async fn register_start(
 
     // Excluding what is already enrolled stops a device silently replacing its
     // own credential, which would orphan the wrapper that opens the vault.
+    let email = super::routes::required_email(row.email)?;
+
     let existing = sqlx::query_scalar!(
         "SELECT credential FROM passkey_credentials WHERE user_id = $1",
         user.user_id
@@ -103,8 +105,8 @@ pub async fn register_start(
         .webauthn
         .start_passkey_registration(
             user.user_id,
-            &row.email,
-            &row.email,
+            &email,
+            &email,
             if exclude.is_empty() {
                 None
             } else {

@@ -3543,3 +3543,77 @@ async fn editor_can_delete_a_response() {
         "an Editor's delete must remove the response",
     );
 }
+
+/// One member without an address must not break the owner's view of the others.
+#[tokio::test]
+async fn members_and_invitations_with_no_address_do_not_break_the_owners_lists() {
+    let base = common::base_url();
+    let (owner, _, _, _) = register_invitation_user(&base, "no-address-owner").await;
+    let (_, active_id, _, _) = register_invitation_user(&base, "no-address-active").await;
+    let (_, waiting_id, _, _) = register_invitation_user(&base, "no-address-waiting").await;
+    let form_id = create_test_form(&owner, &base, "no-address").await;
+    insert_membership(form_id, active_id, "viewer", "active").await;
+    insert_membership(form_id, waiting_id, "viewer", "awaiting_keys").await;
+    set_account_sharing_key(
+        waiting_id,
+        &sharing_public_key(33),
+        &base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([43_u8; 72]),
+    )
+    .await;
+    let waiting_member_id = membership_id(form_id, waiting_id).await;
+    common::remove_email(active_id).await;
+    common::remove_email(waiting_id).await;
+    sqlx::query(
+        "INSERT INTO form_invitations (
+           id, form_id, kind, link_nonce, role, status, token_hash, expires_at
+         ) VALUES ($1, $2, 'link', repeat('a', 43), 'viewer', 'pending', $1::text,
+                   now() + interval '7 days')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(form_id)
+    .execute(&test_db().await)
+    .await
+    .unwrap();
+
+    let collaboration = owner
+        .get(format!("{base}/api/v1/forms/{form_id}/collaboration"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(collaboration.status(), 200);
+    let body: serde_json::Value = collaboration.json().await.unwrap();
+    let without_address = |list: &str, field: &str| {
+        body["data"][list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row[field].is_null())
+            .count()
+    };
+    assert_eq!(without_address("members", "email"), 2);
+    assert_eq!(without_address("invitations", "invited_email"), 1);
+
+    let provisioning = owner
+        .get(format!("{base}/api/v1/sharing/provisioning"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(provisioning.status(), 200);
+    let body: serde_json::Value = provisioning.json().await.unwrap();
+    assert_eq!(body["data"]["items"], json!([]));
+
+    // Nobody to mail, which must not undo the grant itself.
+    let granted = owner
+        .put(format!(
+            "{base}/api/v1/forms/{form_id}/members/{waiting_member_id}/key-grant"
+        ))
+        .json(&json!({
+            "recipient_sharing_public_key": sharing_public_key(33),
+            "encrypted_form_data_key": "sealed-data-key",
+            "encrypted_form_private_key": "sealed-private-key",
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(granted.status(), 200);
+}

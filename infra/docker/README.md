@@ -380,6 +380,98 @@ Database migrations run automatically when the API starts. Take the backup
 first for any release that includes one. Changing `DOMAIN` needs this same
 rebuild, because the web app inlines the API address at build time.
 
+### Going back to 0.3.0
+
+The release after 0.3.0 adds accounts that have no email address (migration 37),
+and 0.3.0 refuses to start on a database that has it. The script below undoes
+that migration. It works only until one of the new features has been used: it
+stops, changing nothing, if a private account, an invitation link, a member who
+joined through one, or an audit record of a blocked form exists. Past that
+point, keep the new release and turn off new private accounts instead, or
+restore the backup you took before upgrading, which loses everything since.
+
+Take a backup and stop the API first, so nothing is written meanwhile:
+
+```bash
+cd /srv/krypta/infra/docker && ./backup.sh
+docker compose stop api
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U krypta -d krypta <<'SQL'
+BEGIN;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM users WHERE code_hash IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM account_key_wrappers WHERE method = 'account_code')
+    THEN
+        RAISE EXCEPTION 'A private account exists, so migration 37 cannot be undone';
+    END IF;
+    IF EXISTS (SELECT 1 FROM form_invitations WHERE kind = 'link')
+        OR EXISTS (SELECT 1 FROM form_members WHERE accept_tag IS NOT NULL)
+    THEN
+        RAISE EXCEPTION 'An invitation link has been used, so migration 37 cannot be undone';
+    END IF;
+    IF EXISTS (SELECT 1 FROM forms WHERE blocked_at IS NOT NULL)
+        OR EXISTS (
+            SELECT 1 FROM admin_audit_events
+            WHERE action IN ('form_blocked', 'form_unblocked')
+        )
+    THEN
+        RAISE EXCEPTION 'A form has been blocked, so migration 37 cannot be undone';
+    END IF;
+END
+$$;
+
+ALTER TABLE users
+    DROP CONSTRAINT users_one_account_type,
+    DROP COLUMN code_hash,
+    ALTER COLUMN email SET NOT NULL,
+    ALTER COLUMN password_hash SET NOT NULL,
+    ALTER COLUMN email_verified_at SET NOT NULL;
+
+ALTER TABLE account_key_wrappers
+    DROP CONSTRAINT account_key_wrappers_method_check,
+    ADD CONSTRAINT account_key_wrappers_method_check
+        CHECK (method IN ('password', 'recovery_code', 'passkey'));
+
+ALTER TABLE instance_settings
+    DROP COLUMN code_accounts_enabled,
+    DROP COLUMN pow_difficulty;
+
+ALTER TABLE form_invitations
+    DROP CONSTRAINT form_invitations_kind_shape,
+    DROP COLUMN kind,
+    DROP COLUMN link_nonce,
+    ALTER COLUMN invited_email SET NOT NULL;
+
+ALTER TABLE form_members
+    DROP CONSTRAINT form_members_link_acceptance_shape,
+    DROP COLUMN link_nonce,
+    DROP COLUMN accept_tag;
+
+ALTER TABLE forms DROP COLUMN blocked_at;
+
+ALTER TABLE admin_audit_events
+    DROP CONSTRAINT admin_audit_events_action_check,
+    ADD CONSTRAINT admin_audit_events_action_check CHECK (
+        action IN (
+            'settings_updated',
+            'account_suspended',
+            'account_reactivated',
+            'form_transferred',
+            'account_deletion_started',
+            'account_deleted'
+        )
+    );
+
+DELETE FROM _sqlx_migrations WHERE version = 37;
+
+COMMIT;
+SQL
+```
+
+Then check out the 0.3.0 tag, or set your image tags back to it, and run
+`docker compose up -d --build`.
+
 ## Billing
 
 Billing is for a hosted instance that charges for a pro plan. It is off

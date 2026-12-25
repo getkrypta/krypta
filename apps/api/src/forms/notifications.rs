@@ -66,6 +66,7 @@ pub(crate) async fn due_members(
         r#"SELECT fm.id AS "member_id!", fm.form_id AS "form_id!", u.email AS "email!"
            FROM form_members fm
            JOIN users u ON u.id = fm.user_id AND u.suspended_at IS NULL
+             AND u.email IS NOT NULL
            WHERE fm.notify_on_response
              AND fm.state = 'active'
              AND (
@@ -180,7 +181,8 @@ pub(crate) async fn backlog(
                  )
              ) AS "oldest_pending_at?"
            FROM form_members fm
-           JOIN users u ON u.id = fm.user_id AND u.suspended_at IS NULL"#,
+           JOIN users u ON u.id = fm.user_id AND u.suspended_at IS NULL
+             AND u.email IS NOT NULL"#,
         cooldown,
     )
     .fetch_one(db)
@@ -668,6 +670,38 @@ mod tests {
             .execute(&db)
             .await
             .unwrap();
+    }
+
+    /// The sweep reads every due member in one query, so one it could not
+    /// decode would stop everyone's notifications.
+    #[tokio::test]
+    async fn a_member_with_no_address_is_skipped_and_the_rest_are_still_mailed() {
+        let db = test_db().await;
+        let mailer = Mailer::capture();
+        let (private_id, private_form, _) = form_with_notifying_owner(&db).await;
+        let (owner_id, form_id, owner_email) = form_with_notifying_owner(&db).await;
+        add_responses(&db, private_form, 1).await;
+        add_responses(&db, form_id, 1).await;
+        let due_before = backlog(&db, 0).await.unwrap().due;
+        sqlx::query(
+            "UPDATE users
+             SET email = NULL, password_hash = NULL, email_verified_at = NULL,
+                 code_hash = decode(md5($1::text) || md5($1::text || 'x'), 'hex')
+             WHERE id = $1",
+        )
+        .bind(private_id)
+        .execute(&db)
+        .await
+        .unwrap();
+
+        assert_eq!(backlog(&db, 0).await.unwrap().due, due_before - 1);
+        run_once(&db, &mailer, "https://krypta.example", 0)
+            .await
+            .unwrap();
+        assert_eq!(sent_to(&mailer, &owner_email).len(), 1);
+
+        drop_fixture(&db, private_id, private_form).await;
+        drop_fixture(&db, owner_id, form_id).await;
     }
 
     #[tokio::test]

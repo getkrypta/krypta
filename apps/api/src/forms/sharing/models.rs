@@ -118,7 +118,8 @@ pub struct MemberPreferencesBody {
 #[derive(serde::Serialize)]
 pub struct CollaborationMember {
     pub id: uuid::Uuid,
-    pub email: String,
+    /// `None` for a private account, which has no address to show.
+    pub email: Option<String>,
     pub role: FormRole,
     pub state: String,
     #[serde(with = "time::serde::rfc3339")]
@@ -130,7 +131,8 @@ pub struct CollaborationMember {
 #[derive(serde::Serialize)]
 pub struct CollaborationInvitation {
     pub id: uuid::Uuid,
-    pub invited_email: String,
+    /// `None` for a link invitation, which names nobody.
+    pub invited_email: Option<String>,
     pub role: FormRole,
     pub status: String,
     #[serde(with = "time::serde::rfc3339::option")]

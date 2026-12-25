@@ -643,3 +643,28 @@ pub fn session_cookie_value(response: &reqwest::Response) -> Option<String> {
         })
         .filter(|token| !token.is_empty())
 }
+
+/// Turns an email account into one with no address, password hash or verified
+/// date, as a private account is stored, leaving its sessions alone.
+#[allow(dead_code)]
+pub async fn remove_email(user_id: uuid::Uuid) {
+    dotenvy::dotenv().ok();
+    let db = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let code_hash = [uuid::Uuid::new_v4(), uuid::Uuid::new_v4()]
+        .iter()
+        .flat_map(|id| *id.as_bytes())
+        .collect::<Vec<u8>>();
+    let updated = sqlx::query(
+        "UPDATE users
+         SET email = NULL, password_hash = NULL, email_verified_at = NULL, code_hash = $2
+         WHERE id = $1",
+    )
+    .bind(user_id)
+    .bind(code_hash)
+    .execute(&db)
+    .await
+    .unwrap();
+    assert_eq!(updated.rows_affected(), 1);
+}

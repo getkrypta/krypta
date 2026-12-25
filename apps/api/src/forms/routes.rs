@@ -1149,10 +1149,14 @@ pub async fn submit_response(
         .await
         .map_err(|error| ApiError::Internal(error.into()))?;
 
-    if let Some(allowance) = warned_allowance {
-        let lang = crate::mail::language_for_email(&state.db, &form.owner_email).await;
+    // An owner with no address has nowhere to be warned, and the answer is
+    // already saved.
+    if let Some(allowance) = warned_allowance
+        && let Some(owner_email) = form.owner_email.as_deref()
+    {
+        let lang = crate::mail::language_for_email(&state.db, owner_email).await;
         let mail = crate::mail::allowance_warning_mail(
-            &form.owner_email,
+            owner_email,
             new_used,
             allowance,
             &state.config.web_base_url,

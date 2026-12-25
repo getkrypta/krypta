@@ -29,7 +29,7 @@ pub async fn collaboration(
     lock_and_require_owner(&mut transaction, form_id, user.user_id).await?;
 
     let member_rows = sqlx::query!(
-        r#"SELECT members.id, users.email::text AS "email!", members.role,
+        r#"SELECT members.id, users.email::text AS email, members.role,
                   members.state, members.created_at, members.updated_at
            FROM form_members members
            JOIN users ON users.id = members.user_id
@@ -55,7 +55,7 @@ pub async fn collaboration(
         .collect::<Result<Vec<_>, ApiError>>()?;
 
     let invitation_rows = sqlx::query!(
-        r#"SELECT id, invited_email::text AS "invited_email!", role, status,
+        r#"SELECT id, invited_email::text AS invited_email, role, status,
                   expires_at, created_at, updated_at
            FROM form_invitations
            WHERE form_id = $1
@@ -327,6 +327,9 @@ pub async fn provisioning(
              AND target.role IN ('editor', 'viewer')
              AND recipient.sharing_public_key IS NOT NULL
              AND recipient.sharing_key_version = 1
+             -- The owner's browser checks the approval tag against this
+             -- address, so a member without one cannot be approved this way.
+             AND recipient.email IS NOT NULL
            ORDER BY target.created_at, target.id"#,
         user.user_id,
     )
@@ -420,15 +423,14 @@ pub async fn put_member_grant(
     .map_err(|error| ApiError::Internal(error.into()))?;
 
     let recipient_email = if let Some(recipient_user_id) = activated_user_id {
-        Some(
-            sqlx::query_scalar!(
-                r#"SELECT email::text AS "email!" FROM users WHERE id = $1"#,
-                recipient_user_id,
-            )
-            .fetch_one(&mut *transaction)
-            .await
-            .map_err(|error| ApiError::Internal(error.into()))?,
+        // `None` for a private account, which is simply not mailed.
+        sqlx::query_scalar!(
+            "SELECT email::text FROM users WHERE id = $1",
+            recipient_user_id,
         )
+        .fetch_one(&mut *transaction)
+        .await
+        .map_err(|error| ApiError::Internal(error.into()))?
     } else {
         let identical_retry = sqlx::query_scalar!(
             "SELECT EXISTS(

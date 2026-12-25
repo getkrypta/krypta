@@ -416,3 +416,89 @@ async fn enabling_requires_a_fresh_password_proof() {
         .unwrap();
     assert_eq!(me["data"]["totp_enabled"], false);
 }
+
+async fn own_id(client: &Client) -> uuid::Uuid {
+    let me: serde_json::Value = client
+        .get(format!("{}/api/v1/auth/me", base()))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    me["data"]["user_id"].as_str().unwrap().parse().unwrap()
+}
+
+/// The address is read by a runtime query here, so a missing one has to be
+/// refused rather than decoded into a panic.
+#[tokio::test]
+async fn an_account_with_no_address_is_refused_at_the_second_step() {
+    let email = format!("totp-no-address-{}@example.com", uuid::Uuid::now_v7());
+    let client = Client::builder().cookie_store(true).build().unwrap();
+    register(&client, &email).await;
+    let user_id = own_id(&client).await;
+    let (totp, _) = enrol(&client).await;
+    let login: serde_json::Value = Client::new()
+        .post(format!("{}/api/v1/auth/login", base()))
+        .json(&json!({ "email": email, "verifier": common::auth_verifier(&email, PASSWORD) }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let pending = login["data"]["pending_token"].as_str().unwrap();
+    common::remove_email(user_id).await;
+
+    let verify = Client::new()
+        .post(format!("{}/api/v1/auth/2fa/verify", base()))
+        .json(&json!({ "pending_token": pending, "code": code_from_next_step(&totp).await }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(verify.status(), 401);
+    let body: serde_json::Value = verify.json().await.unwrap();
+    assert_eq!(body["error"]["code"], "unauthorized");
+}
+
+#[tokio::test]
+async fn an_account_with_no_address_gets_a_generic_refusal_from_password_and_totp_routes() {
+    let email = format!("totp-no-address-{}@example.com", uuid::Uuid::now_v7());
+    let client = Client::builder().cookie_store(true).build().unwrap();
+    register(&client, &email).await;
+    let receipt = common::reauthentication_receipt(&base(), &client, PASSWORD).await;
+    common::remove_email(own_id(&client).await).await;
+
+    let verifier = common::auth_verifier(&email, PASSWORD);
+    for (path, body, status) in [
+        (
+            "auth/login",
+            json!({ "email": email, "verifier": verifier }),
+            401,
+        ),
+        ("auth/reauthenticate", json!({ "verifier": verifier }), 401),
+        ("auth/2fa/setup", json!({}), 400),
+        (
+            "auth/passkeys/register/start",
+            json!({ "reauthentication_receipt": receipt }),
+            400,
+        ),
+    ] {
+        let response = client
+            .post(format!("{}/api/v1/{path}", base()))
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status, "{path}");
+    }
+
+    let me = client
+        .get(format!("{}/api/v1/auth/me", base()))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(me.status(), 200);
+    let me: serde_json::Value = me.json().await.unwrap();
+    assert!(me["data"]["email"].is_null());
+}

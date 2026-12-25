@@ -459,3 +459,34 @@ async fn a_full_session_cannot_complete_a_recovery() {
     // Nothing was rotated by the refused request.
     assert_eq!(login_status(&email, &account.verifier).await, 200);
 }
+
+/// An account can lose its address between the emailed code and this step, and
+/// the row is read by a runtime query that would otherwise panic on it.
+#[tokio::test]
+async fn an_account_with_no_address_cannot_finish_a_recovery() {
+    let email = format!("recover-no-address-{}@example.com", Uuid::now_v7());
+    let (client, account) = register(&email).await;
+    let me: serde_json::Value = client
+        .get(format!("{}/api/v1/auth/me", base()))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let (status, pending_token) = common::recover_start(&base(), &email).await;
+    assert_eq!(status, 200);
+    let code = common::latest_code_for(&email).await;
+    common::remove_email(me["data"]["user_id"].as_str().unwrap().parse().unwrap()).await;
+
+    let response = common::recover_verify(
+        &base(),
+        &Client::new(),
+        &pending_token,
+        &code,
+        &account.recovery_verifier,
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), 401);
+}

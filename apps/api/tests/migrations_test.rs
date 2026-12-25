@@ -765,3 +765,439 @@ async fn canonical_membership_prevents_user_deletion_from_orphaning_a_form() {
 
     fixture.rollback().await.unwrap();
 }
+
+/// A scratch schema holding everything before 0037, for tests that need rows
+/// written by the previous release.
+async fn schema_through_0036() -> (sqlx::PgConnection, String) {
+    dotenvy::dotenv().ok();
+    let database_url = std::env::var("DATABASE_URL").unwrap();
+    let mut connection = sqlx::PgConnection::connect(&database_url).await.unwrap();
+    let schema_name = format!("task2_upgrade_{}", Uuid::now_v7().simple());
+    connection
+        .execute(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema_name}")))
+        .await
+        .unwrap();
+    // `public` stays on the path because that is where the citext type lives.
+    connection
+        .execute(sqlx::AssertSqlSafe(format!(
+            "SET search_path TO {schema_name}, public"
+        )))
+        .await
+        .unwrap();
+    MIGRATOR
+        .run_direct(Some(36), &mut connection, false)
+        .await
+        .unwrap();
+    (connection, schema_name)
+}
+
+/// Several checks guard these tables, so the name is asserted and not only the
+/// class of error.
+fn assert_violates(error: sqlx::Error, constraint: &str) {
+    assert_eq!(
+        error.as_database_error().unwrap().constraint(),
+        Some(constraint),
+        "{error}"
+    );
+}
+
+async fn insert_email_user(connection: &mut sqlx::PgConnection) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query("INSERT INTO users (id, email, password_hash) VALUES ($1, $2, 'test-hash')")
+        .bind(id)
+        .bind(format!("migration-{id}@example.com"))
+        .execute(connection)
+        .await
+        .unwrap();
+    id
+}
+
+async fn insert_owned_form(connection: &mut sqlx::PgConnection, owner_id: Uuid) -> Uuid {
+    let form_id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO forms (id, title_ciphertext, schema_ciphertext, form_public_key)
+         VALUES ($1, 'title', 'schema', 'public-key')",
+    )
+    .bind(form_id)
+    .execute(&mut *connection)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO form_members (
+           id, form_id, user_id, role, state, key_scheme,
+           encrypted_form_data_key, encrypted_form_private_key
+         ) VALUES ($1, $2, $3, 'owner', 'active', 'master_wrap_v1', 'data', 'private')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(form_id)
+    .bind(owner_id)
+    .execute(connection)
+    .await
+    .unwrap();
+    form_id
+}
+
+#[tokio::test]
+async fn an_account_is_an_email_account_or_a_code_account_and_never_both_or_neither() {
+    let (mut connection, schema_name) = migrated_connection().await;
+    let insert = "INSERT INTO users (id, email, password_hash, email_verified_at, code_hash)
+                  VALUES ($1, $2, $3, CASE WHEN $4 THEN now() END, $5)";
+    let code_hash = vec![7u8; 32];
+
+    let cases = [
+        (
+            "both",
+            Some("both@example.com"),
+            Some("hash"),
+            true,
+            Some(&code_hash),
+        ),
+        ("neither", None, None, false, None),
+        (
+            "a code account that kept its address",
+            Some("kept@example.com"),
+            None,
+            false,
+            Some(&code_hash),
+        ),
+        (
+            "an email account with no password",
+            Some("half@example.com"),
+            None,
+            true,
+            None,
+        ),
+    ];
+    for (name, email, password_hash, verified, code) in cases {
+        let error = sqlx::query(insert)
+            .bind(Uuid::new_v4())
+            .bind(email)
+            .bind(password_hash)
+            .bind(verified)
+            .bind(code)
+            .execute(&mut connection)
+            .await
+            .expect_err(name);
+        assert_violates(error, "users_one_account_type");
+    }
+
+    sqlx::query(insert)
+        .bind(Uuid::new_v4())
+        .bind(None::<&str>)
+        .bind(None::<&str>)
+        .bind(false)
+        .bind(&code_hash)
+        .execute(&mut connection)
+        .await
+        .unwrap();
+
+    let short = sqlx::query(insert)
+        .bind(Uuid::new_v4())
+        .bind(None::<&str>)
+        .bind(None::<&str>)
+        .bind(false)
+        .bind(vec![7u8; 31])
+        .execute(&mut connection)
+        .await
+        .unwrap_err();
+    assert_violates(short, "users_code_hash_check");
+
+    let reused = sqlx::query(insert)
+        .bind(Uuid::new_v4())
+        .bind(None::<&str>)
+        .bind(None::<&str>)
+        .bind(false)
+        .bind(&code_hash)
+        .execute(&mut connection)
+        .await
+        .unwrap_err();
+    assert_violates(reused, "users_code_hash_key");
+
+    drop_schema(&mut connection, &schema_name).await;
+}
+
+#[tokio::test]
+async fn an_account_holds_at_most_one_account_code_wrapper() {
+    let (mut connection, schema_name) = migrated_connection().await;
+    let user_id = insert_email_user(&mut connection).await;
+    let insert = "INSERT INTO account_key_wrappers (id, user_id, method, wrapped_account_key)
+                  VALUES ($1, $2, 'account_code', 'wrapped')";
+    sqlx::query(insert)
+        .bind(Uuid::now_v7())
+        .bind(user_id)
+        .execute(&mut connection)
+        .await
+        .unwrap();
+    let second = sqlx::query(insert)
+        .bind(Uuid::now_v7())
+        .bind(user_id)
+        .execute(&mut connection)
+        .await
+        .unwrap_err();
+    assert_violates(second, "account_key_wrappers_user_method_idx");
+
+    drop_schema(&mut connection, &schema_name).await;
+}
+
+#[tokio::test]
+async fn an_invitation_carries_an_address_or_a_link_nonce_to_match_its_kind() {
+    let (mut connection, schema_name) = migrated_connection().await;
+    let owner_id = insert_email_user(&mut connection).await;
+    let form_id = insert_owned_form(&mut connection, owner_id).await;
+    let nonce_1 = "a".repeat(43);
+    let nonce_2 = "b".repeat(43);
+    let insert = "INSERT INTO form_invitations (
+                    id, form_id, kind, invited_email, link_nonce, role, status, token_hash, expires_at
+                  ) VALUES ($1, $2, $3, $4, $5, 'viewer', 'pending', $1::text,
+                            now() + interval '7 days')";
+
+    for (kind, email, nonce) in [
+        ("link", None, None),
+        ("link", Some("guest@example.com"), Some(nonce_1.as_str())),
+        ("email", None, None),
+        ("email", Some("guest@example.com"), Some(nonce_1.as_str())),
+    ] {
+        let error = sqlx::query(insert)
+            .bind(Uuid::now_v7())
+            .bind(form_id)
+            .bind(kind)
+            .bind(email)
+            .bind(nonce)
+            .execute(&mut connection)
+            .await
+            .unwrap_err();
+        assert_violates(error, "form_invitations_kind_shape");
+    }
+
+    let short = sqlx::query(insert)
+        .bind(Uuid::now_v7())
+        .bind(form_id)
+        .bind("link")
+        .bind(None::<&str>)
+        .bind(Some("short"))
+        .execute(&mut connection)
+        .await
+        .unwrap_err();
+    assert_violates(short, "form_invitations_link_nonce_check");
+
+    // Two open links on one form are allowed, while a second open invitation to
+    // the same address is still refused.
+    for (kind, email, nonce) in [
+        ("link", None, Some(nonce_1.as_str())),
+        ("link", None, Some(nonce_2.as_str())),
+        ("email", Some("guest@example.com"), None),
+    ] {
+        sqlx::query(insert)
+            .bind(Uuid::now_v7())
+            .bind(form_id)
+            .bind(kind)
+            .bind(email)
+            .bind(nonce)
+            .execute(&mut connection)
+            .await
+            .unwrap();
+    }
+    let duplicate = sqlx::query(insert)
+        .bind(Uuid::now_v7())
+        .bind(form_id)
+        .bind("email")
+        .bind(Some("guest@example.com"))
+        .bind(None::<&str>)
+        .execute(&mut connection)
+        .await
+        .unwrap_err();
+    assert_violates(duplicate, "form_invitations_open_email_idx");
+
+    drop_schema(&mut connection, &schema_name).await;
+}
+
+#[tokio::test]
+async fn rows_from_before_private_accounts_survive_the_upgrade() {
+    let (mut connection, schema_name) = schema_through_0036().await;
+    let owner_id = insert_email_user(&mut connection).await;
+    let form_id = insert_owned_form(&mut connection, owner_id).await;
+    sqlx::query(
+        "INSERT INTO account_key_wrappers (id, user_id, method, wrapped_account_key)
+         VALUES ($1, $3, 'password', 'wrapped'), ($2, $3, 'recovery_code', 'wrapped')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(Uuid::now_v7())
+    .bind(owner_id)
+    .execute(&mut connection)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO form_invitations (
+           id, form_id, invited_email, role, status, token_hash, expires_at
+         ) VALUES ($1, $2, 'guest@example.com', 'viewer', 'pending', 'token-hash',
+                   now() + interval '7 days')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(form_id)
+    .execute(&mut connection)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO instance_settings (
+           id, registration_enabled, register_rate_limit_per_hour,
+           login_rate_limit_per_minute, default_max_forms, default_max_attachment_bytes
+         ) VALUES (TRUE, TRUE, 5, 5, 50, 1000)",
+    )
+    .execute(&mut connection)
+    .await
+    .unwrap();
+    let before = existing_rows(&mut connection).await;
+
+    MIGRATOR
+        .run_direct(None, &mut connection, false)
+        .await
+        .unwrap();
+
+    assert_eq!(existing_rows(&mut connection).await, before);
+    let defaults: (Option<Vec<u8>>, String, Option<String>, bool, bool, i32) = sqlx::query_as(
+        "SELECT u.code_hash, i.kind, i.link_nonce, f.blocked_at IS NULL,
+                s.code_accounts_enabled, s.pow_difficulty
+         FROM users u, form_invitations i, forms f, instance_settings s",
+    )
+    .fetch_one(&mut connection)
+    .await
+    .unwrap();
+    assert_eq!(defaults, (None, "email".to_string(), None, true, true, 5));
+
+    drop_schema(&mut connection, &schema_name).await;
+}
+
+/// The columns of the previous release for each table 0037 touches, as text.
+async fn existing_rows(connection: &mut sqlx::PgConnection) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT concat_ws('|', id, email, password_hash, email_verified_at) FROM users
+         UNION ALL
+         SELECT concat_ws('|', id, user_id, method, wrapped_account_key)
+           FROM account_key_wrappers
+         UNION ALL
+         SELECT concat_ws('|', id, form_id, invited_email, role, status, expires_at)
+           FROM form_invitations
+         UNION ALL
+         SELECT concat_ws('|', id, form_id, user_id, role, state) FROM form_members
+         UNION ALL
+         SELECT concat_ws('|', id, title_ciphertext, schema_ciphertext) FROM forms
+         UNION ALL
+         SELECT concat_ws('|', id, default_max_forms) FROM instance_settings
+         ORDER BY 1",
+    )
+    .fetch_all(connection)
+    .await
+    .unwrap()
+}
+
+/// Every column, constraint and index in the schema, for comparing two states
+/// of it.
+async fn schema_shape(connection: &mut sqlx::PgConnection, schema_name: &str) -> Vec<String> {
+    let shape: Vec<String> = sqlx::query_scalar(
+        "SELECT concat_ws('|', 'column', table_name, column_name, data_type, is_nullable,
+                          column_default)
+           FROM information_schema.columns WHERE table_schema = $1
+         UNION ALL
+         SELECT concat_ws('|', 'constraint', conrelid::regclass, conname,
+                          pg_get_constraintdef(oid))
+           FROM pg_constraint WHERE connamespace = $1::regnamespace
+         UNION ALL
+         SELECT concat_ws('|', 'index', indexdef) FROM pg_indexes WHERE schemaname = $1
+         ORDER BY 1",
+    )
+    .bind(schema_name)
+    .fetch_all(connection)
+    .await
+    .unwrap();
+    assert!(!shape.is_empty());
+    shape
+}
+
+/// The script exactly as an operator would copy it out of the guide.
+fn reverse_script() -> &'static str {
+    let guide = include_str!("../../../infra/docker/README.md");
+    let section = guide.split("### Going back to 0.3.0").nth(1).unwrap();
+    let script = section.split("<<'SQL'\n").nth(1).unwrap();
+    script.split("\nSQL\n").next().unwrap()
+}
+
+#[tokio::test]
+async fn the_reverse_script_in_the_operator_guide_restores_the_previous_schema() {
+    let (mut connection, schema_name) = schema_through_0036().await;
+    let owner_id = insert_email_user(&mut connection).await;
+    insert_owned_form(&mut connection, owner_id).await;
+    let shape_before = schema_shape(&mut connection, &schema_name).await;
+    let rows_before = existing_rows(&mut connection).await;
+
+    MIGRATOR
+        .run_direct(None, &mut connection, false)
+        .await
+        .unwrap();
+    assert_ne!(
+        schema_shape(&mut connection, &schema_name).await,
+        shape_before
+    );
+    sqlx::raw_sql(reverse_script())
+        .execute(&mut connection)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        schema_shape(&mut connection, &schema_name).await,
+        shape_before
+    );
+    assert_eq!(existing_rows(&mut connection).await, rows_before);
+    let latest: i64 = sqlx::query_scalar("SELECT max(version) FROM _sqlx_migrations")
+        .fetch_one(&mut connection)
+        .await
+        .unwrap();
+    assert_eq!(
+        latest, 36,
+        "the previous release refuses a version it lacks"
+    );
+
+    // Upgrading again later must work from here.
+    MIGRATOR
+        .run_direct(None, &mut connection, false)
+        .await
+        .unwrap();
+
+    drop_schema(&mut connection, &schema_name).await;
+}
+
+#[tokio::test]
+async fn the_reverse_script_changes_nothing_once_a_new_feature_has_been_used() {
+    let uses = [
+        "INSERT INTO users (id, email_verified_at, code_hash)
+         VALUES (gen_random_uuid(), NULL, decode(repeat('07', 32), 'hex'))",
+        "INSERT INTO form_invitations (
+           id, form_id, kind, link_nonce, role, status, expires_at
+         ) SELECT gen_random_uuid(), form_id, 'link', repeat('a', 43), 'viewer', 'revoked', now()
+           FROM form_members",
+        "UPDATE form_members SET link_nonce = repeat('a', 43), accept_tag = repeat('b', 43)",
+        "UPDATE forms SET blocked_at = now()",
+        "INSERT INTO admin_audit_events (id, actor_user_id, action, result)
+         SELECT gen_random_uuid(), id, 'form_unblocked', 'succeeded' FROM users",
+    ];
+    for used in uses {
+        let (mut connection, schema_name) = schema_through_0036().await;
+        let owner_id = insert_email_user(&mut connection).await;
+        insert_owned_form(&mut connection, owner_id).await;
+        MIGRATOR
+            .run_direct(None, &mut connection, false)
+            .await
+            .unwrap();
+        sqlx::query(used).execute(&mut connection).await.unwrap();
+        let shape = schema_shape(&mut connection, &schema_name).await;
+
+        let error = sqlx::raw_sql(reverse_script())
+            .execute(&mut connection)
+            .await
+            .expect_err(used);
+        assert_database_error_code(error, "P0001");
+        connection.execute("ROLLBACK").await.unwrap();
+
+        assert_eq!(schema_shape(&mut connection, &schema_name).await, shape);
+        drop_schema(&mut connection, &schema_name).await;
+    }
+}

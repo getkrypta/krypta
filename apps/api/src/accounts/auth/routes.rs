@@ -115,6 +115,14 @@ async fn password_wrapper(db: &sqlx::PgPool, user_id: Uuid) -> Result<String, Ap
     .ok_or(ApiError::Unauthorized)
 }
 
+/// The address of an account whose caller cannot do without one.
+///
+/// A private account has none, so `None` is an ordinary row and not a fault: it
+/// is refused like any other request that does not apply to the account.
+pub(super) fn required_email(email: Option<String>) -> Result<String, ApiError> {
+    email.ok_or_else(|| ApiError::BadRequest("Invalid request".into()))
+}
+
 pub async fn register(
     State(mut state): State<AppState>,
     ClientIp(client_ip): ClientIp,
@@ -709,7 +717,11 @@ pub async fn reauthenticate(
     .map_err(|error| ApiError::Internal(error.into()))?
     .ok_or(ApiError::Unauthorized)?;
 
-    let valid = password::verify_auth_verifier(&body.verifier, &row.password_hash)
+    let Some(password_hash) = row.password_hash else {
+        password::spend_verification_cost(&body.verifier);
+        return Err(ApiError::Unauthorized);
+    };
+    let valid = password::verify_auth_verifier(&body.verifier, &password_hash)
         .map_err(ApiError::Internal)?;
     if !valid {
         return Err(ApiError::Unauthorized);
@@ -785,16 +797,17 @@ pub async fn login(
     // measurably faster and tells anyone probing which addresses have
     // accounts: the oracle registration's decoy, recovery's decoy and
     // discoverable passkey login each exist to close.
-    let Some(row) = row else {
+    // An account with no password hash takes the same path.
+    let Some((row, password_hash)) = row.and_then(|row| {
+        let password_hash = row.get::<Option<String>, _>("password_hash")?;
+        Some((row, password_hash))
+    }) else {
         password::spend_verification_cost(&body.verifier);
         return Err(ApiError::Unauthorized);
     };
 
-    let valid = password::verify_auth_verifier(
-        &body.verifier,
-        row.get::<String, _>("password_hash").as_str(),
-    )
-    .map_err(ApiError::Internal)?;
+    let valid = password::verify_auth_verifier(&body.verifier, &password_hash)
+        .map_err(ApiError::Internal)?;
     if !valid {
         return Err(ApiError::Unauthorized);
     }
@@ -982,9 +995,10 @@ pub async fn totp_setup(
         ));
     }
 
+    let email = required_email(row.email)?;
     let secret = totp::generate_secret();
-    let uri = totp::provisioning_uri(&secret, &row.email).map_err(ApiError::Internal)?;
-    let qr = totp::provisioning_qr(&secret, &row.email).map_err(ApiError::Internal)?;
+    let uri = totp::provisioning_uri(&secret, &email).map_err(ApiError::Internal)?;
+    let qr = totp::provisioning_qr(&secret, &email).map_err(ApiError::Internal)?;
 
     sqlx::query!(
         "UPDATE users SET totp_secret = $1 WHERE id = $2",
@@ -1044,17 +1058,12 @@ pub async fn totp_enable(
     let Some(secret) = row.totp_secret else {
         return Err(ApiError::BadRequest("Start setup first".into()));
     };
+    let email = required_email(row.email)?;
 
     check_totp_attempt_rate_limit(&mut state, user.user_id).await?;
-    let ok = totp::verify_code(
-        &mut state.redis,
-        user.user_id,
-        &secret,
-        &row.email,
-        &body.code,
-    )
-    .await
-    .map_err(ApiError::Internal)?;
+    let ok = totp::verify_code(&mut state.redis, user.user_id, &secret, &email, &body.code)
+        .await
+        .map_err(ApiError::Internal)?;
     if !ok {
         return Err(ApiError::BadRequest("That code is not valid".into()));
     }
@@ -1126,8 +1135,9 @@ pub async fn totp_disable(
         )));
     };
 
-    let ok =
-        verify_totp_or_recovery(&mut state, user.user_id, &secret, &row.email, &body.code).await?;
+    let email = required_email(row.email)?;
+
+    let ok = verify_totp_or_recovery(&mut state, user.user_id, &secret, &email, &body.code).await?;
     if !ok {
         return Err(ApiError::BadRequest("That code is not valid".into()));
     }
@@ -1206,12 +1216,15 @@ pub async fn totp_verify(
     let Some(secret) = row.get::<Option<Vec<u8>>, _>("totp_secret") else {
         return Err(ApiError::Unauthorized);
     };
+    let Some(email) = row.get::<Option<String>, _>("email") else {
+        return Err(ApiError::Unauthorized);
+    };
 
     let ok = verify_totp_or_recovery(
         &mut state,
         pending_login.user_id,
         &secret,
-        row.get::<String, _>("email").as_str(),
+        &email,
         &body.code,
     )
     .await?;

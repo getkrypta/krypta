@@ -262,6 +262,11 @@ pub async fn recover_verify(
     .map_err(|error| ApiError::Internal(error.into()))?
     .ok_or(ApiError::Unauthorized)?;
 
+    // Recovery replaces a password, so an account with no address, and
+    // therefore none, has nothing to recover here.
+    let Some(email) = account.get::<Option<String>, _>("email") else {
+        return Err(ApiError::Unauthorized);
+    };
     if account.get::<bool, _>("totp_enabled") {
         let Some(secret) = account.get::<Option<Vec<u8>>, _>("totp_secret") else {
             return Err(ApiError::Unauthorized);
@@ -273,14 +278,7 @@ pub async fn recover_verify(
         // SET NX here too and an observed code is dead for the rest of its 30
         // seconds. A TOTP recovery code is accepted as well, which is the case
         // where the phone is gone along with the password.
-        let ok = verify_totp_or_recovery(
-            &mut state,
-            user_id,
-            &secret,
-            account.get::<String, _>("email").as_str(),
-            code,
-        )
-        .await?;
+        let ok = verify_totp_or_recovery(&mut state, user_id, &secret, &email, code).await?;
         if !ok {
             return Err(ApiError::Unauthorized);
         }
