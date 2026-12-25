@@ -218,13 +218,17 @@ pub async fn update(
     })
 }
 
-async fn ensure_usage_row(
+/// Gives the account its usage row, which stays as long as the account does.
+/// Having one is also what keeps a private account from ever counting as unused
+/// (`accounts/deletion.rs`), so joining a form and adding a passkey call this
+/// too. Dated to the day, since a passkey is often added at signup.
+pub async fn ensure_usage_row(
     transaction: &mut Transaction<'_, Postgres>,
     user_id: Uuid,
 ) -> Result<(), ApiError> {
     sqlx::query!(
-        "INSERT INTO account_usage (user_id)
-         VALUES ($1)
+        "INSERT INTO account_usage (user_id, updated_at)
+         VALUES ($1, date_trunc('day', now(), 'UTC'))
          ON CONFLICT (user_id) DO NOTHING",
         user_id,
     )

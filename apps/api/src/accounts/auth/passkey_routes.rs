@@ -265,6 +265,8 @@ pub async fn register_finish(
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
 
+    crate::accounts::admin::settings::ensure_usage_row(&mut tx, user.user_id).await?;
+
     tx.commit()
         .await
         .map_err(|error| ApiError::Internal(error.into()))?;

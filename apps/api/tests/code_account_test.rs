@@ -996,6 +996,17 @@ async fn a_passkey_signs_in_and_replaces_a_lost_code() {
     .await
     .unwrap();
     assert_eq!((id.get_version_num(), midnight, used), (4, true, false));
+    // What keeps the account from being deleted as unused once the
+    // passkey is removed.
+    let used: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM account_usage WHERE user_id = $1
+                        AND updated_at = date_trunc('day', updated_at, 'UTC'))",
+    )
+    .bind(account.id)
+    .fetch_one(&suite.db)
+    .await
+    .unwrap();
+    assert!(used);
 
     // From here on the code is lost: only the passkey is used.
     let client = client();

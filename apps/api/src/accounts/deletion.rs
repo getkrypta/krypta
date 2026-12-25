@@ -134,9 +134,12 @@ async fn resume_deletions(state: &AppState) -> Result<(), sqlx::Error> {
 const SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 const SWEEP_BATCH: i64 = 200;
 
-/// A private account nobody has used in 90 days: no form of its own or shared
-/// with it, no passkey, and nothing paid or being paid. Email accounts never
-/// match. A suspended one is left for the admin who suspended it.
+/// A private account that was made at least 90 days ago and never used: no form
+/// of its own or shared with it, no passkey, and nothing paid or being paid,
+/// now or before. The usage row is the "before": it outlives the form or the
+/// passkey it was made for, so taking the last one away does not get an account
+/// deleted within the hour. Email accounts never match. A suspended one is left
+/// for the admin who suspended it.
 macro_rules! unused_private_account {
     () => {
         "code_hash IS NOT NULL
@@ -149,6 +152,7 @@ macro_rules! unused_private_account {
          AND NOT instance_admin
          AND suspended_at IS NULL
          AND deletion_started_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM account_usage WHERE user_id = users.id)
          AND NOT EXISTS (SELECT 1 FROM form_members WHERE user_id = users.id)
          AND NOT EXISTS (SELECT 1 FROM passkey_credentials WHERE user_id = users.id)
          AND NOT EXISTS (SELECT 1 FROM subscriptions WHERE user_id = users.id)
@@ -318,6 +322,13 @@ mod tests {
             .execute(&db)
             .await
             .unwrap();
+        // Its last form or passkey is gone, and the usage row is what is left.
+        let emptied = private_account(&db, 91).await;
+        let mut using = db.begin().await.unwrap();
+        crate::accounts::admin::settings::ensure_usage_row(&mut using, emptied)
+            .await
+            .unwrap();
+        using.commit().await.unwrap();
         let suspended = private_account(&db, 91).await;
         sqlx::query("UPDATE users SET suspended_at = now() WHERE id = $1")
             .bind(suspended)
@@ -346,6 +357,7 @@ mod tests {
             (with_passkey, "has a passkey"),
             (paid_once, "paid once"),
             (paying, "is paying now"),
+            (emptied, "was used before"),
             (suspended, "is suspended"),
             (email_account, "is an email account"),
         ] {
@@ -360,6 +372,7 @@ mod tests {
             with_passkey,
             paid_once,
             paying,
+            emptied,
             suspended,
             email_account,
         ] {

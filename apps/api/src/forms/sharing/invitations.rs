@@ -270,7 +270,7 @@ pub(super) async fn lock_accepting_account(
     transaction: &mut Transaction<'_, Postgres>,
     user_id: Uuid,
 ) -> Result<AcceptingAccount, ApiError> {
-    sqlx::query_as!(
+    let account = sqlx::query_as!(
         AcceptingAccount,
         "SELECT sharing_key_version FROM users
          WHERE id = $1 AND suspended_at IS NULL AND deletion_started_at IS NULL
@@ -280,7 +280,10 @@ pub(super) async fn lock_accepting_account(
     .fetch_optional(&mut **transaction)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?
-    .ok_or(ApiError::Unauthorized)
+    .ok_or(ApiError::Unauthorized)?;
+    // Being on a form is a use of the account, even after it is taken off it.
+    crate::accounts::admin::settings::ensure_usage_row(transaction, user_id).await?;
+    Ok(account)
 }
 
 pub async fn recipient_key(

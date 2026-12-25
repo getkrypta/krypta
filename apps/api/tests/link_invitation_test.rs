@@ -397,6 +397,17 @@ async fn two_private_accounts_share_a_form_by_link_once_the_owner_confirms() {
         accepted,
         json!({ "form_id": form_id, "membership_state": "awaiting_keys" })
     );
+    // What keeps the account from being deleted as unused once the
+    // owner removes them.
+    let used: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM account_usage WHERE user_id = $1
+                        AND updated_at = date_trunc('day', updated_at, 'UTC'))",
+    )
+    .bind(guest.id)
+    .fetch_one(&suite.db)
+    .await
+    .unwrap();
+    assert!(used);
     assert!(!suite.opens_form(&guest, form_id).await);
 
     let items = suite.waiting(&owner).await;

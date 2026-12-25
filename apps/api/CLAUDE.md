@@ -941,7 +941,8 @@ a form whose owner is being deleted, so only an acceptance or transfer already
 under way can cause the second.
 
 `delete_unused_accounts` in `accounts/deletion.rs` removes private accounts
-older than 90 days with no form, shared form, passkey or payment, every hour.
+older than 90 days that never had a form, shared form, passkey or payment, every hour.
+An `account_usage` row is the record of having had one, and is never removed.
 It locks each candidate and asks the same question again in the statement that
 deletes, so an account making its first form at that moment is kept. A new
 way of using an account has to join that question
