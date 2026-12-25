@@ -335,6 +335,84 @@ async fn a_blocked_form_is_refused_everywhere_and_unblocking_restores_it() {
     assert_all_served(&base, &form).await;
 }
 
+/// The creator's browser chooses a form's id, so a deleted one must not come
+/// back: its owner could undo a block by making the form again behind the same
+/// link, and anyone who had the link could put a form of their own there.
+#[tokio::test]
+async fn a_deleted_forms_id_cannot_be_used_again() {
+    let base = common::base_url();
+    let admin = admin(&base).await;
+    let form = form_with_response(&base).await;
+    assert_eq!(
+        takedown(&base, &admin.0.client, form.id, "block")
+            .await
+            .status(),
+        200
+    );
+    let deleted = form
+        .owner
+        .client
+        .delete(format!("{base}/api/v1/forms/{}", form.id))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(deleted.status(), 200);
+
+    let someone_else = account(&base).await;
+    for client in [&form.owner.client, &someone_else.client] {
+        let again = client
+            .post(format!("{base}/api/v1/forms"))
+            .json(&json!({
+                "id": form.id,
+                "title_ciphertext": "title",
+                "schema_ciphertext": "schema",
+                "form_public_key": "public-key",
+                "wrapped_form_data_key": "data-key",
+                "wrapped_form_private_key": "private-key",
+            }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(again.status(), 400);
+    }
+    let (status, _) = json_of(public_fetch(&base, &Client::new(), form.id).await).await;
+    assert_eq!(status, 404);
+}
+
+/// The two at once: the insert waits for the deletion and then still sees it.
+#[tokio::test]
+async fn an_insert_that_raced_the_deletion_is_refused_too() {
+    let base = common::base_url();
+    let db = test_db().await;
+    let form = form_with_response(&base).await;
+    let mut deletion = db.begin().await.unwrap();
+    sqlx::query("DELETE FROM forms WHERE id = $1")
+        .bind(form.id)
+        .execute(&mut *deletion)
+        .await
+        .unwrap();
+    let insert = tokio::spawn({
+        let db = db.clone();
+        async move {
+            sqlx::query(
+                "INSERT INTO forms (id, title_ciphertext, schema_ciphertext, form_public_key)
+                 VALUES ($1, 't', 's', 'k')",
+            )
+            .bind(form.id)
+            .execute(&db)
+            .await
+        }
+    });
+    wait_for_blocked_statement(&db).await;
+    deletion.commit().await.unwrap();
+    let refused = insert.await.unwrap().unwrap_err();
+    assert!(
+        refused
+            .as_database_error()
+            .is_some_and(|error| error.is_unique_violation())
+    );
+}
+
 #[tokio::test]
 async fn blocking_again_keeps_the_time_of_the_first_block() {
     let base = common::base_url();

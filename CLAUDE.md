@@ -328,8 +328,10 @@ Six things to preserve:
   database could swap the two columns, have the owner's browser take the data
   key for the private key, sign an approval tag with it and be handed the form.
   Three rules. The browser or the CLI chooses the form id, because it must be
-  known before the keys are wrapped; the API only checks that it is a v4 UUID
-  that is not taken. The old shape is refused as `KeyMismatch`, with no
+  known before the keys are wrapped; the API checks that it is a v4 UUID, and
+  the database refuses one that any form has ever had (migration `0038` keeps a
+  hash of each deleted form's id), or deleting a blocked form and making it
+  again would undo the block behind the same link. The old shape is refused as `KeyMismatch`, with no
   fallback and no new `key_scheme`, for the reason given in the bullet above.
   And a form made before this does not open: it has to be made again, and the
   dashboard offers to delete it.

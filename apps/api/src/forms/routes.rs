@@ -212,7 +212,8 @@ pub async fn create_form(
         sqlx::Error::Database(db_err) if db_err.is_check_violation() => {
             ApiError::BadRequest("invalid form settings".to_string())
         }
-        // The id is taken. A client that draws it at random never gets here.
+        // The id is taken, or was once (migration 0038). A client that draws it
+        // at random never gets here.
         sqlx::Error::Database(db_err) if db_err.is_unique_violation() => {
             ApiError::BadRequest("Invalid request".to_string())
         }
