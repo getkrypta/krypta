@@ -502,15 +502,36 @@ duplicate. `billing::quota::subscription_is_live` is that one predicate.
 the row it reads is written only by the webhook. Every session opened before
 the first `checkout.session.completed` used to pass it, so two clicks could
 sell two subscriptions. `pending_checkouts` (migration `0030`) holds the one
-session an account may have open: checkout locks that row, expires the
-recorded session if it is still open, answers `checkout_in_progress` if it
-has already been paid, and records the new one; the webhook deletes the row
-when that same session completes. The lock is on this row and not on `users`
-on purpose: `submit_response` locks the owner's `users` row, and a public
-form must never wait on a call to Stripe (see the rule below). The Stripe calls on this path
-cannot run in the suites, which make no outbound requests; the decision is a
-pure function with a unit test, and the claim's release is covered through
-the webhook.
+session an account may have open. Checkout expires the recorded session if it
+is still open, answers `checkout_in_progress` if it has already been paid, and
+records the new one; the webhook deletes the row when that same session
+completes.
+
+**No connection and no lock is held while Stripe is asked for anything.** What
+a held lock would do, a claim does: `claim_checkout` writes `claim:<uuid>`
+into the row and commits, Stripe creates the session, and the session is
+recorded, and its address returned, only while that claim is still there. So
+anyone who removes or replaces the claim has stopped that checkout: a newer
+checkout, a deletion or a conversion. A session whose claim is gone was never
+seen by anybody, so nobody can pay it. Four things to keep:
+
+- **A session's address leaves the server only after the claim check.**
+- **`claim_checkout` locks the `users` row `FOR SHARE` and refuses an account
+  whose deletion has started.** `close_open_checkout` runs again after the
+  deletion's barrier, so no claim can appear behind it. The lock is held for
+  local statements only, because `submit_response` locks the same row and a
+  public form must never wait on Stripe.
+- **It asks for a live subscription again under that lock**, since a completed
+  checkout removes its own row and leaves nothing to conflict with.
+- **`checkout.session.completed` for an account that is gone or being deleted
+  cancels the subscription at Stripe** (`cancel_orphaned_subscription`), after
+  rolling its transaction back. If that fails, the webhook fails, and Stripe
+  delivers it again. It does not refund: the log line names the subscription
+  for the operator.
+
+`billing/checkout_tests.rs` runs these races against a stand-in for Stripe on
+localhost, reached through the client's own `url` setting. The suites in
+`tests/` still make no outbound requests.
 
 **Closed forms are bounded by size and rate, not by count.** `max_forms` (below)
 counts open forms only, and a form can be created already closed, so on its
@@ -709,6 +730,8 @@ has one definition. `past_due` counts as live on purpose. The check applies
 only where this instance bills: a row left from an earlier Stripe
 configuration must not make an account undeletable forever. The account
 holder cancels from the billing portal; no admin path cancels on their behalf.
+The one cancellation the API makes is for a payment that lands once the
+deletion has begun, when nobody is left who could sign in and do it.
 
 ## How `src` is laid out: accounts, products, and the shared plumbing
 

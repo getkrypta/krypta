@@ -81,6 +81,7 @@ async-stripe-checkout = { version = "=1.0.0-rc.8", default-features = false, fea
 ] }
 async-stripe-billing = { version = "=1.0.0-rc.8", default-features = false, features = [
     "billing_portal_session",
+    "subscription",
     "deserialize",
 ] }
 # Named directly so the webhook handlers can name the types Stripe hands back

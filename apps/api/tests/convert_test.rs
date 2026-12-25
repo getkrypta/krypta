@@ -400,6 +400,14 @@ async fn a_converted_account_keeps_its_forms_and_loses_its_address() {
             id,
         )
         .await;
+    // A checkout still waiting for Stripe, which converting has to stop.
+    suite
+        .run(
+            "INSERT INTO pending_checkouts (user_id, stripe_session_id)
+             VALUES ($1, 'claim:waiting')",
+            id,
+        )
+        .await;
     let token = common::latest_invitation_token_for(&email).await;
     let body = json!({ "token": token });
     data(
@@ -461,7 +469,8 @@ async fn a_converted_account_keeps_its_forms_and_loses_its_address() {
         "SELECT email_verified_at IS NULL AND password_hash IS NULL, language,
                 created_at = date_trunc('day', created_at, 'UTC'),
                 sharing_key_created_at = date_trunc('day', sharing_key_created_at, 'UTC'),
-                (SELECT count(*) FROM subscriptions WHERE user_id = users.id),
+                (SELECT count(*) FROM subscriptions WHERE user_id = users.id)
+                    + (SELECT count(*) FROM pending_checkouts WHERE user_id = users.id),
                 (SELECT count(*) FROM vault_recovery_codes WHERE user_id = users.id),
                 (SELECT count(*) FROM form_invitations WHERE form_id = $2),
                 (SELECT count(*) FROM form_members WHERE user_id = users.id

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE pending_checkouts SET stripe_session_id = $3, updated_at = now()\n         WHERE user_id = $1 AND stripe_session_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "efca18f8463b1d9a54bb01432848f873a85eb3e73f4f637e814757ecbe14a3a8"
+}

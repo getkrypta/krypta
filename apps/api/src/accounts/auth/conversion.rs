@@ -405,9 +405,13 @@ pub async fn convert(
             .await
             .map_err(internal)?;
         // Only the one that was closed: another tab may have opened a new one.
+        // One still waiting for Stripe has a claim here instead, and removing
+        // it stops the session being handed out.
         sqlx::query!(
             "DELETE FROM pending_checkouts
-             WHERE user_id = $1 AND stripe_session_id IS NOT DISTINCT FROM $2",
+             WHERE user_id = $1
+               AND (stripe_session_id IS NOT DISTINCT FROM $2
+                    OR stripe_session_id LIKE 'claim:%')",
             user_id,
             closed_checkout,
         )

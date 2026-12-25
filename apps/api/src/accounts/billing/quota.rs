@@ -50,7 +50,12 @@ pub async fn open_form_count(
 /// checkout, and it must not be left charging behind a deleted account. The
 /// one definition both of those decisions use.
 pub fn subscription_is_live(plan_id: &str, status: &str) -> bool {
-    plan_id != "free" && !matches!(status, "canceled" | "incomplete_expired")
+    plan_id != "free" && !subscription_has_ended(status)
+}
+
+/// The two statuses Stripe never moves a subscription out of.
+pub fn subscription_has_ended(status: &str) -> bool {
+    matches!(status, "canceled" | "incomplete_expired")
 }
 
 pub async fn has_live_subscription(

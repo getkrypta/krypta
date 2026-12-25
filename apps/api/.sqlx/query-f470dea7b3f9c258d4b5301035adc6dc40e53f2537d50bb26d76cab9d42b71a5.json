@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO pending_checkouts (user_id, stripe_session_id) VALUES ($1, $2)\n         ON CONFLICT (user_id) DO UPDATE SET stripe_session_id = $2, updated_at = now()\n         WHERE pending_checkouts.stripe_session_id IS NOT DISTINCT FROM $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f470dea7b3f9c258d4b5301035adc6dc40e53f2537d50bb26d76cab9d42b71a5"
+}
