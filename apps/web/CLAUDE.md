@@ -676,3 +676,21 @@ Five things a future edit would break by accident:
   `discardDraft` there.
 - **Members are never asked.** The dashboard reaches the header image and
   uploads with its session, which passes the gate on its own.
+
+## Invitations by link
+
+`lib/link-invitations.ts` makes and accepts them, `lib/provisioning.ts` decides
+who gets keys, and `components/sharing/link-member-requests.tsx` asks the owner.
+
+- **The secret waits in memory only** (`lib/pending-link-invitation.ts`), never
+  in session storage. An emailed invitation can store what it does because its
+  token becomes a cookie; here it would be the secret itself. Signing in,
+  signing up and unlocking must therefore stay client-side navigations. A
+  reload loses the link and the person opens it again.
+- **`provisionPendingMembers` never seals to a link member.** Either
+  `link_nonce` or `accept_tag` is enough to put a member on that path, even
+  beside a valid approval tag. Only `giveLinkMemberAccess` seals, from the item
+  the owner was asked about, after checking the tag again. Do not have it fetch
+  the list afresh: the key the owner said yes to has to be the key sealed to.
+- **`lib/link-invitations.test.ts` runs against the real core**, because a
+  mocked check would pass with its arguments in the wrong order.
