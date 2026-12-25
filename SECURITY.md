@@ -26,7 +26,7 @@ It does not yield nothing. The metadata under "What the server can see" is
 readable, and it includes the email address of each account that has one and
 which account owns which form. An operator holding a form's link can look up
 the owner's address, and can be ordered to. A private account has no address
-to look up; its owner is a random account id.
+to look up, only an account id.
 
 The key a respondent's answers are sealed to is committed to inside the
 encrypted form, which only the key in the link opens, and the link itself
@@ -155,8 +155,9 @@ to function at all, and pretending otherwise would be dishonest:
   markers kept for 90 days, and therefore whether a login attempt comes from
   one of them.
 - Which account owns each form, and so the email address of its owner, if the
-  account has one. For a private account the server holds a random id and the
-  day the account was created.
+  account has one. For a private account the server holds an id and the day the
+  account was created. The id is random, unless the account began with an
+  address: then it shows when it was first made.
 - That an account exists for an address, and when it was created. The API never
   confirms this to an unauthenticated caller: registering an address that
   already exists returns the same response as a fresh signup, and only the
@@ -214,8 +215,10 @@ owner of a form to hand over its keys.
 
 What it cannot remove:
 
-- Copies made before: database backups until they expire (14 days by default),
-  and what the database keeps on disk until it is overwritten.
+- Copies made before: database backups until they are deleted (the backup
+  script keeps local copies 14 days by default, and copies in a bucket for as
+  long as the bucket is set to), and what the database keeps on disk until it
+  is overwritten.
 - What others hold: the mail provider's records, Stripe's if the account ever
   paid, and anyone who already saw the address as a collaborator.
 - The ids of the account, its passkeys and its form memberships, which show
