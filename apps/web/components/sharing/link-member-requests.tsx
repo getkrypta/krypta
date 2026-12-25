@@ -90,11 +90,8 @@ export function LinkMemberRequests({
             >
               <div className="min-w-0">
                 {title ? (
-                  <p
-                    dir="auto"
-                    className="truncate text-start text-xs text-muted-foreground"
-                  >
-                    {title}
+                  <p className="truncate text-xs text-muted-foreground">
+                    <bdi>{title}</bdi>
                   </p>
                 ) : null}
                 <p className="text-sm font-medium wrap-anywhere">
