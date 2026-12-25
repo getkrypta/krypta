@@ -55,7 +55,12 @@ export async function leftoverEnglish(
   })
   return texts
     .map((text) => {
-      const plain = text.replace(/\S+@\S+/g, "").replace(ALLOWED, "")
+      const plain = text
+        .replace(/\S+@\S+/g, "")
+        // A private account is named by the end of its id, and eight random
+        // hex digits can hold three letters in a row.
+        .replace(/\b[0-9a-f]{8}\b/g, "")
+        .replace(ALLOWED, "")
       return also ? plain.replace(also, "") : plain
     })
     .flatMap((text) => text.match(/[A-Za-z]{3,}[A-Za-z' ]*/g) ?? [])
