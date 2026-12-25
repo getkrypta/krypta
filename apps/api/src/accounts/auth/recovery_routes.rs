@@ -122,7 +122,6 @@ pub async fn recover_start(
 
     let code = crate::accounts::email_verify::generate_code();
     let record = recovery::PendingRecovery {
-        email: email.clone(),
         user_id,
         code_hash: crate::accounts::email_verify::hash_code(&code),
         attempts: 0,
@@ -539,6 +538,17 @@ pub async fn regenerate_recovery_code(
         .begin()
         .await
         .map_err(|error| ApiError::Internal(error.into()))?;
+
+    // Locked first, so a conversion to a private account, which removes both
+    // rows changed below, is either finished or waits.
+    sqlx::query_scalar!(
+        "SELECT id FROM users WHERE id = $1 AND code_hash IS NULL FOR UPDATE",
+        user.user_id,
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?
+    .ok_or(ApiError::Unauthorized)?;
 
     update_wrapper(
         &mut tx,

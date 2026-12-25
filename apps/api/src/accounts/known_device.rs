@@ -91,7 +91,7 @@ pub async fn remember(
     let _: () = redis.sadd(&index, &key).await?;
     let _: () = redis.expire(&index, LIFETIME_SECS as i64).await?;
 
-    Ok(jar.add(marker_cookie(marker)))
+    Ok(jar.add(marker_cookie(marker, LIFETIME_SECS as i64)))
 }
 
 /// Forgets every browser known to `user_id`, so none keeps a budget of its
@@ -104,6 +104,12 @@ pub async fn forget_all(redis: &mut ConnectionManager, user_id: Uuid) -> anyhow:
     }
     let _: () = redis.del(&index).await?;
     Ok(())
+}
+
+/// Takes the marker off this browser. The cookie would otherwise go on tying
+/// it to an account that no longer has an address to sign in with.
+pub fn unmark_browser(jar: CookieJar) -> CookieJar {
+    jar.add(marker_cookie(String::new(), 0))
 }
 
 fn new_marker() -> String {
@@ -123,13 +129,13 @@ fn user_markers_key(user_id: Uuid) -> String {
     format!("user_known_devices:{user_id}")
 }
 
-fn marker_cookie(marker: String) -> Cookie<'static> {
+fn marker_cookie(marker: String, max_age_secs: i64) -> Cookie<'static> {
     Cookie::build((COOKIE_NAME, marker))
         .path("/")
         .http_only(true)
         .secure(true)
         .same_site(SameSite::Lax)
-        .max_age(time::Duration::seconds(LIFETIME_SECS as i64))
+        .max_age(time::Duration::seconds(max_age_secs))
         .build()
 }
 

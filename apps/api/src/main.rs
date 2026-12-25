@@ -491,7 +491,8 @@ async fn main() -> anyhow::Result<()> {
     let app = app
         .merge(accounts::auth::code_routes::router())
         .merge(accounts::auth::passkey_routes::reauthentication_router())
-        .merge(accounts::deletion::router());
+        .merge(accounts::deletion::router())
+        .merge(forms::conversion::router());
 
     // Merged in only when Stripe is configured, so a self-hosted instance
     // with no billing settings has no billing routes at all rather than

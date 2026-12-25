@@ -81,6 +81,11 @@ macro_rules! unused_private_account {
     () => {
         "code_hash IS NOT NULL
          AND created_at <= now() - interval '90 days'
+         AND NOT EXISTS (
+             SELECT 1 FROM account_key_wrappers
+             WHERE user_id = users.id AND method = 'account_code'
+               AND created_at > now() - interval '90 days'
+         )
          AND NOT instance_admin
          AND suspended_at IS NULL
          AND deletion_started_at IS NULL
@@ -300,6 +305,33 @@ mod tests {
         ] {
             remove(&db, kept).await;
         }
+    }
+
+    /// Conversion keeps the day the account was first made, so its age alone
+    /// would have it swept within the hour.
+    #[tokio::test]
+    async fn a_converted_account_has_ninety_days_from_its_conversion() {
+        let db = crate::test_db::pool().await;
+        let just_converted = private_account(&db, 400).await;
+        let converted_long_ago = private_account(&db, 400).await;
+        for (user_id, days) in [(just_converted, 0), (converted_long_ago, 91)] {
+            sqlx::query(
+                "INSERT INTO account_key_wrappers
+                    (id, user_id, method, wrapped_account_key, created_at)
+                 VALUES ($1, $2, 'account_code', 'wrapped',
+                         date_trunc('day', now(), 'UTC') - make_interval(days => $3))",
+            )
+            .bind(Uuid::new_v4())
+            .bind(user_id)
+            .bind(days)
+            .execute(&db)
+            .await
+            .unwrap();
+        }
+        let deleted = delete_unused_accounts(&db).await.unwrap();
+        assert!(!deleted.contains(&just_converted));
+        assert!(deleted.contains(&converted_long_ago));
+        remove(&db, just_converted).await;
     }
 
     #[tokio::test]

@@ -242,22 +242,24 @@ async fn mark_account_deletion_started(
     Ok(())
 }
 
-async fn move_bootstrap_claim_if_needed(
+/// Hands the claim on the first admin's place to another admin, if this
+/// account holds it. False when it does and there is nobody to take it.
+pub async fn move_bootstrap_claim(
     transaction: &mut Transaction<'_, Postgres>,
-    deleted_user_id: Uuid,
-) -> Result<(), ApiError> {
+    leaving_user_id: Uuid,
+) -> Result<bool, ApiError> {
     let claimed = sqlx::query_scalar::<_, Uuid>(
         "SELECT claimed_user_id
          FROM instance_bootstrap
          WHERE id = TRUE AND claimed_user_id = $1
          FOR UPDATE",
     )
-    .bind(deleted_user_id)
+    .bind(leaving_user_id)
     .fetch_optional(&mut **transaction)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
     if claimed.is_none() {
-        return Ok(());
+        return Ok(true);
     }
 
     let replacement_admin = sqlx::query_scalar::<_, Uuid>(
@@ -268,10 +270,13 @@ async fn move_bootstrap_claim_if_needed(
          ORDER BY created_at, id
          LIMIT 1",
     )
-    .bind(deleted_user_id)
+    .bind(leaving_user_id)
     .fetch_optional(&mut **transaction)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
+    let Some(replacement_admin) = replacement_admin else {
+        return Ok(false);
+    };
 
     sqlx::query(
         "UPDATE instance_bootstrap
@@ -282,7 +287,7 @@ async fn move_bootstrap_claim_if_needed(
     .execute(&mut **transaction)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
-    Ok(())
+    Ok(true)
 }
 
 pub async fn suspend_account(
@@ -710,7 +715,16 @@ pub async fn run_account_deletion(
         return Err(ApiError::Conflict);
     }
 
-    move_bootstrap_claim_if_needed(&mut transaction, target_user_id).await?;
+    if !move_bootstrap_claim(&mut transaction, target_user_id).await? {
+        // The instance has no admin left, so its first place is open again.
+        sqlx::query!(
+            "UPDATE instance_bootstrap SET claimed_user_id = NULL, claimed_at = NULL
+             WHERE id = TRUE",
+        )
+        .execute(&mut *transaction)
+        .await
+        .map_err(|error| ApiError::Internal(error.into()))?;
+    }
 
     sqlx::query(
         "DELETE FROM form_invitations

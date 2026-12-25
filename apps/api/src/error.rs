@@ -140,6 +140,18 @@ pub enum ApiError {
     /// Two-factor is on, and this session was never asked for a code.
     #[error("second factor required")]
     SecondFactorRequired,
+    /// The code mailed for a conversion was wrong, spent or expired, or was
+    /// asked for by another session. Not `Unauthorized`: the caller is signed
+    /// in, and must be able to tell this from having lost their session.
+    #[error("email code rejected")]
+    EmailCodeRejected,
+    /// An instance admin needs an address, so the account cannot become a
+    /// private one.
+    #[error("admin account")]
+    AdminAccount,
+    /// The account joined a form whose owner has not handed over the keys yet.
+    #[error("membership awaiting keys")]
+    MembershipAwaitingKeys,
     /// The last instance admin tried to delete themself.
     #[error("last admin")]
     LastAdmin,
@@ -228,6 +240,21 @@ impl IntoResponse for ApiError {
                 StatusCode::FORBIDDEN,
                 "second_factor_required",
                 "Sign in again with your authentication code first".to_string(),
+            ),
+            ApiError::EmailCodeRejected => (
+                StatusCode::BAD_REQUEST,
+                "email_code_rejected",
+                "That code is wrong or has expired".to_string(),
+            ),
+            ApiError::AdminAccount => (
+                StatusCode::CONFLICT,
+                "admin_account",
+                "An instance admin needs an email address".to_string(),
+            ),
+            ApiError::MembershipAwaitingKeys => (
+                StatusCode::CONFLICT,
+                "membership_awaiting_keys",
+                "Finish joining or leave the form that is waiting for its owner first".to_string(),
             ),
             ApiError::LastAdmin => (
                 StatusCode::CONFLICT,

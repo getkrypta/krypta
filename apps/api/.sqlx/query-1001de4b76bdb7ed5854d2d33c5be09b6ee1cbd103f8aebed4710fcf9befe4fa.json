@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT form_id FROM form_members\n         WHERE form_id = ANY($1) AND user_id = $2 AND role = 'owner'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "form_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "form_members",
+            "name": "form_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1001de4b76bdb7ed5854d2d33c5be09b6ee1cbd103f8aebed4710fcf9befe4fa"
+}

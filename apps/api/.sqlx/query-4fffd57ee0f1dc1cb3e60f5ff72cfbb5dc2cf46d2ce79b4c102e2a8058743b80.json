@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT form_id AS \"form_id!\" FROM form_members WHERE user_id = $1\n           UNION\n           SELECT form_id FROM form_invitations\n           WHERE kind = 'email'\n             AND (recipient_user_id = $1\n                  OR invited_email = (SELECT email FROM users WHERE id = $1))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "form_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4fffd57ee0f1dc1cb3e60f5ff72cfbb5dc2cf46d2ce79b4c102e2a8058743b80"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM form_invitations\n         WHERE form_id = ANY($1) AND kind = 'email'\n           AND (recipient_user_id = $2\n                OR invited_email = (SELECT email FROM users WHERE id = $2))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "845715e8d5c566404918e910e890d00aad3a83420244710eac4059feba5ef153"
+}

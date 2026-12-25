@@ -221,7 +221,10 @@ async fn check_limit(
 /// Email invitations are for email accounts. One sent by a private account
 /// would store a real person's address beside its form, and looking an address
 /// up is only of use for sending one.
-async fn require_email_account(db: &PgPool, user_id: Uuid) -> Result<(), ApiError> {
+async fn require_email_account(
+    db: impl sqlx::PgExecutor<'_>,
+    user_id: Uuid,
+) -> Result<(), ApiError> {
     let private = sqlx::query_scalar!(
         r#"SELECT code_hash IS NOT NULL AS "private!" FROM users WHERE id = $1"#,
         user_id,
@@ -403,6 +406,9 @@ async fn send_invitation(
         .await
         .map_err(|error| ApiError::Internal(error.into()))?;
     lock_and_require_owner(&mut transaction, form_id, owner_id).await?;
+    // Again under the form's lock: the owner may have become a private
+    // account since, and that deleted the invitations of this form.
+    require_email_account(&mut *transaction, owner_id).await?;
 
     if let Some(invitation_id) = requested_invitation_id {
         let requested = sqlx::query!(
@@ -493,9 +499,11 @@ async fn send_invitation(
         return Err(ApiError::Conflict);
     }
 
+    // Locked, so an account turning private either waits and then removes this
+    // invitation, or has already given up the address.
     let recipient = sqlx::query!(
         "SELECT id, sharing_public_key, sharing_key_version
-         FROM users WHERE email = $1",
+         FROM users WHERE email = $1 FOR SHARE",
         email,
     )
     .fetch_optional(&mut *transaction)

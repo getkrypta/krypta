@@ -182,6 +182,39 @@ to function at all, and pretending otherwise would be dishonest:
   how many responses it received this month. Payment details stay with Stripe
   and never reach the instance.
 
+## Making an account private
+
+An account with an email address can be turned into a private account, which
+has none. It cannot be turned back. It takes a fresh confirmation with the
+password or a passkey, the second factor if two-factor is on, and a code
+mailed to the address, which expires after 15 minutes or five wrong attempts.
+
+In one step, the server removes the address, the password hash, the date the
+address was verified, the email language, the password and vault recovery
+wrappers and every recovery code. It deletes every invitation that names the
+address, and the email invitations sent from forms the account owns, since
+those name other people. It cuts the date the account was created to a day,
+forgets when passkeys were last used, turns off response mail, and deletes the
+billing record unless a subscription is still running. Every session ends,
+every browser marked as known is forgotten, and the browser that asked gets a
+new session. Forms, responses, passkeys and two-factor stay as they were. The
+address can then sign up again as an unrelated account.
+
+It is refused for an instance admin, and while the account is waiting for the
+owner of a form to hand over its keys.
+
+What it cannot remove:
+
+- Copies made before: database backups until they expire (14 days by default),
+  and what the database keeps on disk until it is overwritten.
+- What others hold: the mail provider's records, Stripe's if the account ever
+  paid, and anyone who already saw the address as a collaborator.
+- The account's id, which shows when the account was first made.
+- For a short time, in the server's memory store: a signup for the address
+  started or finished in the last 15 minutes, and rate-limit counters keyed by
+  a hash of the address, for up to an hour. A guessed address can be checked
+  against such a hash. None of these can open the account.
+
 ## Password-locked forms
 
 An owner or editor can require a password before anyone opens or fills in a
@@ -392,6 +425,8 @@ change:
 | Confirming your identity with a passkey | 10 per minute per account from each IP |
 | Vault recovery start | 5 per hour |
 | Vault recovery verify | 5 per minute |
+| Asking to make an account private | 5 per hour per account |
+| Confirming it with the mailed code | 5 per minute per account, and 5 wrong attempts per code |
 | Invitations sent, by email or as a link | 20 per hour and 100 per day per sender; by email also 3 per hour per recipient |
 | Invitation continuation | 30 per hour |
 | Opening or accepting an invitation link | 30 per hour per account, counted together |
