@@ -872,7 +872,36 @@
     "keepEditing": "Keep editing",
     "confirmReload": "Reload the latest version? Your current local draft will be discarded.",
     "linkInvitation": "Invitation link",
-    "revokeLinkBody": "Revoke this invitation link? It will stop working."
+    "revokeLinkBody": "Revoke this invitation link? It will stop working.",
+    "linkHeading": "Invite with a link",
+    "linkExplain": "Anyone who has the link can use it once, within seven days. Access starts only after you confirm them on your dashboard.",
+    "linkRole": "Link role",
+    "createLink": "Create link",
+    "creatingLink": "Creating…",
+    "newLink": "Invitation link to share",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied",
+    "linkCopyFailed": "Could not copy the link",
+    "linkCopyFailedBody": "Select the link in this window and copy it yourself."
+  },
+  "linkMember": {
+    "heading": "Waiting for you to confirm",
+    "question": {
+      "editor": "<name>{account}</name> used your editor link. Give access?",
+      "viewer": "<name>{account}</name> used your viewer link. Give access?"
+    },
+    "hint": "If you are not sure who this is, ask your contact which name their invitation page shows.",
+    "unapproved": {
+      "editor": "<name>{account}</name> is waiting for access as an editor, but this browser cannot confirm that they used your link.",
+      "viewer": "<name>{account}</name> is waiting for access as a viewer, but this browser cannot confirm that they used your link."
+    },
+    "unapprovedHint": "They were not given the form's keys. Remove them, and send a new link if you did invite someone.",
+    "give": "Give access",
+    "decline": "Decline",
+    "given": "Access given",
+    "declined": "Removed from the form",
+    "failed": "Could not update sharing",
+    "failedBody": "Reload the page and try again."
   },
   "invitation": {
     "checking": "Checking invitation",
@@ -899,7 +928,20 @@
     "backToDashboard": "Back to dashboard",
     "unavailableTitle": "Invitation unavailable",
     "unavailableBody": "This invitation is invalid, expired, revoked, or has already been used.",
-    "switchFailed": "Could not switch accounts. Try again."
+    "switchFailed": "Could not switch accounts. Try again.",
+    "yourAccount": "Your account",
+    "otherAccount": "Use another account",
+    "linkSignInBody": "You need an account to accept. Your invitation waits in this tab while you sign in or create one. If you reload or close the tab, open the link again.",
+    "ownerConfirms": "After you accept, the form's owner has to confirm you before you can open it.",
+    "linkAwaiting": "The form's owner has to confirm you first. The form opens from your dashboard once they do.",
+    "tellOwner": "The owner sees the name below. Tell them it is yours, so they know who to confirm.",
+    "alreadyMemberTitle": "You already have this form",
+    "alreadyMemberBody": "This account is already on the form, or is waiting for its owner to confirm it. The link was not used up.",
+    "linkUnavailableBody": "This link is not valid, has expired, was cancelled, or has already been used. If you were the one who used it, the form opens from your dashboard once its owner confirms you. Otherwise, ask them for a new link.",
+    "retryTitle": "Could not check the invitation",
+    "retryBody": "The link may still work. Check your connection and try again.",
+    "rateLimitedBody": "Too many attempts. Wait a while, then try again.",
+    "tryAgain": "Try again"
   },
   "builder": {
     "colorMode": "Editor color mode",

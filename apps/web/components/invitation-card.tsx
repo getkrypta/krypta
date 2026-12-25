@@ -9,16 +9,21 @@ export function InvitationCard({
   view,
   switchingAccount,
   switchAccountError,
+  accountName = null,
   onAccept,
   onDecline,
   onSwitchAccount,
+  onRetry,
 }: {
   view: InvitationViewState
   switchingAccount: boolean
   switchAccountError: string | null
+  /** The signed-in account by the name the owner of a link will see. */
+  accountName?: string | null
   onAccept: () => void
   onDecline: () => void
   onSwitchAccount: () => void
+  onRetry?: () => void
 }) {
   const t = useAppT()
   if (view.kind === "exchanging" || view.kind === "accepting") {
@@ -36,7 +41,7 @@ export function InvitationCard({
     )
   }
 
-  if (view.kind === "signed_out") {
+  if (view.kind === "signed_out" || view.kind === "link_signed_out") {
     return (
       <div className="flex flex-col gap-4">
         <div>
@@ -44,7 +49,9 @@ export function InvitationCard({
             {t("invitation.signInTitle")}
           </h1>
           <p className="mt-1.5 text-sm text-muted-foreground">
-            {t("invitation.signInBody")}
+            {view.kind === "link_signed_out"
+              ? t("invitation.linkSignInBody")
+              : t("invitation.signInBody")}
           </p>
         </div>
         <Button
@@ -93,6 +100,95 @@ export function InvitationCard({
             {t("invitation.decline")}
           </Button>
         </div>
+      </div>
+    )
+  }
+
+  const accountPanel =
+    accountName === null ? null : (
+      <div className="rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+        <p className="text-xs font-medium tracking-[0.06em] text-muted-foreground uppercase">
+          {t("invitation.yourAccount")}
+        </p>
+        <p className="mt-1 text-start text-sm font-medium wrap-anywhere">
+          <bdi>{accountName}</bdi>
+        </p>
+      </div>
+    )
+
+  if (view.kind === "link_ready") {
+    return (
+      <div className="flex flex-col gap-4">
+        <div>
+          <h1 className="font-heading text-2xl font-medium tracking-[-0.01em]">
+            {t("invitation.readyTitle")}
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            {view.role === "editor"
+              ? t("invitation.asEditor")
+              : t("invitation.asViewer")}{" "}
+            {t("invitation.ownerConfirms")}
+          </p>
+        </div>
+        {accountPanel}
+        <div className="flex gap-2">
+          <Button className="flex-1" onClick={onAccept}>
+            {t("invitation.accept")}
+          </Button>
+          <Button className="flex-1" variant="outline" onClick={onDecline}>
+            {t("invitation.decline")}
+          </Button>
+        </div>
+        <Button
+          variant="ghost"
+          onClick={onSwitchAccount}
+          disabled={switchingAccount}
+        >
+          {switchingAccount
+            ? t("invitation.signingOut")
+            : t("invitation.otherAccount")}
+        </Button>
+        <p aria-live="polite" className="text-sm text-destructive empty:hidden">
+          {switchAccountError}
+        </p>
+      </div>
+    )
+  }
+
+  if (view.kind === "link_awaiting_owner") {
+    return (
+      <div className="flex flex-col gap-4">
+        <div>
+          <h1 className="font-heading text-2xl font-medium tracking-[-0.01em]">
+            {t("invitation.acceptedTitle")}
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            {t("invitation.linkAwaiting")}{" "}
+            {accountPanel === null ? null : t("invitation.tellOwner")}
+          </p>
+        </div>
+        {accountPanel}
+        <Button render={<Link href="/dashboard" />} nativeButton={false}>
+          {t("invitation.toDashboard")}
+        </Button>
+      </div>
+    )
+  }
+
+  if (view.kind === "link_retry") {
+    return (
+      <div className="flex flex-col gap-4">
+        <div>
+          <h1 className="font-heading text-2xl font-medium tracking-[-0.01em]">
+            {t("invitation.retryTitle")}
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            {view.reason === "rate_limited"
+              ? t("invitation.rateLimitedBody")
+              : t("invitation.retryBody")}
+          </p>
+        </div>
+        <Button onClick={onRetry}>{t("invitation.tryAgain")}</Button>
       </div>
     )
   }
@@ -162,10 +258,16 @@ export function InvitationCard({
     <div className="flex flex-col gap-4">
       <div>
         <h1 className="font-heading text-2xl font-medium tracking-[-0.01em]">
-          {t("invitation.unavailableTitle")}
+          {view.kind === "link_already_member"
+            ? t("invitation.alreadyMemberTitle")
+            : t("invitation.unavailableTitle")}
         </h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          {t("invitation.unavailableBody")}
+          {view.kind === "link_already_member"
+            ? t("invitation.alreadyMemberBody")
+            : view.kind === "link_unavailable"
+              ? t("invitation.linkUnavailableBody")
+              : t("invitation.unavailableBody")}
         </p>
       </div>
       <Button

@@ -2,10 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import {
-  AuthMethodTabs,
-  type AuthMethod,
-} from "@/components/auth-method-tabs"
+import { AuthMethodTabs, type AuthMethod } from "@/components/auth-method-tabs"
 import { AuthShell } from "@/components/auth-shell"
 import { EmailSignup } from "@/components/signup/email-signup"
 import { LogInLink } from "@/components/signup/log-in-link"
@@ -16,6 +13,7 @@ import { newAccountCode } from "@/lib/account-code"
 import { apiFetch } from "@/lib/api"
 import { useAppT } from "@/lib/app-i18n"
 import { safeAuthReturn } from "@/lib/auth-return"
+import { heldLinkInvitation } from "@/lib/pending-link-invitation"
 import { createSignupPuzzle } from "@/lib/signup-puzzle"
 
 interface SignupOptions {
@@ -33,8 +31,11 @@ function SignupPageContent() {
   const [options, setOptions] = useState<OptionsState>("loading")
   // An emailed invitation can only be accepted by the address it was sent to,
   // so someone arriving from one starts on the kind of account that has one.
+  // A link takes either kind, so it leaves the usual choice alone.
   const [chosen, setChosen] = useState<AuthMethod>(
-    authReturn === "/invitations/accept" ? "email" : "private"
+    authReturn === "/invitations/accept" && heldLinkInvitation() === null
+      ? "email"
+      : "private"
   )
   const [code, setCode] = useState<string | null>(null)
   const [codeFailed, setCodeFailed] = useState(false)

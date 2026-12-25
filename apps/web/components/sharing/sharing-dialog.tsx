@@ -12,6 +12,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { toast } from "@/components/ui/toast"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
   Dialog,
   DialogClose,
@@ -23,6 +24,12 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { ApiClientError, apiFetch } from "@/lib/api"
+import { useAuthStore } from "@/lib/auth-store"
+import {
+  createLinkInvitation,
+  invitationLink,
+  type LinkOwner,
+} from "@/lib/link-invitations"
 import { memberControls, transferOwnership } from "@/lib/sharing-controls"
 import { sendInvitation } from "@/lib/sharing-invitations"
 import { useAppFormat, useAppT } from "@/lib/app-i18n"
@@ -219,7 +226,13 @@ export function SharingDialog({
     null
   )
   const [loading, setLoading] = useState(false)
+  // Only an account with an address may invite another by address.
+  const invitesByEmail = useAuthStore((state) => state.accountType === "email")
   const [email, setEmail] = useState("")
+  const [linkRole, setLinkRole] = useState<CollaboratorRole>("editor")
+  // On screen to be copied by hand where the clipboard is not allowed, and
+  // dropped when the dialog closes.
+  const [shownLink, setShownLink] = useState<string | null>(null)
   const [role, setRole] = useState<CollaboratorRole>("editor")
   const [feedback, setFeedback] = useState<string | null>(null)
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
@@ -372,6 +385,45 @@ export function SharingDialog({
     })
   }
 
+  function linkOwner(): LinkOwner {
+    const { accountKey } = useAuthStore.getState()
+    if (accountKey === null) throw new Error("Vault is locked")
+    return { accountKey, formId, formPrivateKey }
+  }
+
+  async function copyLink(link: string) {
+    try {
+      await navigator.clipboard.writeText(link)
+      toast.add({ title: t("sharing.linkCopied"), type: "success" })
+    } catch {
+      setShownLink(link)
+      toast.add({
+        title: t("sharing.linkCopyFailed"),
+        description: t("sharing.linkCopyFailedBody"),
+        type: "error",
+      })
+    }
+  }
+
+  async function handleCreateLink() {
+    await runGuardedAction("create-link", async () => {
+      setShownLink(
+        await createLinkInvitation(
+          window.location.origin,
+          linkOwner(),
+          linkRole
+        )
+      )
+      await refreshCollaboration()
+    })
+  }
+
+  async function copyInvitation(nonce: string) {
+    await runGuardedAction("copy-link", () =>
+      copyLink(invitationLink(window.location.origin, linkOwner(), nonce))
+    )
+  }
+
   async function resend(invitation: CollaborationInvitation) {
     const { invited_email: invitedEmail } = invitation
     if (invitedEmail === null) return
@@ -425,6 +477,7 @@ export function SharingDialog({
           ? `/forms/${formId}/members/${confirmation.id}`
           : `/forms/${formId}/invitations/${confirmation.id}`
       await apiFetch(path, { method: "DELETE" })
+      if (confirmation.kind === "revoke") setShownLink(null)
       await refreshCollaboration()
       setConfirmation(null)
       toast.add({
@@ -460,7 +513,9 @@ export function SharingDialog({
         open={open}
         onOpenChange={handleOpenChange}
         onOpenChangeComplete={(isOpen) => {
-          if (!isOpen) setCollaboration(null)
+          if (isOpen) return
+          setCollaboration(null)
+          setShownLink(null)
         }}
       >
         <DialogTrigger
@@ -489,48 +544,108 @@ export function SharingDialog({
             <DialogDescription>{t("sharing.description")}</DialogDescription>
           </DialogHeader>
 
-          <form
-            onSubmit={handleInvite}
-            className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto] sm:items-end"
-          >
-            <label className="grid gap-1.5 text-sm font-medium">
-              {t("sharing.emailLabel")}
-              <CredentialInput
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="collaborator@example.com"
-                className="font-normal"
-              />
-            </label>
-            <div className="grid gap-1.5 text-sm font-medium">
-              <span aria-hidden="true">{t("sharing.role")}</span>
-              <RoleSelect
-                value={role}
-                label={t("sharing.role")}
-                onChange={setRole}
-                className="w-full font-normal"
-              />
-            </div>
-            <Button
-              type="submit"
-              disabled={busyActions.has("invite") || email.length === 0}
-              className={pressFeedback}
+          {invitesByEmail ? (
+            <form
+              onSubmit={handleInvite}
+              className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto] sm:items-end"
             >
-              {!busyActions.has("invite") && (
-                <HugeiconsIcon
-                  icon={UserAdd01Icon}
-                  size={14}
-                  data-icon="inline-start"
+              <label className="grid gap-1.5 text-sm font-medium">
+                {t("sharing.emailLabel")}
+                <CredentialInput
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="collaborator@example.com"
+                  className="font-normal"
                 />
-              )}
-              {busyActions.has("invite")
-                ? t("sharing.sending")
-                : t("sharing.invite")}
-            </Button>
-          </form>
+              </label>
+              <div className="grid gap-1.5 text-sm font-medium">
+                <span aria-hidden="true">{t("sharing.role")}</span>
+                <RoleSelect
+                  value={role}
+                  label={t("sharing.role")}
+                  onChange={setRole}
+                  className="w-full font-normal"
+                />
+              </div>
+              <Button
+                type="submit"
+                disabled={busyActions.has("invite") || email.length === 0}
+                className={pressFeedback}
+              >
+                {!busyActions.has("invite") && (
+                  <HugeiconsIcon
+                    icon={UserAdd01Icon}
+                    size={14}
+                    data-icon="inline-start"
+                  />
+                )}
+                {busyActions.has("invite")
+                  ? t("sharing.sending")
+                  : t("sharing.invite")}
+              </Button>
+            </form>
+          ) : null}
+
+          <section
+            aria-labelledby="link-invitation-heading"
+            className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3"
+          >
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto] sm:items-end">
+              <div>
+                <h3
+                  id="link-invitation-heading"
+                  className="text-sm font-medium"
+                >
+                  {t("sharing.linkHeading")}
+                </h3>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {t("sharing.linkExplain")}
+                </p>
+              </div>
+              <div className="grid gap-1.5 text-sm font-medium">
+                <span aria-hidden="true">{t("sharing.role")}</span>
+                <RoleSelect
+                  value={linkRole}
+                  label={t("sharing.linkRole")}
+                  onChange={setLinkRole}
+                  className="w-full font-normal"
+                />
+              </div>
+              <Button
+                type="button"
+                disabled={busyActions.has("create-link")}
+                onClick={() => void handleCreateLink()}
+                className={pressFeedback}
+              >
+                {busyActions.has("create-link")
+                  ? t("sharing.creatingLink")
+                  : t("sharing.createLink")}
+              </Button>
+            </div>
+            {shownLink !== null ? (
+              <div className="flex gap-2">
+                <Input
+                  readOnly
+                  dir="ltr"
+                  value={shownLink}
+                  aria-label={t("sharing.newLink")}
+                  onFocus={(event) => event.target.select()}
+                  className="min-w-0 flex-1"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void copyLink(shownLink)}
+                  className={pressFeedback}
+                >
+                  {t("sharing.copyLink")}
+                </Button>
+              </div>
+            ) : null}
+          </section>
 
           {feedback ? (
             <p
@@ -759,6 +874,19 @@ export function SharingDialog({
                             </p>
                           </div>
                           <div className="flex items-center gap-2">
+                            {invitation.link_nonce !== null && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busyActions.has("copy-link")}
+                                onClick={() =>
+                                  void copyInvitation(invitation.link_nonce!)
+                                }
+                                className={pressFeedback}
+                              >
+                                {t("sharing.copyLink")}
+                              </Button>
+                            )}
                             {invitation.invited_email !== null && (
                               <Button
                                 size="sm"
@@ -769,7 +897,9 @@ export function SharingDialog({
                                 onClick={() => void resend(invitation)}
                                 className={pressFeedback}
                               >
-                                {!busyActions.has(`resend:${invitation.id}`) && (
+                                {!busyActions.has(
+                                  `resend:${invitation.id}`
+                                ) && (
                                   <HugeiconsIcon
                                     icon={RotateClockwiseIcon}
                                     size={14}

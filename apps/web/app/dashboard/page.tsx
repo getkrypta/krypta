@@ -29,6 +29,7 @@ import {
 } from "@/lib/dashboard-forms"
 import {
   provisionPendingMembers,
+  type LinkMember,
   type ProvisioningFailure,
 } from "@/lib/provisioning"
 import { duplicateForm } from "@/lib/duplicate-form"
@@ -52,6 +53,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { AppHeader } from "@/components/app-header"
+import { LinkMemberRequests } from "@/components/sharing/link-member-requests"
 import { WorkspaceUnavailable } from "@/components/workspace-unavailable"
 import { FORMS_LIST_UNREACHABLE } from "@/lib/form-load-failure"
 import { FullPageSpinner } from "@/components/spinner"
@@ -61,6 +63,7 @@ interface DashboardLoadResult {
   activeForms: DashboardFormListItem[]
   archivedForms: DashboardFormListItem[]
   provisioningWarning: ProvisioningFailure | null
+  linkMembers: LinkMember[]
 }
 
 interface DashboardLoadAttempt {
@@ -76,6 +79,7 @@ interface DashboardViewState {
   archivedForms: DashboardFormListItem[]
   failed: boolean
   provisioningWarning: ProvisioningFailure | null
+  linkMembers: LinkMember[]
 }
 
 async function loadDashboard(
@@ -88,11 +92,17 @@ async function loadDashboard(
   // An unapproved member outranks a transient failure: it is the one the
   // owner has to act on, and refreshing will not clear it.
   let provisioningWarning: ProvisioningFailure | null = null
+  const linkMembers: LinkMember[] = []
 
   try {
-    await provisionPendingMembers(accountKey, sharingMaterial, (reason) => {
-      if (provisioningWarning !== "unapproved") provisioningWarning = reason
-    })
+    await provisionPendingMembers(
+      accountKey,
+      sharingMaterial,
+      (reason) => {
+        if (provisioningWarning !== "unapproved") provisioningWarning = reason
+      },
+      (member) => linkMembers.push(member)
+    )
   } catch {
     provisioningWarning ??= "failed"
   }
@@ -105,6 +115,7 @@ async function loadDashboard(
     activeForms: decryptFormList(activeRaw, accountKey, sharingMaterial),
     archivedForms: decryptFormList(archivedRaw, accountKey, sharingMaterial),
     provisioningWarning,
+    linkMembers,
   }
 }
 
@@ -163,6 +174,7 @@ export default function DashboardPage() {
           archivedForms: result.archivedForms,
           failed: false,
           provisioningWarning: result.provisioningWarning,
+          linkMembers: result.linkMembers,
         })
       },
       () => {
@@ -181,6 +193,7 @@ export default function DashboardPage() {
           archivedForms: [],
           failed: true,
           provisioningWarning: null,
+          linkMembers: [],
         })
       }
     )
@@ -441,6 +454,27 @@ export default function DashboardPage() {
               : t("dashboard.provisioningWarning")}
           </p>
         ) : null}
+
+        <LinkMemberRequests
+          members={view.linkMembers}
+          owner={{ expectedUserId: view.userId, accountKey: view.accountKey }}
+          formTitle={(formId) =>
+            [...view.activeForms, ...view.archivedForms].find(
+              (form) => form.id === formId
+            )?.title ?? undefined
+          }
+          onSettled={(memberId) =>
+            setView(
+              (prev) =>
+                prev && {
+                  ...prev,
+                  linkMembers: prev.linkMembers.filter(
+                    (member) => member.memberId !== memberId
+                  ),
+                }
+            )
+          }
+        />
 
         <div className="mb-4 flex gap-2">
           <Button

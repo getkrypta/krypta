@@ -54,6 +54,7 @@ describe("app message catalogue", () => {
               time: (chunks: unknown) => chunks,
               code: (chunks: unknown) => chunks,
               link: (chunks: unknown) => chunks,
+              name: (chunks: unknown) => chunks,
             })
           : translateKey(t as AppTranslator, key, values)
         const text = Array.isArray(message) ? message.join("") : String(message)
