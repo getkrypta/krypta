@@ -33,7 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { privateAccountLabel } from "@/lib/account-label"
+import { shortNameLabel } from "@/lib/account-label"
 import { CredentialInput } from "@/components/credential-input"
 import {
   isCollaboratorRole,
@@ -230,7 +230,7 @@ export function SharingDialog({
   const cancelConfirmationRef = useRef<HTMLButtonElement>(null)
 
   function memberName(member: CollaborationMember): string {
-    return member.email ?? privateAccountLabel(member.short_name ?? "", t)
+    return member.email ?? shortNameLabel(member.short_name ?? "", t)
   }
 
   const anyActionBusy = busyActions.size > 0
