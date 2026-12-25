@@ -616,11 +616,7 @@ idempotency marker roll back together and Stripe's retry reprocesses it once
 checkout has recorded the new id. The finished case matters because checkout
 reuses a returning subscriber's customer: a plain existence check used to drop
 their new subscription's events, including a terminal deletion.
-`invoice.payment_failed` still matches on customer alone, deliberately: the
-crate does not expose an invoice's subscription link plainly, and that handler
-never touches `plan_id`, so the worst a stale invoice does is stamp `past_due`
-on a current subscription, which the next `customer.subscription.updated`
-corrects. `customer.subscription.deleted` is why the ordering case matters
+`customer.subscription.deleted` is why the ordering case matters
 most:
 `deleted` is terminal, so a silent no-op on a missing row would mean nothing
 ever corrects it, and the later-arriving `checkout.session.completed` would
@@ -634,6 +630,22 @@ that tier's subscribers. Entitlement bugs must undershoot, never overshoot.
 migration**; an operator sets them, and until they do, no subscription price
 ever resolves back to a plan by that path. The design's line that adding a
 tier is "just an INSERT" is not yet fully true because of this.
+
+**Two statuses are final: `canceled` and `incomplete_expired`.** Stripe never
+moves a subscription out of them, so `handle_subscription_updated` skips a row
+that holds the event's own subscription in either one: that snapshot was taken
+before the end and arrived after it. Such an event is acknowledged, since a
+retry would be no newer. A new subscription is unaffected, because
+`checkout.session.completed` puts its id in the row first. The deletion
+handler writes the subscription id for the same reason: a row that never
+learned its id could not tell the two apart.
+
+**`invoice.payment_failed` moves only a paid subscription, and only its own.**
+It matches the invoice's subscription id, read from `parent` or, for a webhook
+endpoint pinned to an older API version, from the plain `subscription` field,
+and it writes `past_due` over `active`, `trialing` or `past_due` alone.
+Written over `incomplete`, it would grant the paid plan for a first payment
+that failed.
 
 **Stripe is never called from a request path a respondent can reach.** The
 local mirror (`subscriptions`, `response_usage`) is the sole source of truth

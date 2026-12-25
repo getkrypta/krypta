@@ -930,6 +930,8 @@ async fn handle_subscription_updated(
         None => None,
     };
 
+    // Stripe never brings an ended subscription back, so a snapshot of one that
+    // is recorded as ended was taken earlier and arrived late.
     let updated = sqlx::query!(
         "UPDATE subscriptions
          SET plan_id = COALESCE($1, plan_id),
@@ -939,7 +941,9 @@ async fn handle_subscription_updated(
              stripe_subscription_id = $5,
              updated_at = now()
          WHERE stripe_customer_id = $6
-           AND (stripe_subscription_id IS NULL OR stripe_subscription_id = $5)",
+           AND (stripe_subscription_id IS NULL
+                OR (stripe_subscription_id = $5
+                    AND status NOT IN ('canceled', 'incomplete_expired')))",
         resolved_plan_id,
         status,
         current_period_end,
@@ -961,8 +965,12 @@ async fn handle_subscription_updated(
 
 /// What to do when a subscription event's `UPDATE` matched no row.
 ///
-/// There are two different reasons that happens and they need opposite
-/// answers, which is why this cannot simply always fail.
+/// The reasons that happens need opposite answers, which is why this cannot
+/// simply always fail.
+///
+/// **The row holds this very subscription**, and its status rules the event
+/// out: a late snapshot of one that has ended, or a failed payment on one that
+/// was never paid. A retry would be no newer, so it is acknowledged.
 ///
 /// **No row for the customer at all**: the event arrived before
 /// `checkout.session.completed` created the row. Stripe does not guarantee
@@ -1008,18 +1016,25 @@ async fn unmatched_subscription_event(
     subscription_id: &str,
 ) -> Result<(), ApiError> {
     let recorded = sqlx::query!(
-        "SELECT plan_id, status FROM subscriptions WHERE stripe_customer_id = $1",
+        "SELECT plan_id, status, stripe_subscription_id
+         FROM subscriptions WHERE stripe_customer_id = $1",
         customer_id,
     )
     .fetch_optional(&mut **transaction)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
 
+    if let Some(recorded) = &recorded
+        && recorded
+            .stripe_subscription_id
+            .as_deref()
+            .is_none_or(|id| id == subscription_id)
+    {
+        return Ok(());
+    }
+
     if let Some(recorded) = recorded
-        && crate::accounts::billing::quota::subscription_is_live(
-            &recorded.plan_id,
-            &recorded.status,
-        )
+        && quota::subscription_is_live(&recorded.plan_id, &recorded.status)
     {
         tracing::warn!(
             event_type = %event_type,
@@ -1080,6 +1095,7 @@ async fn handle_subscription_deleted(
          SET plan_id = 'free',
              status = $1,
              cancel_at_period_end = FALSE,
+             stripe_subscription_id = $3,
              updated_at = now()
          WHERE stripe_customer_id = $2
            AND (stripe_subscription_id IS NULL OR stripe_subscription_id = $3)",
@@ -1118,52 +1134,60 @@ async fn handle_subscription_deleted(
 /// subscriptions that were paid for and are failing a renewal, and the
 /// behaviour this comment protects is exactly theirs.
 ///
-/// Also fails on a zero-row match, for the same ordering reason as
-/// `handle_subscription_updated` and `handle_subscription_deleted` above.
-/// The consequence here is smaller (a missed `past_due` stamp leaves the
-/// status at whatever `checkout.session.completed` set, with no entitlement
-/// escalation), but leaving this one handler as the exception to the pattern
-/// is how the next person concludes the pattern is optional.
+/// For the same reason it moves only a subscription that has been paid for.
+/// `past_due` keeps the plan, so stamping it on an `incomplete` one would hand
+/// over the plan for a first payment that failed.
 ///
-/// This is the one handler that still matches on `stripe_customer_id` alone.
-/// An `Invoice`'s link back to its subscription moved between Stripe API
-/// versions and is not a plain field on this crate's type, and the stale-row
-/// damage the other two handlers guard against does not arise here: nothing
-/// on this path touches `plan_id`, which is the sole authority for
-/// entitlement. The worst a stale invoice can do is stamp `past_due` on a
-/// current subscription, which the next `customer.subscription.updated` for
-/// that subscription corrects. Give this the same subscription-id predicate
-/// as its neighbours the day the crate exposes the link plainly.
+/// An invoice for another subscription of the same customer matches no row and
+/// goes to `unmatched_subscription_event`, like the handlers above. One that
+/// belongs to no subscription at all is ignored.
 async fn handle_invoice_payment_failed(
     transaction: &mut Transaction<'_, Postgres>,
     invoice: stripe_shared::Invoice,
 ) -> Result<(), ApiError> {
-    let Some(customer) = invoice.customer else {
-        tracing::warn!("invoice.payment_failed with no customer, ignoring");
+    let subscription_id = invoice_subscription_id(&invoice);
+    let (Some(customer), Some(subscription_id)) = (invoice.customer, subscription_id) else {
+        tracing::warn!("invoice.payment_failed with no customer or no subscription, ignoring");
         return Ok(());
     };
     let customer_id = customer.id().as_str();
 
     let updated = sqlx::query!(
-        "UPDATE subscriptions SET status = 'past_due', updated_at = now() WHERE stripe_customer_id = $1",
+        "UPDATE subscriptions SET status = 'past_due', updated_at = now()
+         WHERE stripe_customer_id = $1
+           AND (stripe_subscription_id IS NULL OR stripe_subscription_id = $2)
+           AND status IN ('active', 'trialing', 'past_due')",
         customer_id,
+        subscription_id,
     )
     .execute(&mut **transaction)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
 
     if updated.rows_affected() == 0 {
-        tracing::warn!(
-            customer_id = %customer_id,
-            "invoice.payment_failed matched no subscriptions row, likely arrived \
-             before checkout.session.completed; failing so the marker rolls back and Stripe retries"
-        );
-        return Err(ApiError::Internal(anyhow::anyhow!(
-            "invoice.payment_failed arrived before its subscriptions row existed"
-        )));
+        return unmatched_subscription_event(
+            transaction,
+            "invoice.payment_failed",
+            customer_id,
+            &subscription_id,
+        )
+        .await;
     }
 
     Ok(())
+}
+
+/// Newer Stripe API versions nest the link under `parent`; older ones, which
+/// a webhook endpoint may still be pinned to, send it as a plain field.
+fn invoice_subscription_id(invoice: &stripe_shared::Invoice) -> Option<String> {
+    let nested = invoice
+        .parent
+        .as_ref()
+        .and_then(|parent| parent.subscription_details.as_ref())
+        .map(|details| &details.subscription);
+    nested
+        .or(invoice.subscription.as_ref())
+        .map(|subscription| subscription.id().to_string())
 }
 
 #[cfg(test)]
