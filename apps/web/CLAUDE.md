@@ -694,3 +694,20 @@ who gets keys, and `components/sharing/link-member-requests.tsx` asks the owner.
   the list afresh: the key the owner said yes to has to be the key sealed to.
 - **`lib/link-invitations.test.ts` runs against the real core**, because a
   mocked check would pass with its arguments in the wrong order.
+
+## Private accounts
+
+`lib/account-code.ts` makes the code, signs up and signs in with it.
+`lib/code-replacement.ts` replaces it and `lib/account-conversion.ts` makes an
+email account private. The API's half is in `apps/api/CLAUDE.md`.
+
+- **The code never leaves the page.** Only its verifier is sent, and the e2e
+  specs search every request body for it.
+- **It is saved before it starts working.** `AccountCodeCard` asks for the last
+  four characters, and only then is the request sent that makes it the way in.
+- **A lost answer is never reported as a refusal.** The account may already
+  have changed, and telling someone it did not would have them throw away the
+  only code that works. Conversion tries the new code to find out; replacement
+  says to keep both. Once one answer was lost, a later refusal proves nothing.
+- **What conversion cannot erase is on the screen before the first button**, and
+  the list is the same as in `SECURITY.md`. Change both together.
