@@ -23,9 +23,10 @@ compromised host or a subpoena to the operator yields ciphertext for that
 content.
 
 It does not yield nothing. The metadata under "What the server can see" is
-readable, and it includes each account's email address and which account owns
-which form. An operator holding a form's link can look up the owner's address,
-and can be ordered to.
+readable, and it includes the email address of each account that has one and
+which account owns which form. An operator holding a form's link can look up
+the owner's address, and can be ordered to. A private account has no address
+to look up; its owner is a random account id.
 
 The key a respondent's answers are sealed to is committed to inside the
 encrypted form, which only the key in the link opens, and the link itself
@@ -70,10 +71,10 @@ Using one gives no access by itself: the keys are handed over by the owner's
 browser, and the server refuses them for a member who came by a link unless
 the request repeats that member's tag.
 
-Your password never reaches the server. The browser, or the command-line
-client described below, derives a key from it and sends a one-way verifier
-instead, so the password is absent from the wire, from
-request logs and from the server's memory.
+Neither your password nor the account code of a private account reaches the
+server. The browser, or the command-line client described below, derives a key
+from it and sends a one-way verifier instead, so the secret is absent from the
+wire, from request logs and from the server's memory.
 
 ## What krypta does not protect against
 
@@ -101,6 +102,11 @@ password reset that recovers your data, no administrator who can help, and no
 key escrow. The vault becomes permanently unreadable. While you can still sign
 in, you can mint a fresh vault recovery code from settings, so losing the code
 alone is survivable.
+
+**Losing the account code of a private account.** Such an account has no
+recovery code and no email to fall back on. Lose the code with no passkey
+enrolled and the account and everything in it are gone; nobody can recover
+them. With a passkey you can still sign in and replace the code in settings.
 
 **Content validation.** The server cannot check what it cannot read. There is
 no MIME sniffing, no magic-number check and no virus scanning on uploads,
@@ -145,9 +151,12 @@ without collecting something identifying.
 Zero knowledge is about content. Some metadata is unavoidable if the service is
 to function at all, and pretending otherwise would be dishonest:
 
-- Which browsers have signed in to an account, as hashed markers kept for 90
-  days, and therefore whether a login attempt comes from one of them.
-- Which account owns each form, and so the email address of its owner.
+- Which browsers have signed in to an account with an email address, as hashed
+  markers kept for 90 days, and therefore whether a login attempt comes from
+  one of them.
+- Which account owns each form, and so the email address of its owner, if the
+  account has one. For a private account the server holds a random id and the
+  day the account was created.
 - That an account exists for an address, and when it was created. The API never
   confirms this to an unauthenticated caller: registering an address that
   already exists returns the same response as a fresh signup, and only the
@@ -217,12 +226,16 @@ What it does not do:
 ## How keys are handled
 
 A random 32-byte account key is generated in the browser and sits between your
-password and everything else. It is wrapped separately by each unlock method,
+password or account code and everything else. It is wrapped separately by each
+unlock method,
 and the wrapped blobs are all the server stores:
 
 - Password: Argon2id over the password produces an unlock key that wraps the
   account key.
 - Vault recovery code: the same, from the code printed at signup.
+- Account code, on a private account: 160 random bits, hashed once under two
+  different labels. One hash wraps the account key and stays on your device;
+  the other is the verifier the server receives.
 - Passkey: the WebAuthn PRF output, hashed once, wraps the account key.
 
 The account key in turn wraps every form data key, every form private key and

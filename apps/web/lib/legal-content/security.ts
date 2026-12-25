@@ -11,9 +11,9 @@ export const SECURITY: LocalizedDoc = {
     title: "Security",
     description:
       "What krypta encrypts, what the server can still see, and what this design does not protect against.",
-    lead: "Form questions, responses, file attachments, form titles and descriptions are encrypted in the browser before they are sent. The server stores and moves ciphertext and holds no key that opens any of it. That is the whole claim, and it is the only one worth trusting: a database dump, a stolen backup, a compromised host or a subpoena to the operator yields ciphertext for that content. The metadata listed below stays readable, and it includes account email addresses and which account owns which form.",
+    lead: "Form questions, responses, file attachments, form titles and descriptions are encrypted in the browser before they are sent. The server stores and moves ciphertext and holds no key that opens any of it. That is the whole claim, and it is the only one worth trusting: a database dump, a stolen backup, a compromised host or a subpoena to the operator yields ciphertext for that content. The metadata listed below stays readable, and it includes the email address of every account that has one and which account owns which form.",
     intro: [
-      "Your password never reaches the server either. The browser derives a key from it and sends a one-way verifier instead, so the password is absent from the wire, from request logs and from the memory of the server.",
+      "Your password or account code never reaches the server either. The browser derives a key from it and sends a one-way verifier instead, so it is absent from the wire, from request logs and from the memory of the server.",
     ],
     sections: [
       {
@@ -26,7 +26,7 @@ export const SECURITY: LocalizedDoc = {
           {
             kind: "list",
             items: [
-              "Which account owns each form, and so the email address of its owner.",
+              "Which account owns each form, and so the email address of its owner, if the account has one. A private account has no email address: the server holds a random account number and the day it was created.",
               "That an account exists for an address, and when it was created. The API never confirms this to an unauthenticated caller: registering an address that already exists returns the same response as a fresh signup.",
               "When forms and responses were created, and how many of each exist.",
               "The size of uploaded files, because storage quotas are counted against it. Ciphertext lengths for titles, questions and responses are padded to a floor of 1024 bytes, so those sizes reveal close to nothing.",
@@ -61,6 +61,10 @@ export const SECURITY: LocalizedDoc = {
                 body: "There is no password reset that recovers your data, no administrator who can help, and no key escrow. The vault becomes permanently unreadable. While you can still sign in you can mint a fresh vault recovery code from settings, so losing the code alone is survivable.",
               },
               {
+                title: "Losing the account code of a private account",
+                body: "A private account has no recovery code and no email to fall back on. If you lose its code and have no passkey, the account and everything in it are gone, and nobody can recover them, including the operator. With a passkey you can still sign in and replace the code in settings.",
+              },
+              {
                 title: "Content validation",
                 body: "The server cannot check what it cannot read. There is no MIME sniffing, no magic-number check and no virus scanning on uploads, because the bytes arrive already encrypted. Required fields and conditional questions are enforced in the browser only. Treat a downloaded attachment the way you would treat any file a stranger sent you.",
               },
@@ -89,7 +93,7 @@ export const SECURITY: LocalizedDoc = {
         blocks: [
           {
             kind: "text",
-            text: "A random 32-byte account key is generated in your browser and sits between your password and everything else. Each unlock method wraps it separately, and those wrapped blobs are all the server stores: your password through Argon2id, your vault recovery code the same way, and a passkey through its WebAuthn PRF output.",
+            text: "A random 32-byte account key is generated in your browser and sits between your password or account code and everything else. Each unlock method wraps it separately, and those wrapped blobs are all the server stores: your password through Argon2id, your vault recovery code the same way, the account code of a private account through a single hash, and a passkey through its WebAuthn PRF output.",
           },
           {
             kind: "text",
@@ -120,9 +124,9 @@ export const SECURITY: LocalizedDoc = {
     title: "الأمان",
     description:
       "ما يشفّره krypta، وما يستطيع الخادم رؤيته رغم ذلك، وما لا يحمي منه هذا التصميم.",
-    lead: "تُشفَّر أسئلة النماذج وردودها ومرفقاتها وعناوينها وأوصافها في المتصفح قبل إرسالها. يخزّن الخادم نصًا مشفرًا وينقله ولا يملك أي مفتاح يفتح شيئًا منه. هذا هو الادعاء كله، وهو الوحيد الذي يستحق الثقة: نسخة من قاعدة البيانات أو نسخة احتياطية مسروقة أو خادم مخترق أو أمر قضائي إلى المشغّل لا تُنتج من هذا المحتوى إلا نصًا مشفرًا. أما البيانات الوصفية المذكورة أدناه فتبقى مقروءة، ومنها عناوين بريد الحسابات وأي حساب يملك أي نموذج. هذه الصفحة ترجمة للنص الإنجليزي، وعند أي اختلاف بين النصين يُعتمد النص الإنجليزي.",
+    lead: "تُشفَّر أسئلة النماذج وردودها ومرفقاتها وعناوينها وأوصافها في المتصفح قبل إرسالها. يخزّن الخادم نصًا مشفرًا وينقله ولا يملك أي مفتاح يفتح شيئًا منه. هذا هو الادعاء كله، وهو الوحيد الذي يستحق الثقة: نسخة من قاعدة البيانات أو نسخة احتياطية مسروقة أو خادم مخترق أو أمر قضائي إلى المشغّل لا تُنتج من هذا المحتوى إلا نصًا مشفرًا. أما البيانات الوصفية المذكورة أدناه فتبقى مقروءة، ومنها عنوان بريد كل حساب له بريد، وأي حساب يملك أي نموذج. هذه الصفحة ترجمة للنص الإنجليزي، وعند أي اختلاف بين النصين يُعتمد النص الإنجليزي.",
     intro: [
-      "كلمة مرورك أيضًا لا تصل إلى الخادم. يشتق المتصفح منها مفتاحًا ويرسل مُحقِّقًا أحادي الاتجاه بدلًا منها، فتغيب كلمة المرور عن الشبكة وعن سجلات الطلبات وعن ذاكرة الخادم.",
+      "كلمة مرورك أو رمز حسابك لا يصلان إلى الخادم أيضًا. يشتق المتصفح مفتاحًا ويرسل مُحقِّقًا أحادي الاتجاه بدلًا من السر نفسه، فيغيب السر عن الشبكة وعن سجلات الطلبات وعن ذاكرة الخادم.",
     ],
     sections: [
       {
@@ -135,7 +139,7 @@ export const SECURITY: LocalizedDoc = {
           {
             kind: "list",
             items: [
-              "أي حساب يملك كل نموذج، ومن ثم عنوان بريد مالكه.",
+              "أي حساب يملك كل نموذج، ومن ثم عنوان بريد مالكه إن كان للحساب بريد. ليس للحساب الخاص بريد إلكتروني: يحتفظ الخادم برقم حساب عشوائي ويوم إنشائه.",
               "أن لعنوان بريد حسابًا، ومتى أُنشئ. لا يؤكد الواجهة البرمجية ذلك أبدًا لمن لم يسجّل الدخول: التسجيل بعنوان موجود يعيد الاستجابة نفسها لتسجيل جديد.",
               "متى أُنشئت النماذج والردود، وكم يوجد من كل منهما.",
               "حجم الملفات المرفوعة، لأن حصص التخزين تُحتسب عليه. أما أطوال النصوص المشفرة للعناوين والأسئلة والردود فتُحشى إلى حد أدنى قدره 1024 بايت، لذا لا تكشف أحجامها شيئًا يُذكر.",
@@ -170,6 +174,10 @@ export const SECURITY: LocalizedDoc = {
                 body: "لا توجد إعادة تعيين لكلمة المرور تسترد بياناتك، ولا مسؤول يستطيع المساعدة، ولا إيداع للمفاتيح. تصبح الخزنة غير قابلة للقراءة نهائيًا. ما دمت قادرًا على تسجيل الدخول يمكنك إصدار رمز استرداد جديد للخزنة من الإعدادات، فضياع الرمز وحده يمكن تجاوزه.",
               },
               {
+                title: "فقدان رمز الحساب الخاص",
+                body: "ليس للحساب الخاص رمز استرداد ولا بريد إلكتروني يُرجع إليه. إذا فقدت رمزه ولم يكن لديك مفتاح مرور، يضيع الحساب وكل ما فيه، ولا يستطيع أحد استرداده، ولا حتى المشغّل. أما مع مفتاح مرور فما زال بإمكانك تسجيل الدخول واستبدال الرمز من الإعدادات.",
+              },
+              {
                 title: "التحقق من المحتوى",
                 body: "لا يستطيع الخادم فحص ما لا يقرؤه. لا يوجد استنتاج لنوع MIME ولا فحص للأرقام السحرية ولا مسح للفيروسات على الملفات المرفوعة، لأن البايتات تصل مشفرة أصلًا. وتُفرض الحقول المطلوبة والأسئلة الشرطية في المتصفح فقط. تعامل مع أي مرفق تنزّله كما تتعامل مع أي ملف أرسله إليك غريب.",
               },
@@ -198,7 +206,7 @@ export const SECURITY: LocalizedDoc = {
         blocks: [
           {
             kind: "text",
-            text: "يُولَّد مفتاح حساب عشوائي من 32 بايت في متصفحك ويقف بين كلمة مرورك وكل شيء آخر. تلفّه كل طريقة فتح على حدة، وهذه الكتل الملفوفة هي كل ما يخزنه الخادم: كلمة مرورك عبر Argon2id، ورمز استرداد خزنتك بالطريقة نفسها، ومفتاح المرور عبر مخرجات WebAuthn PRF.",
+            text: "يُولَّد مفتاح حساب عشوائي من 32 بايت في متصفحك ويقف بين كلمة مرورك أو رمز حسابك وكل شيء آخر. تلفّه كل طريقة فتح على حدة، وهذه الكتل الملفوفة هي كل ما يخزنه الخادم: كلمة مرورك عبر Argon2id، ورمز استرداد خزنتك بالطريقة نفسها، ورمز الحساب الخاص عبر تجزئة واحدة، ومفتاح المرور عبر مخرجات WebAuthn PRF.",
           },
           {
             kind: "text",

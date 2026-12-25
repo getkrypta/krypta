@@ -20,11 +20,11 @@ export const TERMS: LocalizedDoc = {
         blocks: [
           {
             kind: "text",
-            text: "You are responsible for what happens under your account and for keeping your password, your vault recovery code and your devices to yourself. You must be old enough to enter a contract where you live, and the details you give us must be accurate enough that we can reach you.",
+            text: "You are responsible for what happens under your account and for keeping your password, your vault recovery code, your account code and your devices to yourself. You must be old enough to enter a contract where you live, and the details you give us must be accurate enough that we can reach you.",
           },
           {
             kind: "text",
-            text: "**We cannot recover your data if you lose both your password and your vault recovery code.** This is not a support policy we could make an exception to. Your data is encrypted with keys derived from those secrets and we hold neither. There is no reset that recovers content, no administrator with a way in, and no copy of your key held anywhere for a rainy day. While you can still sign in you can generate a fresh vault recovery code from settings, so losing the code alone is survivable. Losing both is not. The [security page](/security) explains why.",
+            text: "**We cannot recover your data if you lose both your password and your vault recovery code.** This is not a support policy we could make an exception to. Your data is encrypted with keys derived from those secrets and we hold neither. There is no reset that recovers content, no administrator with a way in, and no copy of your key held anywhere for a rainy day. While you can still sign in you can generate a fresh vault recovery code from settings, so losing the code alone is survivable. Losing both is not. A private account has no recovery code: if you lose its account code and have no passkey, the account is gone. The [security page](/security) explains why.",
           },
         ],
       },
@@ -95,7 +95,7 @@ export const TERMS: LocalizedDoc = {
         blocks: [
           {
             kind: "text",
-            text: "You can stop using the service at any time and ask us to close your account by writing to {email}. We may suspend or close an account that breaks these terms, that is being used to harm someone, or where we are legally required to. Except where the circumstances make it impossible or unlawful, we will tell you why and give you a chance to export your data first.",
+            text: "You can stop using the service at any time and delete your account in settings, or ask us to close it by writing to {email}. We may suspend or close an account that breaks these terms, that is being used to harm someone, or where we are legally required to. Except where the circumstances make it impossible or unlawful, we will tell you why and give you a chance to export your data first.",
           },
         ],
       },
@@ -154,11 +154,11 @@ export const TERMS: LocalizedDoc = {
         blocks: [
           {
             kind: "text",
-            text: "أنت مسؤول عما يحدث في حسابك وعن إبقاء كلمة مرورك ورمز استرداد خزنتك وأجهزتك لنفسك. ويجب أن تكون في سن تسمح لك بإبرام عقد في بلد إقامتك، وأن تكون البيانات التي تقدمها لنا دقيقة بما يكفي لنتمكن من الوصول إليك.",
+            text: "أنت مسؤول عما يحدث في حسابك وعن إبقاء كلمة مرورك ورمز استرداد خزنتك ورمز حسابك وأجهزتك لنفسك. ويجب أن تكون في سن تسمح لك بإبرام عقد في بلد إقامتك، وأن تكون البيانات التي تقدمها لنا دقيقة بما يكفي لنتمكن من الوصول إليك.",
           },
           {
             kind: "text",
-            text: "**لا نستطيع استرداد بياناتك إذا فقدت كلمة مرورك ورمز استرداد خزنتك معًا.** هذه ليست سياسة دعم يمكننا أن نستثني منها. بياناتك مشفرة بمفاتيح مشتقة من هذين السرّين ولا نملك أيًّا منهما. لا توجد إعادة تعيين تسترد المحتوى، ولا مسؤول لديه طريق إلى الداخل، ولا نسخة من مفتاحك محفوظة في أي مكان ليوم الشدة. ما دمت قادرًا على تسجيل الدخول يمكنك إنشاء رمز استرداد جديد للخزنة من الإعدادات، فضياع الرمز وحده يمكن تجاوزه. أما ضياعهما معًا فلا. توضح [صفحة الأمان](/security) السبب.",
+            text: "**لا نستطيع استرداد بياناتك إذا فقدت كلمة مرورك ورمز استرداد خزنتك معًا.** هذه ليست سياسة دعم يمكننا أن نستثني منها. بياناتك مشفرة بمفاتيح مشتقة من هذين السرّين ولا نملك أيًّا منهما. لا توجد إعادة تعيين تسترد المحتوى، ولا مسؤول لديه طريق إلى الداخل، ولا نسخة من مفتاحك محفوظة في أي مكان ليوم الشدة. ما دمت قادرًا على تسجيل الدخول يمكنك إنشاء رمز استرداد جديد للخزنة من الإعدادات، فضياع الرمز وحده يمكن تجاوزه. أما ضياعهما معًا فلا. وليس للحساب الخاص رمز استرداد: إذا فقدت رمز الحساب ولم يكن لديك مفتاح مرور، ضاع الحساب. توضح [صفحة الأمان](/security) السبب.",
           },
         ],
       },
@@ -229,7 +229,7 @@ export const TERMS: LocalizedDoc = {
         blocks: [
           {
             kind: "text",
-            text: "يمكنك التوقف عن استخدام الخدمة في أي وقت وطلب إغلاق حسابك بمراسلة {email}. قد نعلّق أو نغلق حسابًا يخالف هذه الشروط أو يُستخدم لإيذاء أحد أو حين يُلزمنا القانون بذلك. وما لم تجعل الظروف ذلك مستحيلًا أو غير قانوني، سنخبرك بالسبب ونمنحك فرصة لتصدير بياناتك أولًا.",
+            text: "يمكنك التوقف عن استخدام الخدمة في أي وقت وحذف حسابك من الإعدادات، أو طلب إغلاقه بمراسلة {email}. قد نعلّق أو نغلق حسابًا يخالف هذه الشروط أو يُستخدم لإيذاء أحد أو حين يُلزمنا القانون بذلك. وما لم تجعل الظروف ذلك مستحيلًا أو غير قانوني، سنخبرك بالسبب ونمنحك فرصة لتصدير بياناتك أولًا.",
           },
         ],
       },
