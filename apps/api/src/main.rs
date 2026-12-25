@@ -487,6 +487,7 @@ async fn main() -> anyhow::Result<()> {
             axum::routing::get(forms::attachments::routes::download_header_image),
         );
 
+    accounts::deletion::spawn_deletion_sweep(state.clone());
     accounts::deletion::spawn_unused_account_sweep(state.db.clone(), state.redis.clone());
     let app = app
         .merge(accounts::auth::code_routes::router())

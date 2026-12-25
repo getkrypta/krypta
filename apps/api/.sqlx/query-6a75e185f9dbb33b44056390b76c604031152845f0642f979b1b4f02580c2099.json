@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM form_members owner\n               JOIN form_members other\n                 ON other.form_id = owner.form_id AND other.user_id <> owner.user_id\n               WHERE owner.user_id = $1 AND owner.role = 'owner'\n           ) AS \"shared!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shared!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6a75e185f9dbb33b44056390b76c604031152845f0642f979b1b4f02580c2099"
+}

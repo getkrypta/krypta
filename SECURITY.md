@@ -516,6 +516,11 @@ Logs carry identifiers only. Passwords, tokens, secrets, keys, personal data
 and request bodies are never logged, and errors returned to clients are generic
 so they cannot leak stack traces, SQL or paths.
 
+Deleting an account ends its sessions first and then removes its forms, files
+and rows. If that stops partway, the server tries again every few minutes
+until it is done. It waits if the account has a running subscription or if
+someone else has joined one of its forms, and logs the account's id.
+
 ## Deployment
 
 Operator-facing hardening, including container privileges, network exposure,

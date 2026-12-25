@@ -862,6 +862,46 @@ async fn a_form_given_to_a_private_account_loses_its_email_invitations() {
     assert_eq!(left, [0, 5, 0, 5]);
 }
 
+/// The form goes with its owner, so somebody who joined now would lose it
+/// again, and a deletion that stopped partway could no longer be finished.
+#[tokio::test]
+async fn nobody_joins_a_form_whose_owner_is_being_deleted() {
+    let suite = suite().await;
+    let owner = suite.with_email().await;
+    let by_link = suite.private().await;
+    let by_email = suite.with_email().await;
+    let address: String = sqlx::query_scalar("SELECT email::text FROM users WHERE id = $1")
+        .bind(by_email.id)
+        .fetch_one(&suite.db)
+        .await
+        .unwrap();
+    let form_id = suite.form(&owner).await;
+    let link = suite.link(&owner, form_id, "viewer").await;
+    let body = json!({ "invited_email": address, "role": "viewer" });
+    let path = format!("forms/{form_id}/invitations");
+    data(suite.post(&owner, &path, body).await).await;
+    let token = common::latest_invitation_token_for(&address).await;
+    let body = json!({ "token": token });
+    data(suite.post(&by_email, "invitations/continue", body).await).await;
+
+    sqlx::query("UPDATE users SET deletion_started_at = now() WHERE id = $1")
+        .bind(owner.id)
+        .execute(&suite.db)
+        .await
+        .unwrap();
+
+    let linked = suite.accept(&by_link, form_id, &link.token).await;
+    assert_refused(linked, 404, "not_found").await;
+    let pin = json!({ "key_pin": random_value() });
+    let emailed = suite
+        .post(&by_email, "invitations/current/accept", pin)
+        .await;
+    assert_refused(emailed, 404, "not_found").await;
+    for person in [&by_link, &by_email] {
+        assert_eq!(suite.membership(form_id, person.id).await, None);
+    }
+}
+
 #[tokio::test]
 async fn a_private_account_cannot_invite_by_email_or_look_an_address_up() {
     let suite = suite().await;

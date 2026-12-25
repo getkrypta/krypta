@@ -928,6 +928,18 @@ transaction locks the forms the account belongs to before its `users` row,
 because every other path locks form, then members, then `users`; the other
 order deadlocks with an ownership transfer.
 
+A deletion that stops partway has already signed its holder out for good, so
+`resume_deletions` in `accounts/deletion.rs` finishes it: every five minutes,
+for any account whose `deletion_started_at` is more than five minutes old.
+Everything after the barrier is `finish_account_deletion`, which the request
+runs too. Each of its steps has to stay repeatable, since a request and a
+sweep may both be in it. The sweep logs ids to the server log and writes to
+the audit log only when it succeeds, because that log can never be trimmed.
+It leaves an account that has gained a live subscription or another member on
+one of its forms. The accept paths refuse a form whose owner is being deleted,
+so only an acceptance already under way can cause the second; the deletion
+goes on once that member leaves or an admin transfers the form to them.
+
 `delete_unused_accounts` in `accounts/deletion.rs` removes private accounts
 older than 90 days with no form, shared form, passkey or payment, every hour.
 It locks each candidate and asks the same question again in the statement that

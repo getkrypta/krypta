@@ -824,6 +824,7 @@ async fn decide_invitation(
     // Every invitation mutation takes the parent form first. Owner workflows
     // already use this order, so recipient decisions must not lock the child
     // invitation before an FK-backed membership insert reaches for the form.
+    // A form whose owner is being deleted takes nobody new.
     let form_id = sqlx::query_scalar!(
         "SELECT form_id FROM form_invitations WHERE id = $1",
         invitation_id,
@@ -835,6 +836,12 @@ async fn decide_invitation(
     let form_exists = sqlx::query_scalar!(
         "SELECT id FROM forms
          WHERE id = $1 AND deletion_started_at IS NULL
+           AND NOT EXISTS (
+               SELECT 1 FROM form_members owner
+               JOIN users ON users.id = owner.user_id
+               WHERE owner.form_id = forms.id AND owner.role = 'owner'
+                 AND users.deletion_started_at IS NOT NULL
+           )
          FOR UPDATE",
         form_id,
     )
