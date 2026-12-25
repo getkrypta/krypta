@@ -851,6 +851,67 @@ Three properties to preserve when touching `apps/api/src/accounts/totp.rs`:
 The enrolment QR is rendered by the API as a data URI, so no QR library reaches
 the browser and the secret is never laid out in the DOM to be scanned.
 
+## Private accounts
+
+An account with no email. Its holder signs in with an account code, which the
+browser turns into an unlock key and a verifier; the API sees the verifier
+only and stores its SHA-256 in `users.code_hash`. A plain hash is enough: the
+verifier is 32 bytes derived from a random code, so there is nothing to guess,
+and a lookup needs a value it can index. An email verifier comes from a
+password and still gets Argon2. The routes are in
+`apps/api/src/accounts/auth/code_routes.rs`.
+
+A private account has one wrapper, `account_code`, and no recovery code.
+Losing the code with no passkey enrolled loses the vault. `primary_wrapper`
+in `accounts/identity.rs` picks the wrapper for the account's type, and
+`account_label` is the only name such an account has ("Private account" and
+eight characters of its id), used where an address would otherwise go.
+
+Six things to preserve:
+
+- **No row may say when somebody signed up.** `users`, wrapper and passkey
+  ids are v4, and their dates, the sharing key's included, are cut to the day.
+  A passkey's last use is not recorded. A new table written during signup has
+  to follow, or it gives back what the others left out.
+- **`email` is `None` for these accounts in every query.** Never write
+  `email AS "email!"`, and never decode it as `String` in a runtime query.
+  Mail is skipped rather than failed, and a private account cannot be made an
+  instance admin by address, nor pass the admin guard, which wants a verified
+  one.
+- **A challenge is taken out of Redis before its answer is hashed** (`redeem`
+  in `accounts/pow.rs`), so one challenge buys one Argon2 hash and at most one
+  account, however many requests race. It is not tied to a source, because
+  source ids change at every restart and a puzzle being solved must survive
+  one.
+- **Difficulty is judged again when the answer arrives.** It rises by a bit
+  for each signup a source makes past its hourly registration limit, and by a
+  bit at 100, 200, 400 signups an hour across the instance. It stops at 10, or
+  at the operator's own setting if that is higher, because without a cap a
+  flood would lock out the people it was aimed at. Both counts are one-hour
+  windows, which is how it falls back. Judging only at issue would let
+  somebody collect easy puzzles and spend them all at once. A source is
+  refused at four times the limit rather than at it, since Tor and VPN users
+  share addresses.
+- **Replacing the code follows vault recovery**: hash, wrapper and session
+  generation change in one transaction, then every session is revoked. The
+  caller alone gets a new one. It is bound to the generation of the session
+  that asked, so of two replacements racing only one takes effect.
+- **Reauthenticating with a passkey is bound to the user and the session**
+  that started it (`reauthenticate_finish`). Login's ceremony is not, so the
+  two use different prefixes and neither handle works for the other.
+
+`DELETE /api/v1/account` serves both kinds of account through
+`run_account_deletion`, the path the admin deletion takes, so its refusals
+cannot drift. The admin rows are locked first, in id order, which is what
+stops the last two admins from leaving at the same moment.
+
+`delete_unused_accounts` in `accounts/deletion.rs` removes private accounts
+older than 90 days with no form, shared form, passkey or payment, every hour.
+It locks each candidate and asks the same question again in the statement that
+deletes, so an account making its first form at that moment is kept. A new
+way of using an account has to join that question
+(`unused_private_account!`), or people will lose accounts they use.
+
 ## Passkeys
 
 What follows is what a future edit would break by accident.
