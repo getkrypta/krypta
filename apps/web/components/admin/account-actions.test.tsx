@@ -55,7 +55,7 @@ const account = {
   id: "0198e904-aa65-7bd1-a2d2-b734286d8f70",
   createdAt: "2026-08-28T00:00:00Z",
   accountType: "email" as const,
-    instanceAdmin: false,
+  instanceAdmin: false,
   suspended: false,
   totpEnabled: true,
   maxForms: null,

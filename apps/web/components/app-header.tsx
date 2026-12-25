@@ -51,10 +51,10 @@ export function AppHeader({ formName, actions }: AppHeaderProps) {
   useEffect(() => {
     if (
       userId === null ||
-      instanceAdmin !== null ||
-      totpEnabled !== null ||
-      totpVerified !== null &&
-      accountType !== null
+      (instanceAdmin !== null &&
+        totpEnabled !== null &&
+        totpVerified !== null &&
+        accountType !== null)
     ) {
       return
     }
@@ -87,7 +87,14 @@ export function AppHeader({ formName, actions }: AppHeaderProps) {
     return () => {
       cancelled = true
     }
-  }, [accountType, instanceAdmin, setAdminMetadata, totpEnabled, totpVerified, userId])
+  }, [
+    accountType,
+    instanceAdmin,
+    setAdminMetadata,
+    totpEnabled,
+    totpVerified,
+    userId,
+  ])
 
   async function handleLogout() {
     try {
