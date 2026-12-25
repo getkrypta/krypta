@@ -1,22 +1,30 @@
-use axum::extract::State;
-use axum::response::{IntoResponse, Response};
+use axum::{
+    Router,
+    extract::State,
+    response::{IntoResponse, Response},
+    routing::post,
+};
 use axum_extra::extract::CookieJar;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
 use webauthn_rs::prelude::{
-    DiscoverableAuthentication, DiscoverableKey, Passkey, PasskeyRegistration, PublicKeyCredential,
-    RegisterPublicKeyCredential,
+    AuthenticationResult, DiscoverableAuthentication, DiscoverableKey, Passkey,
+    PasskeyAuthentication, PasskeyRegistration, PublicKeyCredential, RegisterPublicKeyCredential,
 };
 
 use crate::{
+    accounts::admin::account_lifecycle::{
+        issue_reauthentication_receipt, presented_session_token, sha256_hex,
+    },
     accounts::auth::{
         extractor::SessionUser,
         routes::{drop_presented_session, sign_in, validate_wrapped_account_key},
     },
+    accounts::identity::{AccountType, account_label},
     accounts::passkey,
     accounts::session,
-    client_ip::ClientIp,
+    client_ip::{ClientIp, SourceId},
     error::{ApiError, ApiJson, ApiPath, ApiResponse, ApiResult},
     rate_limit,
     state::AppState,
@@ -86,7 +94,7 @@ pub async fn register_start(
 
     // Excluding what is already enrolled stops a device silently replacing its
     // own credential, which would orphan the wrapper that opens the vault.
-    let email = super::routes::required_email(row.email)?;
+    let label = account_label(user.user_id, row.email.as_deref());
 
     let existing = sqlx::query_scalar!(
         "SELECT credential FROM passkey_credentials WHERE user_id = $1",
@@ -105,8 +113,8 @@ pub async fn register_start(
         .webauthn
         .start_passkey_registration(
             user.user_id,
-            &email,
-            &email,
+            &label,
+            &label,
             if exclude.is_empty() {
                 None
             } else {
@@ -181,7 +189,23 @@ pub async fn register_finish(
     );
     let credential_json = serde_json::to_value(&passkey_credential)
         .map_err(|error| ApiError::Internal(error.into()))?;
-    let credential_row_id = Uuid::now_v7();
+    // A passkey is offered straight after private signup, so a v7 id or an
+    // exact time here would record what the users row leaves out.
+    let is_private = sqlx::query_scalar!(
+        r#"SELECT code_hash IS NOT NULL AS "private!" FROM users WHERE id = $1"#,
+        user.user_id,
+    )
+    .fetch_one(&state.db)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
+    let new_row_id = || {
+        if is_private {
+            Uuid::new_v4()
+        } else {
+            Uuid::now_v7()
+        }
+    };
+    let credential_row_id = new_row_id();
     let nickname = body
         .nickname
         .map(|value| value.trim().chars().take(64).collect::<String>())
@@ -197,13 +221,16 @@ pub async fn register_finish(
         .map_err(|error| ApiError::Internal(error.into()))?;
 
     sqlx::query!(
-        "INSERT INTO passkey_credentials (id, user_id, credential_id, credential, nickname)
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO passkey_credentials
+            (id, user_id, credential_id, credential, nickname, created_at)
+         VALUES ($1, $2, $3, $4, $5,
+            CASE WHEN $6 THEN date_trunc('day', now(), 'UTC') ELSE now() END)",
         credential_row_id,
         user.user_id,
         credential_id,
         credential_json,
         nickname,
+        is_private,
     )
     .execute(&mut *tx)
     .await
@@ -223,12 +250,16 @@ pub async fn register_finish(
     })?;
 
     sqlx::query!(
-        "INSERT INTO account_key_wrappers (id, user_id, method, wrapped_account_key, credential_id)
-         VALUES ($1, $2, 'passkey', $3, $4)",
-        Uuid::now_v7(),
+        "INSERT INTO account_key_wrappers
+            (id, user_id, method, wrapped_account_key, credential_id, created_at, updated_at)
+         VALUES ($1, $2, 'passkey', $3, $4,
+            CASE WHEN $5 THEN date_trunc('day', now(), 'UTC') ELSE now() END,
+            CASE WHEN $5 THEN date_trunc('day', now(), 'UTC') ELSE now() END)",
+        new_row_id(),
         user.user_id,
         body.wrapped_account_key,
         credential_row_id,
+        is_private,
     )
     .execute(&mut *tx)
     .await
@@ -330,7 +361,8 @@ pub async fn login_finish(
     );
 
     let stored = sqlx::query!(
-        "SELECT c.id, c.credential, u.session_generation
+        "SELECT c.id, c.credential, u.session_generation,
+                u.code_hash IS NOT NULL AS \"private!\"
          FROM passkey_credentials c
          JOIN users u ON u.id = c.user_id
          WHERE c.user_id = $1
@@ -359,28 +391,7 @@ pub async fn login_finish(
         )
         .map_err(|_| ApiError::Unauthorized)?;
 
-    // Without this the signature counter stays frozen and the crate's
-    // cloned-authenticator detection silently stops working.
-    if stored_passkey.update_credential(&result) == Some(true) {
-        let updated = serde_json::to_value(&stored_passkey)
-            .map_err(|error| ApiError::Internal(error.into()))?;
-        sqlx::query!(
-            "UPDATE passkey_credentials SET credential = $2, last_used_at = now() WHERE id = $1",
-            stored.id,
-            updated,
-        )
-        .execute(&state.db)
-        .await
-        .map_err(|error| ApiError::Internal(error.into()))?;
-    } else {
-        sqlx::query!(
-            "UPDATE passkey_credentials SET last_used_at = now() WHERE id = $1",
-            stored.id,
-        )
-        .execute(&state.db)
-        .await
-        .map_err(|error| ApiError::Internal(error.into()))?;
-    }
+    record_use(&state.db, stored.id, &mut stored_passkey, &result).await?;
 
     let wrapped_account_key = sqlx::query_scalar!(
         "SELECT wrapped_account_key FROM account_key_wrappers WHERE credential_id = $1",
@@ -400,6 +411,7 @@ pub async fn login_finish(
         user_id,
         stored.session_generation,
         session::SecondFactor::Verified,
+        AccountType::from_has_code(stored.private),
     )
     .await?;
 
@@ -413,6 +425,197 @@ pub async fn login_finish(
         .into_response())
 }
 
+/// Saves what an assertion changed about the credential.
+///
+/// Without this the signature counter stays frozen and the crate's
+/// cloned-authenticator detection silently stops working. The time is kept for
+/// email accounts only: for a private account it would be a record of when its
+/// owner last signed in.
+async fn record_use(
+    db: &sqlx::PgPool,
+    credential_row_id: Uuid,
+    passkey: &mut Passkey,
+    result: &AuthenticationResult,
+) -> Result<(), ApiError> {
+    passkey.update_credential(result);
+    let credential =
+        serde_json::to_value(&*passkey).map_err(|error| ApiError::Internal(error.into()))?;
+    sqlx::query!(
+        "UPDATE passkey_credentials
+         SET credential = $2,
+             last_used_at = CASE WHEN users.code_hash IS NULL THEN now() END
+         FROM users
+         WHERE passkey_credentials.id = $1 AND users.id = passkey_credentials.user_id",
+        credential_row_id,
+        credential,
+    )
+    .execute(db)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
+    Ok(())
+}
+
+pub fn reauthentication_router() -> Router<AppState> {
+    Router::new()
+        .route(
+            "/api/v1/auth/reauthenticate/passkey/start",
+            post(reauthenticate_start),
+        )
+        .route(
+            "/api/v1/auth/reauthenticate/passkey/finish",
+            post(reauthenticate_finish),
+        )
+}
+
+const REAUTHENTICATION_CEREMONY: &str = "reauthenticate";
+
+/// Who a reauthentication ceremony was started by. The session is bound as
+/// well as the user, like the receipt it ends in.
+#[derive(Serialize, Deserialize)]
+struct ReauthenticationCeremony {
+    user_id: Uuid,
+    session_token_hash: String,
+    authentication: PasskeyAuthentication,
+}
+
+async fn check_reauthentication_limit(
+    state: &mut AppState,
+    source: SourceId,
+    user_id: Uuid,
+) -> Result<(), ApiError> {
+    let allowed = rate_limit::check_rate_limit(
+        &mut state.redis,
+        &format!("passkey_reauthenticate:{source}:{user_id}"),
+        state.config.passkey_rate_limit,
+        60,
+    )
+    .await
+    .map_err(ApiError::Internal)?;
+    if allowed {
+        Ok(())
+    } else {
+        Err(ApiError::RateLimited)
+    }
+}
+
+/// Starts a fresh proof of identity from a passkey.
+///
+/// This is what lets someone who lost their account code, and signed in with a
+/// passkey, make a new one. Unlike sign-in the account is known, so only its
+/// own passkeys are allowed.
+pub async fn reauthenticate_start(
+    State(mut state): State<AppState>,
+    ClientIp(source): ClientIp,
+    jar: CookieJar,
+    user: SessionUser,
+) -> ApiResult<serde_json::Value> {
+    check_reauthentication_limit(&mut state, source, user.user_id).await?;
+
+    let passkeys = sqlx::query_scalar!(
+        "SELECT credential FROM passkey_credentials WHERE user_id = $1",
+        user.user_id,
+    )
+    .fetch_all(&state.db)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?
+    .into_iter()
+    .map(serde_json::from_value::<Passkey>)
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(|error| ApiError::Internal(error.into()))?;
+    if passkeys.is_empty() {
+        return Err(ApiError::NotFound);
+    }
+
+    let (options, authentication) = state
+        .webauthn
+        .start_passkey_authentication(&passkeys)
+        .map_err(|error| ApiError::Internal(anyhow::anyhow!("webauthn start: {error}")))?;
+    let ceremony = ReauthenticationCeremony {
+        user_id: user.user_id,
+        session_token_hash: sha256_hex(&presented_session_token(&jar)?),
+        authentication,
+    };
+    let ceremony_token = passkey::stash(&mut state.redis, REAUTHENTICATION_CEREMONY, &ceremony)
+        .await
+        .map_err(ApiError::Internal)?;
+
+    Ok(ApiResponse::ok(json!({
+        "ceremony_token": ceremony_token,
+        "options": options,
+    })))
+}
+
+#[derive(Deserialize)]
+pub struct ReauthenticateFinishBody {
+    ceremony_token: String,
+    credential: PublicKeyCredential,
+}
+
+/// Exchanges the assertion for the same receipt `/auth/reauthenticate` gives,
+/// with the wrapper this passkey opens.
+pub async fn reauthenticate_finish(
+    State(mut state): State<AppState>,
+    ClientIp(source): ClientIp,
+    jar: CookieJar,
+    user: SessionUser,
+    ApiJson(body): ApiJson<ReauthenticateFinishBody>,
+) -> ApiResult<serde_json::Value> {
+    check_reauthentication_limit(&mut state, source, user.user_id).await?;
+
+    let Some(ceremony): Option<ReauthenticationCeremony> = passkey::take(
+        &mut state.redis,
+        REAUTHENTICATION_CEREMONY,
+        &body.ceremony_token,
+    )
+    .await
+    .map_err(ApiError::Internal)?
+    else {
+        return Err(ApiError::Unauthorized);
+    };
+    let session_token = presented_session_token(&jar)?;
+    if ceremony.user_id != user.user_id || ceremony.session_token_hash != sha256_hex(&session_token)
+    {
+        return Err(ApiError::Unauthorized);
+    }
+
+    let result = state
+        .webauthn
+        .finish_passkey_authentication(&body.credential, &ceremony.authentication)
+        .map_err(|_| ApiError::Unauthorized)?;
+
+    // Read again rather than trusted from the start: the passkey may have been
+    // removed in between, and a removed one proves nothing any more.
+    let credential_id = base64::Engine::encode(
+        &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+        result.cred_id(),
+    );
+    let stored = sqlx::query!(
+        "SELECT c.id, c.credential, w.wrapped_account_key
+         FROM passkey_credentials c
+         JOIN account_key_wrappers w ON w.credential_id = c.id
+         WHERE c.user_id = $1 AND c.credential_id = $2",
+        user.user_id,
+        credential_id,
+    )
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?
+    .ok_or(ApiError::Unauthorized)?;
+    let mut stored_passkey: Passkey = serde_json::from_value(stored.credential)
+        .map_err(|error| ApiError::Internal(error.into()))?;
+    record_use(&state.db, stored.id, &mut stored_passkey, &result).await?;
+
+    let reauthentication_receipt =
+        issue_reauthentication_receipt(&mut state.redis, user.user_id, &session_token)
+            .await
+            .map_err(ApiError::Internal)?;
+    Ok(ApiResponse::ok(json!({
+        "user_id": user.user_id,
+        "reauthentication_receipt": reauthentication_receipt,
+        "wrapped_account_key": stored.wrapped_account_key,
+    })))
+}
+
 pub async fn list(
     State(state): State<AppState>,
     user: SessionUser,
@@ -421,7 +624,7 @@ pub async fn list(
         "SELECT id, nickname, created_at, last_used_at
          FROM passkey_credentials
          WHERE user_id = $1
-         ORDER BY created_at",
+         ORDER BY created_at, id",
         user.user_id
     )
     .fetch_all(&state.db)
@@ -448,8 +651,8 @@ pub async fn list(
 
 /// Removes a passkey. The wrapper cascades with it.
 ///
-/// Always safe: the `password` wrapper is written by `ensure_verified_user` and
-/// cannot be deleted, so there is no state in which a user deletes their way
+/// Always safe: the `password` or `account_code` wrapper is written with the
+/// account and cannot be deleted, so there is no state in which a user deletes their way
 /// out of their own vault.
 pub async fn delete(
     State(state): State<AppState>,

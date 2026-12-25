@@ -373,7 +373,8 @@ pub async fn recover_complete(
     let rotated = sqlx::query!(
         "UPDATE users \
          SET password_hash = $2, session_generation = session_generation + 1 \
-         WHERE id = $1 AND suspended_at IS NULL AND deletion_started_at IS NULL",
+         WHERE id = $1 AND code_hash IS NULL \
+           AND suspended_at IS NULL AND deletion_started_at IS NULL",
         user.user_id,
         password_hash,
     )
@@ -502,6 +503,19 @@ pub async fn regenerate_recovery_code(
 ) -> ApiResult<serde_json::Value> {
     validate_verifier(&body.recovery_verifier)?;
     validate_wrapped_account_key(&body.wrapped_account_key_recovery)?;
+
+    // Before the receipt is spent: a private account has no recovery code, and
+    // its owner needs that proof for replacing the account code instead.
+    let is_private = sqlx::query_scalar!(
+        r#"SELECT code_hash IS NOT NULL AS "private!" FROM users WHERE id = $1"#,
+        user.user_id,
+    )
+    .fetch_one(&state.db)
+    .await
+    .map_err(|error| ApiError::Internal(error.into()))?;
+    if is_private {
+        return Err(ApiError::WrongAccountType);
+    }
 
     let session_token = presented_session_token(&jar)?;
     let mut redis = state.redis.clone();

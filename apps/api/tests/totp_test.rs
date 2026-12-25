@@ -429,10 +429,10 @@ async fn own_id(client: &Client) -> uuid::Uuid {
     me["data"]["user_id"].as_str().unwrap().parse().unwrap()
 }
 
-/// The address is read by a runtime query here, so a missing one has to be
-/// refused rather than decoded into a panic.
+/// The address is read by a runtime query here, so a missing one must not be
+/// decoded into a panic.
 #[tokio::test]
-async fn an_account_with_no_address_is_refused_at_the_second_step() {
+async fn an_account_with_no_address_passes_the_second_step() {
     let email = format!("totp-no-address-{}@example.com", uuid::Uuid::now_v7());
     let client = Client::builder().cookie_store(true).build().unwrap();
     register(&client, &email).await;
@@ -456,13 +456,13 @@ async fn an_account_with_no_address_is_refused_at_the_second_step() {
         .send()
         .await
         .unwrap();
-    assert_eq!(verify.status(), 401);
+    assert_eq!(verify.status(), 200);
     let body: serde_json::Value = verify.json().await.unwrap();
-    assert_eq!(body["error"]["code"], "unauthorized");
+    assert_eq!(body["data"]["user_id"], user_id.to_string());
 }
 
 #[tokio::test]
-async fn an_account_with_no_address_gets_a_generic_refusal_from_password_and_totp_routes() {
+async fn an_account_with_no_address_is_refused_a_password_and_allowed_a_second_factor() {
     let email = format!("totp-no-address-{}@example.com", uuid::Uuid::now_v7());
     let client = Client::builder().cookie_store(true).build().unwrap();
     register(&client, &email).await;
@@ -477,11 +477,11 @@ async fn an_account_with_no_address_gets_a_generic_refusal_from_password_and_tot
             401,
         ),
         ("auth/reauthenticate", json!({ "verifier": verifier }), 401),
-        ("auth/2fa/setup", json!({}), 400),
+        ("auth/2fa/setup", json!({}), 200),
         (
             "auth/passkeys/register/start",
             json!({ "reauthentication_receipt": receipt }),
-            400,
+            200,
         ),
     ] {
         let response = client

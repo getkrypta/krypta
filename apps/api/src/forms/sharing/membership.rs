@@ -247,6 +247,19 @@ pub async fn set_notification_preference(
     user: SessionUser,
     ApiJson(body): ApiJson<MemberPreferencesBody>,
 ) -> ApiResult<serde_json::Value> {
+    if body.notify_on_response == Some(true) {
+        let has_address = sqlx::query_scalar!(
+            r#"SELECT email IS NOT NULL AS "has_address!" FROM users WHERE id = $1"#,
+            user.user_id,
+        )
+        .fetch_one(&state.db)
+        .await
+        .map_err(|error| ApiError::Internal(error.into()))?;
+        if !has_address {
+            return Err(ApiError::WrongAccountType);
+        }
+    }
+
     let updated = sqlx::query!(
         // Turning notifications on seeds the watermark to now() in the same
         // statement, so a fresh opt-in on a long-lived busy form is not

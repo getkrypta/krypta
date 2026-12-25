@@ -126,6 +126,26 @@ pub enum ApiError {
     /// confirmed it, so opening another would sell a second subscription.
     #[error("checkout in progress")]
     CheckoutInProgress,
+    /// The request belongs to the other kind of account: recovery for one that
+    /// has no email, or a new account code for one that signs in with email.
+    #[error("wrong account type")]
+    WrongAccountType,
+    /// Private signup is off, or all signup is.
+    #[error("code accounts disabled")]
+    CodeAccountsDisabled,
+    /// The puzzle was not solved, is spent or expired, or is no longer hard
+    /// enough. One answer for all, since the remedy is one: fetch a new one.
+    #[error("puzzle rejected")]
+    PuzzleRejected,
+    /// Two-factor is on, and this session was never asked for a code.
+    #[error("second factor required")]
+    SecondFactorRequired,
+    /// The last instance admin tried to delete themself.
+    #[error("last admin")]
+    LastAdmin,
+    /// The account still owns a form other people are on.
+    #[error("shared forms")]
+    SharedForms,
     #[error("rate limited")]
     RateLimited,
     #[error("payload too large")]
@@ -188,6 +208,36 @@ impl IntoResponse for ApiError {
                 StatusCode::CONFLICT,
                 "active_subscription",
                 "Cancel the subscription before deleting this account".to_string(),
+            ),
+            ApiError::WrongAccountType => (
+                StatusCode::BAD_REQUEST,
+                "wrong_account_type",
+                "This does not apply to your account".to_string(),
+            ),
+            ApiError::CodeAccountsDisabled => (
+                StatusCode::FORBIDDEN,
+                "code_accounts_disabled",
+                "Private signup is closed".to_string(),
+            ),
+            ApiError::PuzzleRejected => (
+                StatusCode::BAD_REQUEST,
+                "puzzle_rejected",
+                "Request a new puzzle and try again".to_string(),
+            ),
+            ApiError::SecondFactorRequired => (
+                StatusCode::FORBIDDEN,
+                "second_factor_required",
+                "Sign in again with your authentication code first".to_string(),
+            ),
+            ApiError::LastAdmin => (
+                StatusCode::CONFLICT,
+                "last_admin",
+                "Make someone else an admin before deleting this account".to_string(),
+            ),
+            ApiError::SharedForms => (
+                StatusCode::CONFLICT,
+                "shared_forms",
+                "Transfer or delete the forms you share first".to_string(),
             ),
             ApiError::RateLimited => (
                 StatusCode::TOO_MANY_REQUESTS,

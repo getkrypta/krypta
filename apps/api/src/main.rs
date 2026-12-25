@@ -475,6 +475,10 @@ async fn main() -> anyhow::Result<()> {
             axum::routing::get(forms::attachments::routes::download_header_image),
         );
 
+    let app = app
+        .merge(accounts::auth::code_routes::router())
+        .merge(accounts::auth::passkey_routes::reauthentication_router());
+
     // Merged in only when Stripe is configured, so a self-hosted instance
     // with no billing settings has no billing routes at all rather than
     // ones that error on every call.

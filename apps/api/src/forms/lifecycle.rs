@@ -125,7 +125,7 @@ pub(crate) async fn apply_ownership_transfer(
         // silently hear nothing about responses to a form they now own.
         // Seeding last_notified_at at the same moment means the new Owner
         // hears only about responses arriving after the promotion, not the
-        // form's entire history.
+        // form's entire history. A private account has no address to notify.
         //
         // The new Owner must be an account that is neither suspended nor
         // being deleted, checked in this statement and under a share lock on
@@ -135,7 +135,12 @@ pub(crate) async fn apply_ownership_transfer(
         // The lock makes the two serialize: whichever commits second sees the
         // other.
         "UPDATE form_members
-         SET role = 'owner', notify_on_response = true, last_notified_at = now(), updated_at = now()
+         SET role = 'owner',
+             notify_on_response = EXISTS (
+                 SELECT 1 FROM users
+                 WHERE users.id = form_members.user_id AND users.email IS NOT NULL
+             ),
+             last_notified_at = now(), updated_at = now()
          WHERE id = $1 AND form_id = $2 AND role IN ('editor', 'viewer') AND state = 'active'
            AND EXISTS (
                SELECT 1 FROM users

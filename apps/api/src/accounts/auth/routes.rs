@@ -18,8 +18,10 @@ use uuid::Uuid;
 
 use crate::{
     accounts::admin,
+    accounts::auth::code_routes::code_hash,
     accounts::auth::extractor::SessionUser,
     accounts::email_verify,
+    accounts::identity::{AccountType, account_label, primary_wrapper},
     accounts::known_device,
     accounts::password,
     accounts::session,
@@ -41,7 +43,7 @@ pub(super) async fn drop_presented_session(state: &mut AppState, jar: &CookieJar
     }
 }
 
-pub(super) fn cleared_session_cookie() -> Cookie<'static> {
+pub(crate) fn cleared_session_cookie() -> Cookie<'static> {
     Cookie::build(("__Host-session", ""))
         .path("/")
         .secure(true)
@@ -95,32 +97,6 @@ pub(super) fn validate_wrapped_account_key(raw: &str) -> Result<(), ApiError> {
         return Err(ApiError::BadRequest("Invalid request".into()));
     }
     Ok(())
-}
-
-/// The account key sealed under the caller's password-derived unlock key.
-///
-/// Every authenticated response carries it, because the browser needs it to
-/// open form keys and holds nothing that can reconstruct it. An account with no
-/// wrapper cannot decrypt anything, so its absence is treated as unauthorized
-/// rather than reported as a distinct condition.
-async fn password_wrapper(db: &sqlx::PgPool, user_id: Uuid) -> Result<String, ApiError> {
-    sqlx::query_scalar!(
-        "SELECT wrapped_account_key FROM account_key_wrappers \
-         WHERE user_id = $1 AND method = 'password'",
-        user_id,
-    )
-    .fetch_optional(db)
-    .await
-    .map_err(|error| ApiError::Internal(error.into()))?
-    .ok_or(ApiError::Unauthorized)
-}
-
-/// The address of an account whose caller cannot do without one.
-///
-/// A private account has none, so `None` is an ordinary row and not a fault: it
-/// is refused like any other request that does not apply to the account.
-pub(super) fn required_email(email: Option<String>) -> Result<String, ApiError> {
-    email.ok_or_else(|| ApiError::BadRequest("Invalid request".into()))
 }
 
 pub async fn register(
@@ -323,10 +299,11 @@ pub async fn verify_email(
         user_id,
         session_generation,
         session::SecondFactor::NotVerified,
+        AccountType::Email,
     )
     .await?;
 
-    let wrapped_account_key = password_wrapper(&state.db, user_id).await?;
+    let wrapped_account_key = primary_wrapper(&state.db, user_id).await?;
     Ok(auth_success(jar, user_id, &wrapped_account_key))
 }
 
@@ -560,9 +537,32 @@ pub struct LoginBody {
     verifier: String,
 }
 
+/// Exactly one of the two, whichever the account signs in with.
 #[derive(Deserialize)]
 pub struct ReauthenticateBody {
-    verifier: String,
+    #[serde(default)]
+    verifier: Option<String>,
+    #[serde(default)]
+    code_verifier: Option<String>,
+}
+
+/// A reauthentication proof that has the right shape and is not yet checked.
+enum Proof<'a> {
+    Password(&'a str),
+    Code(Vec<u8>),
+}
+
+impl<'a> Proof<'a> {
+    fn from_body(body: &'a ReauthenticateBody) -> Result<Self, ApiError> {
+        match (&body.verifier, &body.code_verifier) {
+            (Some(verifier), None) => {
+                validate_verifier(verifier)?;
+                Ok(Self::Password(verifier))
+            }
+            (None, Some(code_verifier)) => Ok(Self::Code(code_hash(code_verifier)?)),
+            _ => Err(ApiError::BadRequest("Invalid request".into())),
+        }
+    }
 }
 
 async fn check_reauthentication_rate_limit(
@@ -681,8 +681,8 @@ async fn load_login_rate_limit(db: &sqlx::PgPool) -> Result<u32, ApiError> {
         .map_err(|error| ApiError::Internal(error.into()))
 }
 
-/// Proves the current user's password-derived verifier without minting or
-/// replacing a session.
+/// Proves the current user's password-derived or code-derived verifier without
+/// minting or replacing a session.
 ///
 /// This is intentionally distinct from login: an already-authenticated TOTP
 /// user needs to authorize a local vault operation, not start a new login.
@@ -693,7 +693,7 @@ pub async fn reauthenticate(
     user: SessionUser,
     ApiJson(body): ApiJson<ReauthenticateBody>,
 ) -> ApiResult<serde_json::Value> {
-    validate_verifier(&body.verifier)?;
+    let proof = Proof::from_body(&body)?;
 
     let login_rate_limit = load_login_rate_limit(&state.db).await?;
     let allowed = check_reauthentication_rate_limit(
@@ -709,7 +709,7 @@ pub async fn reauthenticate(
     }
 
     let row = sqlx::query!(
-        "SELECT password_hash FROM users WHERE id = $1",
+        "SELECT password_hash, code_hash FROM users WHERE id = $1",
         user.user_id,
     )
     .fetch_optional(&state.db)
@@ -717,12 +717,16 @@ pub async fn reauthenticate(
     .map_err(|error| ApiError::Internal(error.into()))?
     .ok_or(ApiError::Unauthorized)?;
 
-    let Some(password_hash) = row.password_hash else {
-        password::spend_verification_cost(&body.verifier);
-        return Err(ApiError::Unauthorized);
+    let valid = match (proof, row.password_hash, row.code_hash) {
+        (Proof::Password(verifier), Some(password_hash), None) => {
+            password::verify_auth_verifier(verifier, &password_hash).map_err(ApiError::Internal)?
+        }
+        // Both sides are SHA-256 of 32 random bytes, so an ordinary comparison
+        // tells a caller nothing they could work towards.
+        (Proof::Code(presented), None, Some(stored)) => presented == stored,
+        // The proof the other kind of account uses.
+        _ => false,
     };
-    let valid = password::verify_auth_verifier(&body.verifier, &password_hash)
-        .map_err(ApiError::Internal)?;
     if !valid {
         return Err(ApiError::Unauthorized);
     }
@@ -740,7 +744,7 @@ pub async fn reauthenticate(
     Ok(ApiResponse::ok(json!({
         "user_id": user.user_id,
         "reauthentication_receipt": reauthentication_receipt,
-        "wrapped_account_key": password_wrapper(&state.db, user.user_id).await?,
+        "wrapped_account_key": primary_wrapper(&state.db, user.user_id).await?,
     })))
 }
 
@@ -839,10 +843,11 @@ pub async fn login(
         row.get::<Uuid, _>("id"),
         row.get::<i64, _>("session_generation"),
         session::SecondFactor::NotVerified,
+        AccountType::Email,
     )
     .await?;
 
-    let wrapped_account_key = password_wrapper(&state.db, row.get::<Uuid, _>("id")).await?;
+    let wrapped_account_key = primary_wrapper(&state.db, row.get::<Uuid, _>("id")).await?;
     Ok(auth_success(
         jar,
         row.get::<Uuid, _>("id"),
@@ -852,21 +857,28 @@ pub async fn login(
 
 pub async fn me(State(state): State<AppState>, user: SessionUser) -> ApiResult<serde_json::Value> {
     let row = sqlx::query!(
-        "SELECT email, instance_admin, totp_enabled FROM users WHERE id = $1",
+        r#"SELECT email, instance_admin, totp_enabled, code_hash IS NOT NULL AS "has_code!"
+           FROM users WHERE id = $1"#,
         user.user_id
     )
     .fetch_one(&state.db)
     .await
     .map_err(|e| ApiError::Internal(e.into()))?;
 
-    Ok(ApiResponse::ok(json!({
+    let account_type = AccountType::from_has_code(row.has_code);
+    let mut account = json!({
         "user_id": user.user_id,
         "email": row.email,
+        "account_type": account_type,
         "instance_admin": row.instance_admin,
         "totp_enabled": row.totp_enabled,
         "second_factor_verified": user.second_factor_verified,
-        "wrapped_account_key": password_wrapper(&state.db, user.user_id).await?,
-    })))
+        "wrapped_account_key": primary_wrapper(&state.db, user.user_id).await?,
+    });
+    if account_type == AccountType::Code {
+        account["display_name"] = json!(account_label(user.user_id, None));
+    }
+    Ok(ApiResponse::ok(account))
 }
 
 pub async fn logout(State(mut state): State<AppState>, jar: CookieJar) -> Response {
@@ -893,14 +905,19 @@ pub async fn set_language(
     if !matches!(body.language.as_str(), "en" | "ar") {
         return Err(ApiError::BadRequest("Invalid request".to_string()));
     }
-    sqlx::query!(
-        "UPDATE users SET language = $2 WHERE id = $1",
+    // A private account gets no mail, so there is nothing for it to choose and
+    // no reason to keep which language its owner reads.
+    let updated = sqlx::query!(
+        "UPDATE users SET language = $2 WHERE id = $1 AND code_hash IS NULL",
         user.user_id,
         body.language,
     )
     .execute(&state.db)
     .await
     .map_err(|error| ApiError::Internal(error.into()))?;
+    if updated.rows_affected() == 0 {
+        return Err(ApiError::WrongAccountType);
+    }
     Ok(ApiResponse::ok(json!({ "language": body.language })).into_response())
 }
 
@@ -921,6 +938,10 @@ pub async fn logout_all(
 /// Starts a full session for a user who has just proved who they are, and
 /// remembers this browser as one they sign in from (see `known_device`).
 ///
+/// Not for a private account: the marker only serves the per-address login
+/// limit, and it would replace one an email account left in this browser,
+/// linking the two in the store.
+///
 /// Every route that completes a sign-in ends here, so a new way to sign in
 /// cannot forget the second half.
 pub(super) async fn sign_in(
@@ -929,13 +950,18 @@ pub(super) async fn sign_in(
     user_id: Uuid,
     session_generation: i64,
     second_factor: session::SecondFactor,
+    account_type: AccountType,
 ) -> Result<CookieJar, ApiError> {
     let token = session::create_session(redis, user_id, session_generation, second_factor)
         .await
         .map_err(ApiError::Internal)?;
-    known_device::remember(redis, jar.add(session_cookie(token)), user_id)
-        .await
-        .map_err(ApiError::Internal)
+    let jar = jar.add(session_cookie(token));
+    match account_type {
+        AccountType::Email => known_device::remember(redis, jar, user_id)
+            .await
+            .map_err(ApiError::Internal),
+        AccountType::Code => Ok(jar),
+    }
 }
 
 fn session_cookie(token: String) -> Cookie<'static> {
@@ -959,7 +985,7 @@ pub(super) fn session_cookie_for(token: String, max_age: Duration) -> Cookie<'st
         .build()
 }
 
-fn auth_success(jar: CookieJar, user_id: Uuid, wrapped_account_key: &str) -> Response {
+pub(super) fn auth_success(jar: CookieJar, user_id: Uuid, wrapped_account_key: &str) -> Response {
     let body = ApiResponse::ok(json!({
         "user_id": user_id,
         "wrapped_account_key": wrapped_account_key,
@@ -995,10 +1021,10 @@ pub async fn totp_setup(
         ));
     }
 
-    let email = required_email(row.email)?;
+    let label = account_label(user.user_id, row.email.as_deref());
     let secret = totp::generate_secret();
-    let uri = totp::provisioning_uri(&secret, &email).map_err(ApiError::Internal)?;
-    let qr = totp::provisioning_qr(&secret, &email).map_err(ApiError::Internal)?;
+    let uri = totp::provisioning_uri(&secret, &label).map_err(ApiError::Internal)?;
+    let qr = totp::provisioning_qr(&secret, &label).map_err(ApiError::Internal)?;
 
     sqlx::query!(
         "UPDATE users SET totp_secret = $1 WHERE id = $2",
@@ -1058,10 +1084,10 @@ pub async fn totp_enable(
     let Some(secret) = row.totp_secret else {
         return Err(ApiError::BadRequest("Start setup first".into()));
     };
-    let email = required_email(row.email)?;
+    let label = account_label(user.user_id, row.email.as_deref());
 
     check_totp_attempt_rate_limit(&mut state, user.user_id).await?;
-    let ok = totp::verify_code(&mut state.redis, user.user_id, &secret, &email, &body.code)
+    let ok = totp::verify_code(&mut state.redis, user.user_id, &secret, &label, &body.code)
         .await
         .map_err(ApiError::Internal)?;
     if !ok {
@@ -1135,9 +1161,9 @@ pub async fn totp_disable(
         )));
     };
 
-    let email = required_email(row.email)?;
+    let label = account_label(user.user_id, row.email.as_deref());
 
-    let ok = verify_totp_or_recovery(&mut state, user.user_id, &secret, &email, &body.code).await?;
+    let ok = verify_totp_or_recovery(&mut state, user.user_id, &secret, &label, &body.code).await?;
     if !ok {
         return Err(ApiError::BadRequest("That code is not valid".into()));
     }
@@ -1199,7 +1225,7 @@ pub async fn totp_verify(
     };
 
     let row = sqlx::query(
-        "SELECT email, totp_secret, session_generation
+        "SELECT email, totp_secret, session_generation, code_hash IS NOT NULL AS has_code
          FROM users
          WHERE id = $1
            AND suspended_at IS NULL
@@ -1216,15 +1242,16 @@ pub async fn totp_verify(
     let Some(secret) = row.get::<Option<Vec<u8>>, _>("totp_secret") else {
         return Err(ApiError::Unauthorized);
     };
-    let Some(email) = row.get::<Option<String>, _>("email") else {
-        return Err(ApiError::Unauthorized);
-    };
+    let label = account_label(
+        pending_login.user_id,
+        row.get::<Option<String>, _>("email").as_deref(),
+    );
 
     let ok = verify_totp_or_recovery(
         &mut state,
         pending_login.user_id,
         &secret,
-        &email,
+        &label,
         &body.code,
     )
     .await?;
@@ -1239,10 +1266,11 @@ pub async fn totp_verify(
         pending_login.user_id,
         row.get::<i64, _>("session_generation"),
         session::SecondFactor::Verified,
+        AccountType::from_has_code(row.get::<bool, _>("has_code")),
     )
     .await?;
 
-    let wrapped_account_key = password_wrapper(&state.db, pending_login.user_id).await?;
+    let wrapped_account_key = primary_wrapper(&state.db, pending_login.user_id).await?;
     Ok(auth_success(
         jar,
         pending_login.user_id,

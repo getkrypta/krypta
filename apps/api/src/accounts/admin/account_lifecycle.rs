@@ -34,7 +34,7 @@ struct ReauthenticationReceiptRecord {
     session_token_hash: String,
 }
 
-fn sha256_hex(value: &str) -> String {
+pub fn sha256_hex(value: &str) -> String {
     format!("{:x}", Sha256::digest(value.as_bytes()))
 }
 

@@ -96,7 +96,12 @@ pub async fn put_sharing_key(
          SET sharing_public_key = $1,
              wrapped_sharing_private_key = $2,
              sharing_key_version = 1,
-             sharing_key_created_at = now()
+             -- Written straight after signup, so for a private account the
+             -- exact time would be its signup time.
+             sharing_key_created_at = CASE
+                 WHEN code_hash IS NULL THEN now()
+                 ELSE date_trunc('day', now(), 'UTC')
+             END
          WHERE id = $3
            AND (
              sharing_public_key IS NULL

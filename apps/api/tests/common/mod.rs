@@ -644,8 +644,128 @@ pub fn session_cookie_value(response: &reqwest::Response) -> Option<String> {
         .filter(|token| !token.is_empty())
 }
 
-/// Turns an email account into one with no address, password hash or verified
-/// date, as a private account is stored, leaving its sessions alone.
+/// A private account and the code that opens it.
+#[allow(dead_code)]
+pub struct CodeAccount {
+    pub id: Uuid,
+    pub code: String,
+}
+
+/// A fresh account code, written as the browser shows it: 32 characters of
+/// Crockford's base32 in groups of four.
+#[allow(dead_code)]
+pub fn new_account_code() -> String {
+    const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    let characters: Vec<u8> = [Uuid::new_v4(), Uuid::new_v4()]
+        .iter()
+        .flat_map(|id| *id.as_bytes())
+        .map(|byte| ALPHABET[usize::from(byte % 32)])
+        .collect();
+    characters
+        .chunks(4)
+        .map(|group| std::str::from_utf8(group).unwrap())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// What the browser sends in place of the code. Mirrors `packages/core`, which
+/// this crate may not link; `code_account_test.rs` checks it on a vector.
+#[allow(dead_code)]
+pub fn code_verifier(code: &str) -> String {
+    let characters: String = code.chars().filter(|c| *c != '-').collect();
+    let mut input = b"krypta-code-verifier-v1".to_vec();
+    input.extend_from_slice(characters.as_bytes());
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Blake2b256::digest(&input))
+}
+
+/// How many leading zero bits an answer's hash has.
+#[allow(dead_code)]
+pub fn puzzle_bits(challenge: &str, answer: u64) -> u32 {
+    let salt = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(challenge)
+        .unwrap();
+    let mut hash = [0u8; 32];
+    Argon2::new(
+        Algorithm::Argon2id,
+        Version::V0x13,
+        Params::new(19_456, 2, 1, Some(32)).unwrap(),
+    )
+    .hash_password_into(&answer.to_be_bytes(), &salt, &mut hash)
+    .unwrap();
+    u128::from_be_bytes(hash[..16].try_into().unwrap()).leading_zeros()
+}
+
+/// The first answer whose hash has a number of leading zero bits in `bits`.
+#[allow(dead_code)]
+pub fn puzzle_answer(challenge: &str, bits: impl std::ops::RangeBounds<u32>) -> u64 {
+    (0..)
+        .find(|answer| bits.contains(&puzzle_bits(challenge, *answer)))
+        .unwrap()
+}
+
+/// Asks for a puzzle; returns the challenge and its difficulty.
+#[allow(dead_code)]
+pub async fn code_challenge(base: &str, client: &Client) -> (String, u32) {
+    let response = client
+        .post(format!("{base}/api/v1/auth/code/challenge"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200, "no puzzle was issued");
+    let body: serde_json::Value = response.json().await.unwrap();
+    (
+        body["data"]["challenge"].as_str().unwrap().to_string(),
+        body["data"]["difficulty"]
+            .as_u64()
+            .unwrap()
+            .try_into()
+            .unwrap(),
+    )
+}
+
+/// Solves a puzzle and signs up a private account, leaving `client` signed in.
+#[allow(dead_code)]
+pub async fn register_code_account(base: &str, client: &Client) -> CodeAccount {
+    let (challenge, difficulty) = code_challenge(base, client).await;
+    let code = new_account_code();
+    let response = client
+        .post(format!("{base}/api/v1/auth/code/register"))
+        .json(&json!({
+            "answer": puzzle_answer(&challenge, difficulty..),
+            "challenge": challenge,
+            "code_verifier": code_verifier(&code),
+            "wrapped_account_key": opaque_wrapped_account_key(),
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200, "private signup was refused");
+    let body: serde_json::Value = response.json().await.unwrap();
+    CodeAccount {
+        id: body["data"]["user_id"].as_str().unwrap().parse().unwrap(),
+        code,
+    }
+}
+
+/// `reauthentication_receipt` for a private account, proved with its code.
+#[allow(dead_code)]
+pub async fn code_reauthentication_receipt(base: &str, client: &Client, code: &str) -> String {
+    let response = client
+        .post(format!("{base}/api/v1/auth/reauthenticate"))
+        .json(&json!({ "code_verifier": code_verifier(code) }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200, "reauthenticate was refused");
+    response.json::<serde_json::Value>().await.unwrap()["data"]["reauthentication_receipt"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// Turns an email account into a private one, as the database stores it: no
+/// address, password hash or verified date, and one wrapper for the code.
+/// Its sessions are left alone.
 #[allow(dead_code)]
 pub async fn remove_email(user_id: uuid::Uuid) {
     dotenvy::dotenv().ok();
@@ -656,6 +776,7 @@ pub async fn remove_email(user_id: uuid::Uuid) {
         .iter()
         .flat_map(|id| *id.as_bytes())
         .collect::<Vec<u8>>();
+    let mut transaction = db.begin().await.unwrap();
     let updated = sqlx::query(
         "UPDATE users
          SET email = NULL, password_hash = NULL, email_verified_at = NULL, code_hash = $2
@@ -663,8 +784,20 @@ pub async fn remove_email(user_id: uuid::Uuid) {
     )
     .bind(user_id)
     .bind(code_hash)
-    .execute(&db)
+    .execute(&mut *transaction)
     .await
     .unwrap();
     assert_eq!(updated.rows_affected(), 1);
+    for statement in [
+        "DELETE FROM account_key_wrappers WHERE user_id = $1 AND method = 'recovery_code'",
+        "UPDATE account_key_wrappers SET method = 'account_code'
+         WHERE user_id = $1 AND method = 'password'",
+    ] {
+        sqlx::query(statement)
+            .bind(user_id)
+            .execute(&mut *transaction)
+            .await
+            .unwrap();
+    }
+    transaction.commit().await.unwrap();
 }

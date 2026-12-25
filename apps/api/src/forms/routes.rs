@@ -208,7 +208,9 @@ pub async fn create_form(
             id, form_id, user_id, role, state, key_scheme,
             encrypted_form_data_key, encrypted_form_private_key,
             notify_on_response
-         ) VALUES ($1, $2, $3, 'owner', 'active', 'master_wrap_v1', $4, $5, $6)",
+         ) VALUES ($1, $2, $3, 'owner', 'active', 'master_wrap_v1', $4, $5,
+            -- Never on without an address to notify.
+            $6 AND EXISTS (SELECT 1 FROM users WHERE id = $3 AND email IS NOT NULL))",
         member_id,
         form_id,
         user.user_id,
