@@ -1311,8 +1311,14 @@ address was a fresh counter against the same account. And `check_rate_limit`
 increments and sets the expiry in one Lua script, not two commands: a counter
 that gained its increment but lost its expiry would refuse that key forever.
 
-Login carries two limits (`check_login_rate_limits`): per source and address
-per minute, then one hourly budget (`LOGIN_EMAIL_RATE_LIMIT_PER_HOUR`, 30).
+Login carries three limits (`check_login_rate_limits`): per source and address
+per minute, then per source alone at ten times that
+(`LOGIN_ADDRESSES_PER_SOURCE`), then one hourly budget
+(`LOGIN_EMAIL_RATE_LIMIT_PER_HOUR`, 30). The second bounds the Argon2 work one
+source can ask for: an unknown address costs a hash too, so a caller naming a
+new address each time met no limit at all. It comes after the first so that
+hammering one address does not spend what a whole office shares, and it has no
+setting of its own because it follows `login_rate_limit_per_minute`.
 The hourly one exists because the per-source limit gave one account a fresh
 budget on every source. Which hourly budget an attempt spends is
 `hourly_login_budget_key`: the address's shared one, unless the browser

@@ -614,14 +614,24 @@ fn hashed_login_address(email: &str) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-/// The two login limits: attempts per source and address each minute, and
-/// attempts against one hourly budget (see `hourly_login_budget_key`).
+/// How many addresses one source may use its whole login allowance on each
+/// minute. The allowance itself is per address, so without this a source could
+/// ask for any number of password hashes by naming a new address each time.
+/// Wide, because an office or a VPN is one source: at the default allowance of
+/// 5 it leaves everyone behind it 50 attempts a minute.
+const LOGIN_ADDRESSES_PER_SOURCE: u32 = 10;
+
+/// Attempts per source and address each minute, from which the limit per
+/// source alone follows, and attempts against one hourly budget (see
+/// `hourly_login_budget_key`).
 struct LoginLimits {
     per_source_per_minute: u32,
     per_budget_per_hour: u32,
 }
 
-/// Both login limits, the per-source one first.
+/// The login limits, the narrowest first, so an attempt that one refuses spends
+/// nothing from the wider ones: hammering a single address does not use up the
+/// allowance of everyone else behind that source.
 ///
 /// The per-source limit alone left one account a fresh budget on every
 /// source, and an IPv6 /48 is 65,536 of those. The hourly limit closes that.
@@ -631,12 +641,18 @@ struct LoginLimits {
 /// that is already refused stops spending the hourly budget.
 async fn check_login_rate_limits(
     redis: &mut redis::aio::ConnectionManager,
-    source_key: &str,
+    source: SourceId,
+    email: &str,
     hourly_budget_key: &str,
     limits: &LoginLimits,
 ) -> anyhow::Result<bool> {
+    let per_address = limits.per_source_per_minute;
+    let per_source = per_address.saturating_mul(LOGIN_ADDRESSES_PER_SOURCE);
     Ok(
-        rate_limit::check_rate_limit(redis, source_key, limits.per_source_per_minute, 60).await?
+        rate_limit::check_rate_limit(redis, &login_rate_limit_key(source, email), per_address, 60)
+            .await?
+            && rate_limit::check_rate_limit(redis, &format!("login:{source}"), per_source, 60)
+                .await?
             && rate_limit::check_rate_limit(
                 redis,
                 hourly_budget_key,
@@ -782,7 +798,8 @@ pub async fn login(
     };
     let allowed = check_login_rate_limits(
         &mut state.redis,
-        &login_rate_limit_key(client_ip, &body.email),
+        client_ip,
+        &body.email,
         &hourly_login_budget_key(
             &body.email,
             row.as_ref().map(|row| row.get::<Uuid, _>("id")),
@@ -1504,7 +1521,8 @@ mod tests {
     ) -> bool {
         check_login_rate_limits(
             redis,
-            &login_rate_limit_key(source(ip), email),
+            source(ip),
+            email,
             &hourly_login_budget_key(email, Some(Uuid::now_v7()), None),
             limits,
         )
@@ -1605,7 +1623,8 @@ mod tests {
         assert!(
             check_login_rate_limits(
                 &mut redis,
-                &login_rate_limit_key(source("198.51.100.7"), &email),
+                source("198.51.100.7"),
+                &email,
                 &hourly_login_budget_key(&email, Some(account), Some(&owners_browser)),
                 &TWO_AN_HOUR,
             )
