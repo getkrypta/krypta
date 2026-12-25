@@ -4,6 +4,7 @@ import {
   verificationCodeFor,
   waitForInteractive,
   startBlankForm,
+  openEmailSignup,
 } from "./fixtures"
 
 // This is the one test in the whole passkey plan that drives a real WebAuthn
@@ -34,8 +35,7 @@ test("a passkey opens a vault created before it was enrolled", async ({
   const email = `e2e-passkey-${Date.now()}@example.com`
   const password = "correct horse battery staple"
 
-  await page.goto("/signup")
-  await waitForInteractive(page)
+  await openEmailSignup(page)
   await page.fill('input[type="email"]', email)
   await page.fill('input[type="password"]', password)
   await page.click('button[type="submit"]')

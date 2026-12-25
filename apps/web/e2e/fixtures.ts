@@ -434,6 +434,13 @@ export async function waitForInteractive(page: Page) {
   await page.waitForLoadState("networkidle")
 }
 
+/** Private is the signup page's default; most specs want an email account. */
+export async function openEmailSignup(page: Page) {
+  await page.goto("/signup")
+  await waitForInteractive(page)
+  await page.getByRole("tab", { name: "With email" }).click()
+}
+
 /**
  * Waits for every running CSS animation and transition to finish.
  *

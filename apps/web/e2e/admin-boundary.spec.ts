@@ -46,6 +46,7 @@ test("admin keeps content APIs outside its request boundary and resets every con
         response({
           user_id: accountId,
           email: "administrator@example.com",
+          account_type: "email",
           instance_admin: true,
           totp_enabled: true,
           second_factor_verified: true,
@@ -158,6 +159,7 @@ test("admin transfer refresh replaces stale form and editor membership selection
         response({
           user_id: accountId,
           email: "administrator@example.com",
+          account_type: "email",
           instance_admin: true,
           totp_enabled: true,
           second_factor_verified: true,

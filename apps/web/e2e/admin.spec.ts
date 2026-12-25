@@ -75,6 +75,7 @@ test("a verified bootstrap admin completes TOTP login and manages only account m
         response({
           user_id: adminId,
           email: initialAdminEmail,
+          account_type: "email",
           instance_admin: verified,
           totp_enabled: totpEnabled,
           second_factor_verified: secondFactorVerified,
@@ -84,6 +85,10 @@ test("a verified bootstrap admin completes TOTP login and manages only account m
       return
     }
 
+    if (path === "/auth/signup-options") {
+      await route.fulfill(response({ email: true, code: false }))
+      return
+    }
     if (path === "/auth/register") {
       const body = request.postDataJSON()
       if (body.email !== initialAdminEmail) {
@@ -425,6 +430,7 @@ test("a non-admin session is redirected before account metadata loads", async ({
         response({
           user_id: accountId,
           email: "member@example.test",
+          account_type: "email",
           instance_admin: false,
           totp_enabled: true,
           second_factor_verified: true,

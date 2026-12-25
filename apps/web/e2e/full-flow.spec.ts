@@ -9,6 +9,7 @@ import {
   waitForInteractive,
   startBlankForm,
   choose,
+  openEmailSignup,
 } from "./fixtures"
 
 // Registration is capped at 5/hour/IP server-side (apps/api/src/accounts/auth/routes.rs). Tests that
@@ -48,8 +49,7 @@ test("register, create form, submit response, view decrypted response", async ({
   const email = `e2e-${Date.now()}@example.com`
   const password = "correct horse battery staple"
 
-  await page.goto("/signup")
-  await waitForInteractive(page)
+  await openEmailSignup(page)
   await page.fill('input[type="email"]', email)
   await page.fill('input[type="password"]', password)
   await page.click('button[type="submit"]')
@@ -270,8 +270,7 @@ test("falls back to /unlock when persisted-key storage is unavailable", async ({
   const email = `e2e-fallback-${Date.now()}@example.com`
   const password = "correct horse battery staple"
 
-  await page.goto("/signup")
-  await waitForInteractive(page)
+  await openEmailSignup(page)
   await page.fill('input[type="email"]', email)
   await page.fill('input[type="password"]', password)
   await page.click('button[type="submit"]')
@@ -293,8 +292,7 @@ test("logout clears the persisted key from IndexedDB", async ({ page }) => {
   const email = `e2e-logout-${Date.now()}@example.com`
   const password = "correct horse battery staple"
 
-  await page.goto("/signup")
-  await waitForInteractive(page)
+  await openEmailSignup(page)
   await page.fill('input[type="email"]', email)
   await page.fill('input[type="password"]', password)
   await page.click('button[type="submit"]')
@@ -346,8 +344,7 @@ test("falls back to /unlock when the persisted key record is tampered with", asy
   const email = `e2e-tamper-${Date.now()}@example.com`
   const password = "correct horse battery staple"
 
-  await page.goto("/signup")
-  await waitForInteractive(page)
+  await openEmailSignup(page)
   await page.fill('input[type="email"]', email)
   await page.fill('input[type="password"]', password)
   await page.click('button[type="submit"]')
