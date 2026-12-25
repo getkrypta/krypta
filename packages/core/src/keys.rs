@@ -46,7 +46,7 @@ pub fn derive_subkey(domain: &str, key: &SecretKey) -> SecretKey {
 }
 
 /// BLAKE2b-256 over a domain string and a secret, the one-hash derivation.
-fn domain_hash(domain: &str, secret: &[u8]) -> SecretKey {
+pub(crate) fn domain_hash(domain: &str, secret: &[u8]) -> SecretKey {
     let mut hasher = Blake2b::<U32>::new();
     hasher.update(domain.as_bytes());
     hasher.update(secret);

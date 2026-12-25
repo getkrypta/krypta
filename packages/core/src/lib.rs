@@ -6,6 +6,7 @@
 //! logic is in krypta-forms-core, built on this.
 //! No network, filesystem or async code lives here, and nothing is logged.
 
+mod account_code;
 mod account_key;
 mod base32;
 mod encoding;
@@ -13,6 +14,7 @@ mod error;
 mod keys;
 mod pad;
 mod passkey;
+mod pow;
 mod recovery;
 mod seal;
 mod secret;
@@ -20,6 +22,9 @@ mod sharing;
 mod symmetric;
 mod wrap;
 
+pub use account_code::{
+    derive_code_unlock_key, derive_code_verifier, generate_account_code, normalize_account_code,
+};
 pub use account_key::{
     canonical_email, derive_auth_verifier, derive_recovery_salt, derive_recovery_verifier,
     derive_text_salt, derive_unlock_key, derive_vault_salt, derive_verifier, generate_account_key,
@@ -37,6 +42,7 @@ pub use passkey::{
     derive_passkey_unlock_key, passkey_prf_salt, unwrap_account_key_for_passkey,
     wrap_account_key_for_passkey,
 };
+pub use pow::solve_pow;
 pub use recovery::{derive_recovery_unlock_key, generate_recovery_code, normalize_recovery_code};
 pub use seal::{seal_box, seal_box_bytes, unseal_box, unseal_box_bytes};
 pub use secret::SecretKey;

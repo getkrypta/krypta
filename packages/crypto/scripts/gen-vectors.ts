@@ -88,6 +88,21 @@
  *          collaborator_no_pin, collaborator_swapped_data_key,
  *          collaborator_split_grant, awaiting_keys, unknown_scheme
  *
+ * accountCode:
+ *   code, messy                   the recovery entry's code and spelling (same format)
+ *   normalized                    32 characters, no dashes
+ *   verifier, unlockKey           deriveCodeVerifier(code), deriveCodeUnlockKey(code)
+ *   mustFail: [{ input, reason }] inputs normalizeAccountCode must reject
+ *
+ * pow: the signup puzzle, which the API checks with its own Argon2 crate
+ *   hashes: [{ challenge (16 bytes), number, input, hash, leadingZeroBits }]
+ *     input is the 8 bytes hashed for number, most significant first
+ *   solve: [{ challenge, difficulty, start, tries, answer }]
+ *     answer is the smallest in range, or null when there is none
+ *
+ * invite: { accountKey, formId, nonce, secret, token, recipientPrivateKey,
+ *           recipientPublicKey, acceptTag }
+ *
  * mustFail: { <name>: { kind, key | privateKey, input } }
  *   kind is "decryptWithKey" (key, input is a ciphertext) or "unsealBox"
  *   (privateKey, input is a sealed string). Opening must throw.
@@ -99,6 +114,8 @@ import sodium from "libsodium-wrappers-sumo";
 import {
   createAccountSharingKey,
   deriveAuthVerifier,
+  deriveCodeUnlockKey,
+  deriveCodeVerifier,
   deriveFormAccessVerifier,
   deriveQuizKey,
   deriveRecoverySalt,
@@ -112,7 +129,11 @@ import {
   encryptWithKey,
   formKeyCommitment,
   formKeyPin,
+  inviteAcceptTag,
+  inviteLinkSecret,
+  inviteLinkToken,
   memberApprovalTag,
+  normalizeAccountCode,
   normalizeBase32,
   normalizeRecoveryCode,
   openSharingPrivateKey,
@@ -121,10 +142,12 @@ import {
   sealBoxBytes,
   sealFormGrant,
   sealPublicKeyFromPrivate,
+  solvePow,
   wrapAccountKeyForPasskey,
   wrapKey,
 } from "../reference";
 import { pad, paddedLength } from "../reference/pad";
+import { leadingZeroBits, powHash } from "../reference/pow";
 
 await sodium.ready;
 
@@ -395,6 +418,64 @@ const memberGrants = {
   },
 };
 
+// --- accountCode -----------------------------------------------------------
+const accountCode = {
+  code: recovery.code,
+  messy: recovery.messy,
+  normalized: normalizeAccountCode(recovery.messy),
+  verifier: deriveCodeVerifier(recovery.code),
+  unlockKey: deriveCodeUnlockKey(recovery.code),
+  mustFail: recovery.mustFail,
+};
+
+// --- pow -------------------------------------------------------------------
+const powChallenge = b64(bytesFrom(16, 210));
+// The last number needs more than 32 bits, so a truncated one is caught.
+const powHashes = [0, 1, 258, 2 ** 40 + 5].map((number) => {
+  const input = new Uint8Array(8);
+  new DataView(input.buffer).setBigUint64(0, BigInt(number), false);
+  const hash = powHash(powChallenge, number);
+  return {
+    challenge: powChallenge,
+    number,
+    input: b64(input),
+    hash: b64(hash),
+    leadingZeroBits: leadingZeroBits(hash),
+  };
+});
+const powSolve = (difficulty: number, start: number, tries: number) => ({
+  challenge: powChallenge,
+  difficulty,
+  start,
+  tries,
+  answer: solvePow(powChallenge, difficulty, start, tries),
+});
+const powFirst = powSolve(5, 0, 1000);
+const powHigh = powSolve(4, 2 ** 40, 1000);
+if (!powFirst.answer || powHigh.answer === null) {
+  throw new Error("the pow fixture needs an answer after 0");
+}
+const pow = {
+  hashes: powHashes,
+  solve: [powSolve(0, 7, 1), powFirst, powSolve(5, 0, powFirst.answer), powHigh],
+};
+
+// --- invite ----------------------------------------------------------------
+const inviteAccountKey = key(220);
+const inviteNonce = key(230);
+const inviteRecipient = key(240);
+const inviteSecret = inviteLinkSecret(inviteAccountKey, formId, inviteNonce);
+const invite = {
+  accountKey: inviteAccountKey,
+  formId,
+  nonce: inviteNonce,
+  secret: inviteSecret,
+  token: inviteLinkToken(inviteSecret),
+  recipientPrivateKey: inviteRecipient,
+  recipientPublicKey: sealPublicKeyFromPrivate(inviteRecipient),
+  acceptTag: inviteAcceptTag(inviteSecret, formId, inviteRecipient),
+};
+
 // --- mustFail --------------------------------------------------------------
 const mfKey = key(190);
 const flipped = sodium.from_base64(encryptWithKey("tamper me", mfKey));
@@ -444,6 +525,9 @@ const vectors = {
   sharing,
   sealedGrant,
   memberGrants,
+  accountCode,
+  pow,
+  invite,
   mustFail,
 };
 

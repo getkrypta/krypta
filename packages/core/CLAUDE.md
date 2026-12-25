@@ -113,6 +113,8 @@ the module through the WebAssembly build. The forms modules are listed in
 | `account_key.rs` | `account-key.ts` |
 | `base32.rs` | `base32.ts` |
 | `recovery.rs` | `recovery.ts` |
+| `account_code.rs` | `account-code.ts`: the code of an account with no email, in the recovery code's format, with its two frozen domain strings and no Argon2 |
+| `pow.rs` | `pow.ts`: the signup puzzle. Its header is the definition of the bytes hashed, which the API reimplements because it may not link this crate; the `pow` vectors hold the two equal |
 | `passkey.rs` | `passkey.ts` |
 | `pad.rs` | `pad.ts` (no wrapper: the core pads inside the string helpers) |
 | `wrap.rs` | `wrap.ts` |

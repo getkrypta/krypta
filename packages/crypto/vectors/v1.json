@@ -337,6 +337,95 @@
       }
     }
   },
+  "accountCode": {
+    "code": "0M61-66H1-50QK-CFA4-9D95-JR37-DSTQ-S0WA",
+    "messy": " om6l 66hi 5oqk cfa4 9d95 jr37 dstq sowa ",
+    "normalized": "0M6166H150QKCFA49D95JR37DSTQS0WA",
+    "verifier": "smz3ZYQt-hDDPlKzHAb6FlW-UB0s3timZz16GNBgEcQ",
+    "unlockKey": "ljWTjkZf3lH86enDnZn1IN7iL5eyAgEhxEz0CXgOVoQ",
+    "mustFail": [
+      {
+        "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "reason": "31 characters after normalising"
+      },
+      {
+        "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "reason": "33 characters after normalising"
+      }
+    ]
+  },
+  "pow": {
+    "hashes": [
+      {
+        "challenge": "0tPU1dbX2Nna29zd3t_g4Q",
+        "number": 0,
+        "input": "AAAAAAAAAAA",
+        "hash": "qq3r1fbcQbXrzAaAlLQTAeMkUsG7a0nNwsiZrKGwN1g",
+        "leadingZeroBits": 0
+      },
+      {
+        "challenge": "0tPU1dbX2Nna29zd3t_g4Q",
+        "number": 1,
+        "input": "AAAAAAAAAAE",
+        "hash": "O-ImXMiztGqXU29tfc1ujW__lwH3-XKuHZ6n47uLNgI",
+        "leadingZeroBits": 2
+      },
+      {
+        "challenge": "0tPU1dbX2Nna29zd3t_g4Q",
+        "number": 258,
+        "input": "AAAAAAAAAQI",
+        "hash": "Etx7IviOa8TsYh9UZh4eJHXsGFqBww0ecIZAnr7z1gQ",
+        "leadingZeroBits": 3
+      },
+      {
+        "challenge": "0tPU1dbX2Nna29zd3t_g4Q",
+        "number": 1099511627781,
+        "input": "AAABAAAAAAU",
+        "hash": "v8Zr3dL_FgAyq8zEpsWtpwXVADVgjuzBytAeVZHmP8o",
+        "leadingZeroBits": 0
+      }
+    ],
+    "solve": [
+      {
+        "challenge": "0tPU1dbX2Nna29zd3t_g4Q",
+        "difficulty": 0,
+        "start": 7,
+        "tries": 1,
+        "answer": 7
+      },
+      {
+        "challenge": "0tPU1dbX2Nna29zd3t_g4Q",
+        "difficulty": 5,
+        "start": 0,
+        "tries": 1000,
+        "answer": 10
+      },
+      {
+        "challenge": "0tPU1dbX2Nna29zd3t_g4Q",
+        "difficulty": 5,
+        "start": 0,
+        "tries": 10,
+        "answer": null
+      },
+      {
+        "challenge": "0tPU1dbX2Nna29zd3t_g4Q",
+        "difficulty": 4,
+        "start": 1099511627776,
+        "tries": 1000,
+        "answer": 1099511627776
+      }
+    ]
+  },
+  "invite": {
+    "accountKey": "3N3e3-Dh4uPk5ebn6Onq6-zt7u_w8fLz9PX29_j5-vs",
+    "formId": "0192f5a0-7c1e-4b3a-9d2f-5e6a7b8c9d0e",
+    "nonce": "5ufo6err7O3u7_Dx8vP09fb3-Pn6-_z9_v8AAQIDBAU",
+    "secret": "jigDjTDOYuzvafTYHojoAevSlBAFAWvdG-pDlX5H6Pg",
+    "token": "rgPxQfLqJtTd_OI1H6nt0JqXE0AjeFuYSIFVAYsan8I",
+    "recipientPrivateKey": "8PHy8_T19vf4-fr7_P3-_wABAgMEBQYHCAkKCwwNDg8",
+    "recipientPublicKey": "eZEu-VaxrYyFEawgUsxV6oaaNhIFYTGTSnM1aTtj76le2BRgNqAPWOed7FHCaYdsFRasePMyk_cdJDBI_VpOYHcAVBcs0qnDeopMcKdnWnIeHwJZCNzBUreZI7YNhdjIheMEEWCuPFPC20eKiFITHaCH-bSWYXodi0A-I8tY1Qt1Krmea6irPGp5-QA_wDpVd8MYb1sJPwq02zQzRza8veAXCqIyxGmrbwuQxXqkUYRwFFWbyACGrmtp7Xewp9aQtaO2zLBB3WWBqntoiVyEttrJK8ecOQUMwoVc8jV0iea4nWCN6DnI6kYOt1o7yWsd8kUqfPu8mDlvmRq7WtSeoCxZNYXNyGB0SHJMLag8MEw9l7SRawlN51B9L3OesXh2hXxh2QHLEZK0QWxkH8E3Sdl_zYByuRZTjElRx8YKPCheLMmX2jsAl-lRwVYnEMZ6dRxxyDIBhxIrpbEoiQC03ZKGMBZJQFKHtUgOW4w1X-WhuFEF8aXD9RQ3HmjIF6iZOAFby1hLpfYsNMloeTQooMhKyiZyv7sXsYU9BWDPwVNh0-USlQe8LCFVftwHd_WoxVrAyFs2M_ULdqTLDxV-lCQUPydh8GZNzBxjC5fNg4O9UIwBTYK4vSqCuPhAYaegkFZuFVeDyMoL_Gqs-Rq-yeYH2vBlk2FADlTHnZN1h-AhTZsQnmF658qA7rktxFi6_ykG0acAxeBi3mslYPt2nKN3ewQT8OWfMalw4kZY7ectbEoGhylsyJxNscaIkFltCobH1xo-tpcclOVfYYMotPcwPLGj0rFVZle-sWUKMwEPpRcl_5ZAb8jG2KutcpcMISKu2dCPzQtdafkD-rSMSERaComn8DgX4yKL_DyErctR0NGQzBjOSPKE7sA1YTXEXIVjH1IkHGd-jAGwEyjM2qVP8AIOxlkDeswMJnYKzWZgBBK4hZINnkMhRiAgZWXF9rKVlitRA-shVUSbDRsNZipa4GlsPNM2eBF4FrNi52FqjRFAEIEQMIG3wVtluXzByHPF6eeB6ZSJbRN_Agkj08UFUSd7Amq1hzC7c-hBVvBBaFiGDlgfYsiVmKZA-2eRI8txNhgPJKiuIOYnXiBG20ZVORrB07Ya1ISYSgaJ5nXPHgGRvgwEALwy3frEQhUh5CVXojNhwEuk0xx9q6kQCUp7BrglGEODWzQyv2UEqlZTjac12QOGvDRo4WPIMNx4E2WDW-em2yiTMTpw7kQy1VZzmic1IBMcHzqV4yUMWNJTNsa7b3u3PIYIaKsHIFRSeFfATcRVYfaPomhBsAhOdbQhUfanO3seNCuwgao9QwJ9hgRG4IAt03GSonqk55md2DB5zXWw3Xm0BTN3diKznQycs3jHCIQS4mQK2DG2gPad-eGfjxEWaiGMqnhksnBh-nTL7AimgcgniXN90xUFzQoBzICDNsQqpKYqtXWGu2UBXRfBCTpTzcBffhUgZVE9MzAW_hW-2LOcfcud7NG6qkGOiJzIyDRf0jkTumacqDe4j-qbY4x0qzp091oPJFQl8DcERnr_MQyIJ1urHQIHkdIROxf68Msx9K1SsnjACTWtIsuMWHDU9KU38DarQTxId89yzmv4CwsFVS7mKQczRQ",
+    "acceptTag": "UOzHHkYP3fJekRPZRNbhE609SvOnPAaR7zS7OBhuzks"
+  },
   "mustFail": {
     "flipped_ciphertext": {
       "kind": "decryptWithKey",

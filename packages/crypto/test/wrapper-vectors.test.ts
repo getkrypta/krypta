@@ -5,6 +5,8 @@ import {
   decryptBytesWithKey,
   decryptWithKey,
   deriveAuthVerifier,
+  deriveCodeUnlockKey,
+  deriveCodeVerifier,
   deriveFormAccessVerifier,
   deriveQuizKey,
   deriveRecoverySalt,
@@ -18,8 +20,12 @@ import {
   formKeyCommitment,
   formKeyPin,
   GrantError,
+  inviteAcceptTag,
+  inviteLinkSecret,
+  inviteLinkToken,
   matchesFormKeyPin,
   memberApprovalTag,
+  normalizeAccountCode,
   normalizeBase32,
   normalizeRecoveryCode,
   openMemberGrantKeys,
@@ -27,10 +33,12 @@ import {
   openSharingPrivateKey,
   passkeyPrfSalt,
   sealPublicKeyFromPrivate,
+  solvePow,
   unsealBox,
   unsealBoxBytes,
   unwrapAccountKeyForPasskey,
   unwrapKey,
+  verifyInviteAcceptTag,
 } from "../src/wrapper";
 
 // test/vectors.test.ts run against the wrapper instead of the reference. The
@@ -113,6 +121,34 @@ describe("deterministic values are reproduced", () => {
       v.approval.tag,
     );
     expect(formKeyPin(v.pin.accountKey, v.pin.formId, v.pin.fingerprint)).toBe(v.pin.pin);
+  });
+
+  it("normalises an account code and derives both of its values", () => {
+    for (const spelling of [v.accountCode.code, v.accountCode.messy, v.accountCode.normalized]) {
+      expect(normalizeAccountCode(spelling)).toBe(v.accountCode.normalized);
+      expect(deriveCodeVerifier(spelling)).toBe(v.accountCode.verifier);
+      expect(deriveCodeUnlockKey(spelling)).toBe(v.accountCode.unlockKey);
+    }
+    for (const { input } of v.accountCode.mustFail) {
+      expect(() => normalizeAccountCode(input)).toThrow("invalid account code");
+      expect(() => deriveCodeVerifier(input)).toThrow("invalid account code");
+      expect(() => deriveCodeUnlockKey(input)).toThrow("invalid account code");
+    }
+  });
+
+  it("finds the smallest puzzle answer in range, or none", () => {
+    for (const c of v.pow.solve) {
+      expect(solvePow(c.challenge, c.difficulty, c.start, c.tries)).toBe(c.answer);
+    }
+  }, 60_000);
+
+  it("computes the invitation secret, token and accept tag", () => {
+    const i = v.invite;
+    expect(inviteLinkSecret(i.accountKey, i.formId, i.nonce)).toBe(i.secret);
+    expect(inviteLinkToken(i.secret)).toBe(i.token);
+    expect(sealPublicKeyFromPrivate(i.recipientPrivateKey)).toBe(i.recipientPublicKey);
+    expect(inviteAcceptTag(i.secret, i.formId, i.recipientPrivateKey)).toBe(i.acceptTag);
+    expect(verifyInviteAcceptTag(i.secret, i.formId, i.recipientPublicKey, i.acceptTag)).toBe(true);
   });
 });
 

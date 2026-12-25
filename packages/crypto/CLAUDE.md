@@ -16,6 +16,12 @@ and the Cargo workspace the two bindings crates belong to, are in
   `index.ts` adds `types.ts`. `grants.ts` is the one addition the reference
   lacks: `openMemberGrantKeys`, which `openMemberGrant` in
   `apps/web/lib/form-grants.ts` calls, and its `GrantError`.
+- `src/pow.ts` (`solvePow`) is synchronous and searches one chunk per call, so
+  its caller runs it in a worker and decides when to report or stop. It takes
+  and returns plain numbers, refusing a range they cannot hold exactly; the
+  binding's own integers are `BigInt`. Measured on 2026-12-25 on an Apple M5,
+  one try took about 14 ms under V8 and 13 ms under JavaScriptCore. No phone
+  has been measured.
 - `src/forms.ts` is a second entry point, `@krypta/crypto/forms` (the
   `exports` map in `package.json`), over the second wasm module
   (`wasm-forms/`), so nothing importing `@krypta/crypto` pulls that module
@@ -199,7 +205,7 @@ that text at build time, so the refusal holds in a server bundle even where
 
 Where the reference throws a message, the wrapper throws the same one
 ("malformed sealed payload", "malformed padded payload", "unsupported seal
-format", "invalid recovery code", "passkey PRF output is too short to derive
+format", "invalid recovery code", "invalid account code", "passkey PRF output is too short to derive
 an unlock key", "Unsupported form grant"). Anything else is a short generic
 sentence, and no message carries key or plaintext bytes. Three differences are
 known and accepted, and the tests pin them: a wrong padding version byte and
@@ -261,3 +267,7 @@ lands in one commit with three parts**: the reference, the matching core
 (which the wasm build follows), and the regenerated vectors. A commit holding
 only one side leaves `ci:static` red, and that is the point: neither
 implementation may move alone.
+
+To add deterministic entries without that churn, regenerate, then keep only
+the new sections and the committed file's existing ones: the diff of
+`v1.json` should then show nothing but additions.

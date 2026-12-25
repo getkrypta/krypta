@@ -142,6 +142,45 @@ pub fn derive_recovery_unlock_key(code: &str, email: &str) -> Result<String, JsE
     Ok(unlock.to_base64().to_string())
 }
 
+#[wasm_bindgen(js_name = generateAccountCode)]
+pub fn generate_account_code() -> String {
+    krypta_core::generate_account_code().to_string()
+}
+
+fn invalid_account_code(_: Error) -> JsError {
+    JsError::new("invalid account code")
+}
+
+#[wasm_bindgen(js_name = normalizeAccountCode)]
+pub fn normalize_account_code(input: &str) -> Result<String, JsError> {
+    krypta_core::normalize_account_code(input).map_err(invalid_account_code)
+}
+
+#[wasm_bindgen(js_name = deriveCodeVerifier)]
+pub fn derive_code_verifier(code: &str) -> Result<String, JsError> {
+    krypta_core::derive_code_verifier(code).map_err(invalid_account_code)
+}
+
+#[wasm_bindgen(js_name = deriveCodeUnlockKey)]
+pub fn derive_code_unlock_key(code: &str) -> Result<String, JsError> {
+    let unlock = krypta_core::derive_code_unlock_key(code).map_err(invalid_account_code)?;
+    Ok(unlock.to_base64().to_string())
+}
+
+/// `start` and the answer are `BigInt` in JavaScript; the wrapper converts.
+#[wasm_bindgen(js_name = solvePow)]
+pub fn solve_pow(
+    challenge_b64: &str,
+    difficulty: u32,
+    start: u64,
+    tries: u32,
+) -> Result<Option<u64>, JsError> {
+    let challenge = URL_SAFE_NO_PAD
+        .decode(challenge_b64)
+        .map_err(|_| generic(Error::Decode))?;
+    krypta_core::solve_pow(&challenge, difficulty, start, tries).map_err(generic)
+}
+
 /// Returns `{ publicKey, privateKey }`.
 #[wasm_bindgen(js_name = generateSealKeyPair)]
 pub fn generate_seal_key_pair() -> Object {
@@ -234,6 +273,54 @@ pub fn matches_form_key_pin(
     key(account_key_b64)
         .map(|k| krypta_forms_core::matches_form_key_pin(pin, &k, form_id, key_fingerprint))
         .unwrap_or(false)
+}
+
+// The invitation functions are in this module, not the forms one, because the
+// recipient's page and the owner's dashboard load only this module.
+#[wasm_bindgen(js_name = inviteLinkSecret)]
+pub fn invite_link_secret(
+    account_key_b64: &str,
+    form_id: &str,
+    nonce_b64: &str,
+) -> Result<String, JsError> {
+    let secret = krypta_forms_core::invite_link_secret(&key(account_key_b64)?, form_id, nonce_b64)
+        .map_err(generic)?;
+    Ok(secret.to_base64().to_string())
+}
+
+#[wasm_bindgen(js_name = inviteLinkToken)]
+pub fn invite_link_token(secret_b64: &str) -> Result<String, JsError> {
+    Ok(krypta_forms_core::invite_link_token(&key(secret_b64)?))
+}
+
+#[wasm_bindgen(js_name = inviteAcceptTag)]
+pub fn invite_accept_tag(
+    secret_b64: &str,
+    form_id: &str,
+    recipient_private_key_b64: &str,
+) -> Result<String, JsError> {
+    krypta_forms_core::invite_accept_tag(
+        &key(secret_b64)?,
+        form_id,
+        &key(recipient_private_key_b64)?,
+    )
+    .map_err(generic)
+}
+
+#[wasm_bindgen(js_name = verifyInviteAcceptTag)]
+pub fn verify_invite_accept_tag(
+    secret_b64: &str,
+    form_id: &str,
+    recipient_public_key_b64: &str,
+    tag: &str,
+) -> Result<bool, JsError> {
+    krypta_forms_core::verify_invite_accept_tag(
+        &key(secret_b64)?,
+        form_id,
+        recipient_public_key_b64,
+        tag,
+    )
+    .map_err(generic)
 }
 
 // In this module, not the forms one, because a respondent's page derives it

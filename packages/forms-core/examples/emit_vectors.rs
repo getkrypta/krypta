@@ -73,6 +73,18 @@ fn emit(v: &Value) -> Result<Value> {
         s(&v["approval"]["email"]),
     );
 
+    let i = &v["invite"];
+    let invite_secret =
+        invite_link_secret(&key(&i["accountKey"]), s(&i["formId"]), s(&i["nonce"]))?;
+    let invite_tag = invite_accept_tag(
+        &invite_secret,
+        s(&i["formId"]),
+        &key(&i["recipientPrivateKey"]),
+    )?;
+
+    let account_code = generate_account_code();
+    let challenge = unb64(s(&v["pow"]["hashes"][0]["challenge"]));
+
     Ok(json!({
         "wrap": { "wrapped": wrapped },
         "encryptWithKey": encrypted,
@@ -100,6 +112,17 @@ fn emit(v: &Value) -> Result<Value> {
         "pin": pin,
         "approval": approval,
         "recoveryCode": generate_recovery_code().as_str(),
+        "invite": {
+            "secret": invite_secret.to_base64().as_str(),
+            "token": invite_link_token(&invite_secret),
+            "acceptTag": invite_tag,
+        },
+        "accountCode": {
+            "code": account_code.as_str(),
+            "verifier": derive_code_verifier(&account_code)?,
+            "unlockKey": derive_code_unlock_key(&account_code)?.to_base64().as_str(),
+        },
+        "powAnswer": solve_pow(&challenge, 3, 2000, 1000)?,
     }))
 }
 
