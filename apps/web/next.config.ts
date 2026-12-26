@@ -41,6 +41,9 @@ const nextConfig: NextConfig = {
   // it detects an AI coding agent. Guidance for this directory lives in
   // CLAUDE.md, written by people, and nothing in the tree is generated.
   agentRules: false,
+  // The upgrade reminders write a block of their own to the same file, whatever
+  // `agentRules` says. Dependabot and `bun audit` cover upgrades here.
+  experimental: { agentUpgrade: false },
   ...(allowedDevOrigins.length > 0 ? { allowedDevOrigins } : {}),
   ...(devApiProxyTarget
     ? {

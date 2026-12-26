@@ -8,8 +8,9 @@ non-negotiable rules) lives in the root `CLAUDE.md` and applies here too.
 Next 16 differs from older versions in APIs, conventions and file layout, so
 check the guide in `node_modules/next/dist/docs/` before relying on what you
 remember. `next dev` would otherwise write that reminder into an `AGENTS.md`
-of its own whenever it detects an AI agent; `agentRules: false` in
-`next.config.ts` turns that off, so no generated file appears in the tree.
+of its own whenever it detects an AI agent, and its upgrade reminders write a
+second block there; `agentRules: false` and `experimental.agentUpgrade: false`
+in `next.config.ts` turn both off, so no generated file appears in the tree.
 
 ## Conventions
 
