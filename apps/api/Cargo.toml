@@ -89,17 +89,17 @@ async-stripe-billing = { version = "=1.0.0-rc.8", default-features = false, feat
 # crate. async-stripe-webhook already depends on this at the same version, so
 # this adds no new code to the build, only a direct name for it.
 async-stripe-shared = "=1.0.0-rc.8"
-# Rustls now links in two crypto backends: `ring`, requested by
-# `async-stripe`'s `rustls-ring` feature above, and `aws-lc-rs`, pulled in
-# separately by `rust-s3`'s TLS stack (`attohttpc` via `aws-creds`). Rustls
-# 0.23 refuses to guess between them and panics the first time anything
-# builds a `rustls::ClientConfig` with no default provider installed, which
-# is exactly what `stripe::Client::new` does at startup. `main` installs the
-# `ring` provider explicitly (matching `rustls-ring`) before that happens.
-# This dependency exists only to call that one function; it adds no new code
-# to the build, since `ring` is already unified in from `async-stripe`.
+# Rustls links in two crypto backends: `ring`, requested by `async-stripe`'s
+# `rustls-ring` feature above, and `aws-lc-rs`, pulled in separately by
+# `rust-s3`'s TLS stack (`attohttpc` via `aws-creds`). Rustls 0.23 refuses to
+# guess between them and panics the first time anything builds a
+# `rustls::ClientConfig` with no default provider installed, which is exactly
+# what `stripe::Client::new` does at startup. `main` installs `aws-lc-rs`
+# before that happens: rustls has deprecated the `ring` one, which has no
+# post-quantum key exchange. This dependency exists only to call that one
+# function; it adds no new code to the build.
 rustls = { version = "=0.23.49", default-features = false, features = [
-    "ring",
+    "aws_lc_rs",
 ] }
 
 [dev-dependencies]

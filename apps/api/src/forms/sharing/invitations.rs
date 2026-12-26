@@ -781,7 +781,10 @@ pub async fn current_invitation(
     .ok_or(ApiError::NotFound)?;
     // A link invitation names no address, and this answer is about one.
     let invited_email = invitation.invited_email.ok_or(ApiError::NotFound)?;
-    let role = FormRole::try_from(invitation.role.as_str()).map_err(ApiError::Internal)?;
+    let role = invitation
+        .role
+        .parse::<FormRole>()
+        .map_err(ApiError::Internal)?;
     Ok(ApiResponse::ok(CurrentInvitationResponse {
         role,
         status: "pending",

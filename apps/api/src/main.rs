@@ -56,7 +56,7 @@ async fn main() -> anyhow::Result<()> {
     // panics. `stripe::Client::new` builds one at startup whenever Stripe is
     // configured, so the provider has to be installed before that, not left
     // to chance.
-    rustls::crypto::ring::default_provider()
+    rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .map_err(|_| anyhow::anyhow!("a rustls crypto provider was already installed"))?;
     // `.env` is loaded here, once, and `Config::from_env` reads only the

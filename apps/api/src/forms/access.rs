@@ -29,7 +29,7 @@ impl FormAccess {
         encrypted_form_private_key: Option<String>,
         key_pin: Option<String>,
     ) -> Result<Self, sqlx::Error> {
-        let role = FormRole::try_from(role).map_err(|_| {
+        let role = role.parse::<FormRole>().map_err(|_| {
             sqlx::Error::Decode(
                 std::io::Error::new(std::io::ErrorKind::InvalidData, "unknown form role").into(),
             )
