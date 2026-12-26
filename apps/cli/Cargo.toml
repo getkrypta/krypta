@@ -21,7 +21,7 @@ path = "src/lib.rs"
 clap = { version = "4", features = ["derive"] }
 directories = "6"
 getrandom = "0.3"
-jiff = "=1.0.3"
+jiff = "=1.1.0"
 keyring = "4"
 krypta-core = { path = "../../packages/core" }
 krypta-forms-core = { path = "../../packages/forms-core" }
