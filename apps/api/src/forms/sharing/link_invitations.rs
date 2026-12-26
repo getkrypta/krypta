@@ -130,7 +130,7 @@ pub async fn preview(
     .map_err(|error| ApiError::Internal(error.into()))?
     .ok_or(ApiError::NotFound)?;
     Ok(ApiResponse::ok(LinkInvitationPreview {
-        role: FormRole::try_from(role.as_str()).map_err(ApiError::Internal)?,
+        role: role.parse::<FormRole>().map_err(ApiError::Internal)?,
     }))
 }
 

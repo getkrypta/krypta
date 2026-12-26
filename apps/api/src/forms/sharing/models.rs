@@ -16,10 +16,10 @@ impl FormRole {
     }
 }
 
-impl TryFrom<&str> for FormRole {
-    type Error = anyhow::Error;
+impl std::str::FromStr for FormRole {
+    type Err = anyhow::Error;
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "owner" => Ok(Self::Owner),
             "editor" => Ok(Self::Editor),
@@ -253,9 +253,9 @@ mod tests {
 
     #[test]
     fn form_role_parses_only_known_database_values() {
-        assert_eq!(FormRole::try_from("owner").unwrap().as_str(), "owner");
-        assert_eq!(FormRole::try_from("editor").unwrap().as_str(), "editor");
-        assert_eq!(FormRole::try_from("viewer").unwrap().as_str(), "viewer");
-        assert!(FormRole::try_from("administrator").is_err());
+        assert_eq!("owner".parse::<FormRole>().unwrap().as_str(), "owner");
+        assert_eq!("editor".parse::<FormRole>().unwrap().as_str(), "editor");
+        assert_eq!("viewer".parse::<FormRole>().unwrap().as_str(), "viewer");
+        assert!("administrator".parse::<FormRole>().is_err());
     }
 }

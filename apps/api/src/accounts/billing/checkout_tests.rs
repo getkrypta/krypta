@@ -153,7 +153,7 @@ async fn cancel_subscription(
 /// A state that bills through a stand-in, over a pool of `connections`.
 async fn billing_state(connections: u32) -> (AppState, FakeStripe) {
     // Already installed by an earlier test in this process, or by this one.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let fake = FakeStripe {
         sessions: Arc::default(),
         subscriptions: Arc::default(),
