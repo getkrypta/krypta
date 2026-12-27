@@ -5,6 +5,8 @@
 
 use std::time::Duration;
 
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use krypta_core::AccountSharingKeyRecord;
 use krypta_forms_core::{FontCatalogEntry, MemberGrant};
 use serde::Deserialize;
@@ -35,6 +37,43 @@ pub enum LoginOutcome {
     TotpRequired {
         pending_token: String,
     },
+}
+
+/// What has to be solved before an account can be made.
+pub struct Puzzle {
+    /// As the server wrote it, to be sent back.
+    pub challenge: String,
+    pub bytes: Vec<u8>,
+    pub difficulty: u32,
+    pub expires_in: u64,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum SignupError {
+    /// The server makes no private accounts, or not any more.
+    Closed,
+    PuzzleRejected,
+    /// The server refused, or was never asked to make the account.
+    Failed(ApiError),
+    /// The account may have been made.
+    Unknown,
+}
+
+#[derive(Deserialize)]
+struct PuzzleWire {
+    challenge: String,
+    difficulty: u32,
+    expires_in_seconds: u64,
+}
+
+#[derive(Deserialize)]
+struct Refusal {
+    error: RefusalCode,
+}
+
+#[derive(Deserialize)]
+struct RefusalCode {
+    code: String,
 }
 
 /// One row of `GET /forms`. The grant is the part the core opens; the rest is
@@ -228,14 +267,78 @@ impl ApiClient {
         path: &str,
         body: Option<&serde_json::Value>,
     ) -> Result<Response<ureq::Body>, ApiError> {
+        check(self.send_post(path, body))
+    }
+
+    fn send_post(
+        &self,
+        path: &str,
+        body: Option<&serde_json::Value>,
+    ) -> Result<Response<ureq::Body>, ureq::Error> {
         let mut request = self.agent.post(self.url(path));
         if let Some(cookie) = self.cookie() {
             request = request.header("Cookie", cookie);
         }
-        check(match body {
+        match body {
             Some(body) => request.send_json(body),
             None => request.send_empty(),
+        }
+    }
+
+    pub fn signup_puzzle(&self) -> Result<Puzzle, SignupError> {
+        let response = self
+            .send_post("/auth/code/challenge", None)
+            .map_err(|_| SignupError::Failed(ApiError::Network))?;
+        // An instance older than private accounts has no such route.
+        if matches!(response.status().as_u16(), 403 | 404) {
+            return Err(SignupError::Closed);
+        }
+        let wire: PuzzleWire = check(Ok(response))
+            .and_then(read_data)
+            .map_err(SignupError::Failed)?;
+        let bytes = URL_SAFE_NO_PAD
+            .decode(&wire.challenge)
+            .map_err(|_| SignupError::Failed(ApiError::Server))?;
+        Ok(Puzzle {
+            challenge: wire.challenge,
+            bytes,
+            difficulty: wire.difficulty,
+            expires_in: wire.expires_in_seconds,
         })
+    }
+
+    /// Makes a private account. Only a reply that certainly made none is a
+    /// refusal; anything unclear is `Unknown`, so the caller keeps the code.
+    pub fn register_code_account(
+        &self,
+        challenge: &str,
+        answer: u64,
+        code_verifier: &str,
+        wrapped_account_key: &str,
+    ) -> Result<LoginOutcome, SignupError> {
+        let mut response = self
+            .send_post(
+                "/auth/code/register",
+                Some(&json!({
+                    "challenge": challenge,
+                    "answer": answer,
+                    "code_verifier": code_verifier,
+                    "wrapped_account_key": wrapped_account_key,
+                })),
+            )
+            .map_err(|_| SignupError::Unknown)?;
+        match response.status().as_u16() {
+            200..=299 => login_outcome(response).map_err(|_| SignupError::Unknown),
+            400 => match response.body_mut().read_json::<Refusal>() {
+                Ok(refusal) if refusal.error.code == "puzzle_rejected" => {
+                    Err(SignupError::PuzzleRejected)
+                }
+                _ => Err(SignupError::Failed(ApiError::Server)),
+            },
+            403 => Err(SignupError::Closed),
+            429 => Err(SignupError::Failed(ApiError::RateLimited)),
+            _ => Err(SignupError::Unknown),
+        }
     }
 
     pub fn login(&self, email: &str, verifier: &str) -> Result<LoginOutcome, ApiError> {

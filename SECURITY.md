@@ -345,13 +345,21 @@ What it keeps, and who can use it:
 - After you sign in, it stores the session token and your account key in the
   operating system's keychain, in one entry. Anything able to read that
   entry as you can act as you and read every form your account can open.
-- Your password is never stored, and neither is the account code of a private
-  account. Both are read only from the terminal, never from a command-line
+- When you sign in, your password is never stored, and neither is the account
+  code of a private account. Both are read only from the terminal, never from a command-line
   argument, an environment variable or a pipe, and neither is shown as it is
   typed. The question that takes an account code takes an email as well, and
   hides either. A code given to `krypta login` as an argument is refused
   without being repeated, though your shell may have kept it in its history. The server is
   sent a one-way verifier of the code, never the code.
+- `krypta signup` is the one command that writes an account code to disk. It
+  makes the code on your machine and saves it to a new file in krypta's settings
+  folder before the account exists, so a lost reply cannot lose the code. On
+  macOS and Linux only your user can read the file; on Windows it has the
+  permissions of your profile folder. The command prints the file's path and
+  never the code, because whatever ran it may keep its output. Until you move
+  the code and delete the file, any program running as you can read it, an AI
+  agent included.
 - With no `--server`, it signs in to `https://getkrypta.com`, or to the
   server it used last. That server's address, and while you are signed in your
   account's address (for a private account, its label: "Private account" and

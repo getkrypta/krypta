@@ -1424,7 +1424,7 @@
       },
       "markdown": {
         "title": "Write it in markdown.",
-        "say": "Draft a form in any editor, or have your AI write it, and import the file. It is read in your browser and never uploaded. <code>krypta import</code> does the same from a terminal, so an AI agent can create the form for you.",
+        "say": "Draft a form in any editor and import the file. It is read in your browser and never uploaded. Or stay in the terminal: <code>krypta signup</code> makes an account with no email, and <code>krypta import</code> creates the form. Your AI agent can run both and build the form for you.",
         "file": "concerns.md",
         "importFile": "Import this file",
         "imported": "Imported"

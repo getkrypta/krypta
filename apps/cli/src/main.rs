@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use clap::error::ErrorKind;
 use clap::{Parser, Subcommand};
 use krypta_cli::commands::update::{INSTALLER, RELEASES, Sources, SystemInstaller};
-use krypta_cli::commands::{forms_list, import, login, logout, update};
+use krypta_cli::commands::{forms_list, import, login, logout, signup, update};
 use krypta_cli::config::config_dir;
 use krypta_cli::prompt::TerminalPrompt;
 use krypta_cli::store::KeychainStore;
@@ -21,6 +21,12 @@ enum Command {
     /// Sign in with an account code or an email, and keep the session in the system keychain
     Login {
         /// The server to sign in to. Defaults to the one used last, or https://getkrypta.com
+        #[arg(long)]
+        server: Option<String>,
+    },
+    /// Create a private account with no email, and save its code to a file
+    Signup {
+        /// The server to sign up on. Defaults to the one used last, or https://getkrypta.com
         #[arg(long)]
         server: Option<String>,
     },
@@ -83,6 +89,7 @@ fn main() {
             &mut out,
             &mut err,
         ),
+        Command::Signup { server } => signup(server.as_deref(), &store, &dir, &mut out, &mut err),
         Command::Logout => logout(&store, &dir, &mut out, &mut err),
         Command::Import { file } => import(&file, &store, &dir, &mut out, &mut err),
         Command::Forms {

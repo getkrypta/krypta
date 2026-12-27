@@ -18,6 +18,7 @@ name = "krypta_cli"
 path = "src/lib.rs"
 
 [dependencies]
+base64 = "0.23"
 clap = { version = "4", features = ["derive"] }
 directories = "6"
 getrandom = "0.3"
