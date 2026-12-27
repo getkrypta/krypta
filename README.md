@@ -314,7 +314,7 @@ cargo build --release      # the binary is target/release/krypta
 ```
 
 ```bash
-krypta login          # asks for your email and password, or your account code, and any 2FA code
+krypta login          # asks for your account code, or your email and password, and any 2FA code
 krypta forms list     # the forms you own or collaborate on
 krypta import form.md # creates a form from a markdown form file
 krypta logout         # ends the session and forgets it
@@ -331,7 +331,7 @@ your own instance, pass `--server https://your-instance` once; it is
 remembered, including after you sign out. Plain `http` is accepted only for a
 local address. The session and your account key are kept in the operating
 system's keychain, never in a file, and neither the password nor an account
-code is ever stored. The first question takes an email or an account code and
+code is ever stored. The first question takes an account code or an email and
 shows nothing as you type, so a code never appears on the screen; an email is
 shown back when its password is asked for. The
 client has been tested and run on macOS only; see

@@ -24,7 +24,7 @@ const TOKEN: &str = "tok-new-secret-session";
 const OLD_TOKEN: &str = "tok-old-secret-session";
 const PENDING: &str = "pend-secret-handle";
 const TOTP: &str = "123456";
-const IDENTITY: &str = "Email or account code (hidden as you type): ";
+const IDENTITY: &str = "Account code or email (hidden as you type): ";
 const SECOND_FACTOR: &str = "Two-factor code (hidden as you type): ";
 const MALFORMED: &str = "That is not an email address or an account code.\n";
 

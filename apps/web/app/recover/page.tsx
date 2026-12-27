@@ -147,7 +147,7 @@ export default function RecoverPage() {
       <AuthShell>
         <RecoveryCodeCard
           code={newRecoveryCode}
-          onConfirm={() => router.replace("/login")}
+          onConfirm={() => router.replace("/login?with=email")}
         />
       </AuthShell>
     )
@@ -324,7 +324,7 @@ export default function RecoverPage() {
         </Button>
         <p className="text-center text-sm text-muted-foreground">
           <Link
-            href="/login"
+            href="/login?with=email"
             className="inline-flex items-center gap-1 text-foreground underline underline-offset-4 hover:no-underline"
           >
             <HugeiconsIcon icon={ArrowLeft01Icon} size={14} />

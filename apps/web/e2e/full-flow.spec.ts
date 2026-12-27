@@ -6,9 +6,9 @@ import {
   unlock,
   verificationCodeFor,
   waitForAnimations,
-  waitForInteractive,
   startBlankForm,
   choose,
+  openEmailLogin,
   openEmailSignup,
 } from "./fixtures"
 
@@ -96,8 +96,7 @@ test("register, create form, submit response, view decrypted response", async ({
 sharedAccountTest(
   "edit a published form's title and questions",
   async ({ page, browser, sharedAccount }) => {
-  await page.goto("/login")
-  await waitForInteractive(page)
+  await openEmailLogin(page)
   await page.fill('input[type="email"]', sharedAccount.email)
   await page.fill('input[type="password"]', sharedAccount.password)
   await page.click('button[type="submit"]')
@@ -146,8 +145,7 @@ sharedAccountTest(
 sharedAccountTest(
   "new question types render, enforce required, and submit correctly",
   async ({ page, browser, sharedAccount }) => {
-  await page.goto("/login")
-  await waitForInteractive(page)
+  await openEmailLogin(page)
   await page.fill('input[type="email"]', sharedAccount.email)
   await page.fill('input[type="password"]', sharedAccount.password)
   await page.click('button[type="submit"]')
@@ -207,8 +205,7 @@ sharedAccountTest(
 sharedAccountTest(
   "file upload question round-trips through upload, submit, and decrypt",
   async ({ page, browser, sharedAccount }) => {
-    await page.goto("/login")
-  await waitForInteractive(page)
+    await openEmailLogin(page)
     await page.fill('input[type="email"]', sharedAccount.email)
     await page.fill('input[type="password"]', sharedAccount.password)
     await page.click('button[type="submit"]')
@@ -397,8 +394,7 @@ test("falls back to /unlock when the persisted key record is tampered with", asy
 sharedAccountTest(
   "a hidden question's answer is never submitted",
   async ({ page, browser, sharedAccount }) => {
-    await page.goto("/login")
-    await waitForInteractive(page)
+    await openEmailLogin(page)
     await page.fill('input[type="email"]', sharedAccount.email)
     await page.fill('input[type="password"]', sharedAccount.password)
     await page.click('button[type="submit"]')
@@ -494,8 +490,7 @@ sharedAccountTest(
 sharedAccountTest(
   "Focus layout advances past a hidden question without hitting the empty state",
   async ({ page, browser, sharedAccount }) => {
-    await page.goto("/login")
-    await waitForInteractive(page)
+    await openEmailLogin(page)
     await page.fill('input[type="email"]', sharedAccount.email)
     await page.fill('input[type="password"]', sharedAccount.password)
     await page.click('button[type="submit"]')
@@ -593,8 +588,7 @@ async function questionLabelValues(page: Page): Promise<string[]> {
 sharedAccountTest(
   "reorder and duplicate questions in the builder, and the change reaches the public form",
   async ({ page, browser, sharedAccount }) => {
-    await page.goto("/login")
-    await waitForInteractive(page)
+    await openEmailLogin(page)
     await page.fill('input[type="email"]', sharedAccount.email)
     await page.fill('input[type="password"]', sharedAccount.password)
     await page.click('button[type="submit"]')
@@ -694,8 +688,7 @@ sharedAccountTest(
 sharedAccountTest(
   "reordering a source below its dependent surfaces the dangling-condition warning",
   async ({ page, sharedAccount }) => {
-    await page.goto("/login")
-    await waitForInteractive(page)
+    await openEmailLogin(page)
     await page.fill('input[type="email"]', sharedAccount.email)
     await page.fill('input[type="password"]', sharedAccount.password)
     await page.click('button[type="submit"]')
@@ -750,8 +743,7 @@ sharedAccountTest(
 sharedAccountTest(
   "renaming the same form twice in a row does not report a phantom conflict",
   async ({ page, sharedAccount }) => {
-    await page.goto("/login")
-    await waitForInteractive(page)
+    await openEmailLogin(page)
     await page.fill('input[type="email"]', sharedAccount.email)
     await page.fill('input[type="password"]', sharedAccount.password)
     await page.click('button[type="submit"]')
@@ -794,8 +786,7 @@ sharedAccountTest(
 sharedAccountTest(
   "a rename made against a title someone else has changed is refused, not applied",
   async ({ page, sharedAccount }) => {
-    await page.goto("/login")
-    await waitForInteractive(page)
+    await openEmailLogin(page)
     await page.fill('input[type="email"]', sharedAccount.email)
     await page.fill('input[type="password"]', sharedAccount.password)
     await page.click('button[type="submit"]')

@@ -18,7 +18,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Sign in with an email or an account code, and keep the session in the system keychain
+    /// Sign in with an account code or an email, and keep the session in the system keychain
     Login {
         /// The server to sign in to. Defaults to the one used last, or https://getkrypta.com
         #[arg(long)]

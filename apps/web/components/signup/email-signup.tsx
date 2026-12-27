@@ -393,7 +393,7 @@ export function EmailSignup({
           {loading ? t("auth.signup.submitting") : t("auth.signup.submit")}
         </Button>
       </form>
-      <LogInLink authReturn={authReturn} />
+      <LogInLink authReturn={authReturn} withEmail />
     </>
   )
 }

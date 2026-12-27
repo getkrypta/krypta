@@ -55,7 +55,14 @@ export function InvitationCard({
           </p>
         </div>
         <Button
-          render={<Link href={`/login?${invitationReturnQuery}`} />}
+          render={
+            <Link
+              href={`/login?${invitationReturnQuery}${
+                // An emailed invitation can only be accepted by that address.
+                view.kind === "signed_out" ? "&with=email" : ""
+              }`}
+            />
+          }
           nativeButton={false}
         >
           {t("invitation.logIn")}

@@ -19,7 +19,7 @@ use crate::store::{SecretStore, Session};
 /// where a person with one types it. Only a prompt that hides everything can
 /// promise that no code is ever shown; an address is shown back in the
 /// password question, where a typing mistake can be seen.
-const IDENTITY: &str = "Email or account code (hidden as you type): ";
+const IDENTITY: &str = "Account code or email (hidden as you type): ";
 
 const SECOND_FACTOR_REFUSED: &str = "That code was not accepted. Run krypta login again.";
 
