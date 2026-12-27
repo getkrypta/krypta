@@ -155,6 +155,50 @@ test("appearance remains collapsible in the tablet flow", async ({
   ).toBeLessThanOrEqual(768)
 })
 
+test("a published form fits a tablet, header and background included", async ({
+  page,
+  sharedAccount,
+}) => {
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await loginAndOpenNewForm(page, sharedAccount)
+  await page.getByRole("textbox", { name: "Form title" }).fill("Tablet form")
+  await page
+    .getByRole("textbox", { name: "Question label" })
+    .fill("First question")
+  await page.getByRole("button", { name: "Publish form" }).click()
+  await page.waitForURL(/\/dashboard\/.+\?created=1/)
+
+  // The shell clips what overflows, so the page never scrolls sideways and
+  // only a control's own position shows that it left the screen.
+  const save = page.getByRole("button", { name: "Save changes" })
+  await expect(save).toBeVisible()
+  const edges = await page
+    .locator("header")
+    .locator("a:visible, button:visible")
+    .evaluateAll((items) => items.map((i) => i.getBoundingClientRect().right))
+  expect(Math.max(...edges)).toBeLessThanOrEqual(820)
+  await page.getByRole("button", { name: "Account menu" }).click()
+  await expect(page.getByRole("menuitem", { name: "Log out" })).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  // Appearance opens above the questions and makes the page taller than the
+  // screen; the form's background has to reach the end of it.
+  await page.getByRole("button", { name: "Appearance", exact: true }).click()
+  await expect(page.getByText("Theme presets").first()).toBeVisible()
+  await expect
+    .poll(() =>
+      page.getByTestId("form-builder-workspace").evaluate((workspace) => {
+        const surface = workspace.closest(".form-theme-surface")!
+        const panel = surface.parentElement!
+        return {
+          scrolls: panel.scrollHeight > panel.clientHeight,
+          uncovered: panel.scrollHeight - surface.clientHeight,
+        }
+      })
+    )
+    .toEqual({ scrolls: true, uncovered: 0 })
+})
+
 test("external theme changes clear stale invalid color edits", async ({
   page,
   sharedAccount,
