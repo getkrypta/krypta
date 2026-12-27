@@ -29,7 +29,7 @@ test("the entry screens switch to Arabic, right to left, and back", async ({
     )
     .toBe(true)
   // Credentials stay left to right on an Arabic page.
-  await expect(page.getByPlaceholder("البريد الإلكتروني")).toHaveAttribute(
+  await expect(page.getByPlaceholder("رمز حسابك")).toHaveAttribute(
     "dir",
     "ltr"
   )

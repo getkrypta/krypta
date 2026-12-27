@@ -174,7 +174,7 @@ export function PrivateSignup({
       <p className="mt-4 text-center text-xs text-muted-foreground">
         {t("auth.signup.unusedNote")}
       </p>
-      <LogInLink authReturn={authReturn} withCode />
+      <LogInLink authReturn={authReturn} />
     </>
   )
 }

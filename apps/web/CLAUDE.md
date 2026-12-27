@@ -106,10 +106,12 @@ not depend on another file having run first. To reproduce CI, build with
 
 `e2e/form-appearance.spec.ts` asserts no horizontal overflow at 375px, and
 the header is where that fails: a form page carries Share, Copy link, Export
-CSV or Save, the theme toggle, Account, Admin and Log out. Below `sm` the
+CSV or Save, the theme toggle, Account, Admin and Log out. Below `lg` the
 account items fold into one menu in `components/app-header.tsx` (which also
-holds the language choice as radio items; from `sm` it is an icon-only globe
-menu beside the theme toggle), the
+holds the language choice as radio items; from `lg` it is an icon-only globe
+menu beside the theme toggle), because a tablet held upright has no room for
+them beside a form's actions. A form page clips what overflows, so check where
+a control sits rather than the page's scroll width. Below `sm` the
 secondary form actions drop their labels behind `hidden sm:inline` spans
 while keeping an `aria-label` equal to the old text (so every existing
 `getByRole` still resolves at desktop width), and Save and Publish shorten

@@ -5,6 +5,7 @@ mod forms_list;
 mod import;
 mod login;
 mod logout;
+mod signup;
 pub mod update;
 
 use std::io::Write;
@@ -61,6 +62,7 @@ pub use forms_list::forms_list;
 pub use import::import;
 pub use login::login;
 pub use logout::logout;
+pub use signup::signup;
 pub use update::update;
 
 /// The sentence for a failed request. `Unauthorized` is worded for a session

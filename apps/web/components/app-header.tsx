@@ -145,12 +145,12 @@ export function AppHeader({ formName, actions }: AppHeaderProps) {
         <div className="ms-auto flex shrink-0 items-center gap-1 sm:gap-3">
           {actions}
           {/*
-           * Below sm the header has room for the form's own actions and one
+           * Below lg the header has room for the form's own actions and one
            * more control, so the account items fold into a menu. Above it,
            * the same items sit inline as before; the two are never both
            * rendered visibly, so a test at either width sees one of each.
            */}
-          <div className="hidden items-center gap-3 sm:flex">
+          <div className="hidden items-center gap-3 lg:flex">
             <ThemeToggle />
             <LanguageMenu />
             <Link
@@ -182,7 +182,7 @@ export function AppHeader({ formName, actions }: AppHeaderProps) {
               {t("header.logOut")}
             </Button>
           </div>
-          <div className="sm:hidden">
+          <div className="lg:hidden">
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={

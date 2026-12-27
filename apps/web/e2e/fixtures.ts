@@ -441,6 +441,13 @@ export async function openEmailSignup(page: Page) {
   await page.getByRole("tab", { name: "With email" }).click()
 }
 
+/** The login page opens on the account code; this picks the email form. */
+export async function openEmailLogin(page: Page) {
+  await page.goto("/login")
+  await waitForInteractive(page)
+  await page.getByRole("tab", { name: "Email" }).click()
+}
+
 /**
  * Waits for every running CSS animation and transition to finish.
  *

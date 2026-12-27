@@ -343,6 +343,7 @@ test("a verified bootstrap admin completes TOTP login and manages only account m
   await page.getByRole("button", { name: "Log out" }).click()
   await page.waitForURL(/\/login$/)
   await waitForInteractive(page)
+  await page.getByRole("tab", { name: "Email" }).click()
   await page.getByPlaceholder("Email").fill(initialAdminEmail)
   await page.getByLabel("Password").fill("correct horse battery staple")
   await page.getByRole("button", { name: "Log in" }).click()

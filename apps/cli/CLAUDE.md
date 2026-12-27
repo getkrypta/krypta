@@ -1,8 +1,8 @@
 # apps/cli
 
 Rust binary `krypta`, built on the client core in `packages/core` and
-`packages/forms-core`, with five
-commands: `login`, `logout`, `forms list`, `import <file>` and `update`.
+`packages/forms-core`, with six
+commands: `signup`, `login`, `logout`, `forms list`, `import <file>` and `update`.
 Guidance here covers **working in this directory**. The core's own rules, and the Cargo workspace this
 directory is the root of, are in `packages/core/CLAUDE.md`; the design both
 rest on is in the root `CLAUDE.md`.
@@ -56,6 +56,9 @@ decode.
   malformed code, and that the code is in no output, request, settings file or
   keychain entry. The code goes only in `Scripted`'s hidden answers, so asking
   for it visibly fails the test.
+- `tests/signup.rs` drives `signup` against a stub that checks the puzzle's
+  answer: the code is in the file and in no output, request or settings, a
+  refusal leaves no file, and an unclear answer keeps it.
 - `tests/arguments.rs` runs the built binary, only with arguments that stop it
   before a command opens the keychain. Keep it that way.
 - `tests/import.rs` drives `import` the same way: the example file end to
@@ -227,6 +230,25 @@ keeping one session:
   text the listing prints from the server is stripped of control characters
   and bidirectional overrides first, since a form title is written by someone
   else.
+
+## `signup` never shows the code it makes
+
+`src/commands/signup.rs` makes a private account as the web's
+`createCodeAccount` does, with the core's puzzle solver. Five things to keep:
+
+- **The code is written to a file and never printed.** An AI agent may be what
+  runs the command, and its output goes to the agent's provider. Do not add a
+  flag that prints it.
+- **The file is saved before the account is requested**, so no account exists
+  whose code was lost. It is removed only on a reply that certainly made no
+  account (`register_code_account` in `src/api.rs`); after anything unclear it
+  stays, and the message says to try it.
+- **It goes in the settings folder, not the working directory**, which is often
+  a repository, and an existing file is never overwritten.
+- **It refuses while an account is signed in**, so it never ends a session
+  nobody asked it to end.
+- **The keychain is tried first**, so a machine without one makes no account it
+  could not use.
 
 ## `import` reads the file the way the web app does
 

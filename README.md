@@ -314,7 +314,8 @@ cargo build --release      # the binary is target/release/krypta
 ```
 
 ```bash
-krypta login          # asks for your email and password, or your account code, and any 2FA code
+krypta signup         # creates a private account with no email, and saves its code to a file
+krypta login          # asks for your account code, or your email and password, and any 2FA code
 krypta forms list     # the forms you own or collaborate on
 krypta import form.md # creates a form from a markdown form file
 krypta logout         # ends the session and forgets it
@@ -330,12 +331,20 @@ it the way you got it (pull and rebuild), or switch to the install command.
 your own instance, pass `--server https://your-instance` once; it is
 remembered, including after you sign out. Plain `http` is accepted only for a
 local address. The session and your account key are kept in the operating
-system's keychain, never in a file, and neither the password nor an account
-code is ever stored. The first question takes an email or an account code and
+system's keychain, never in a file, and `krypta login` never stores the
+password or the account code. The first question takes an account code or an email and
 shows nothing as you type, so a code never appears on the screen; an email is
 shown back when its password is asked for. The
 client has been tested and run on macOS only; see
 [`SECURITY.md`](SECURITY.md) for what the client keeps.
+
+`krypta signup` makes a private account and signs in to it, on the same server
+`krypta login` would use. It asks nothing, so an AI agent can run it. The new
+account code is never printed: it is written to `account-code.txt` in krypta's
+settings folder, readable by your user only, and the command prints where that
+is. Move the code to a password manager and delete the file. Anything that can
+read your files, an agent included, can read it until you do, and nobody can
+replace a lost code.
 
 `krypta import` reads the same markdown format as the web app's import (the
 format guide is public, at `/docs/markdown` on any instance, and

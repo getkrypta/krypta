@@ -82,7 +82,7 @@ const PLANS = [
  * claims no absolute: "quantum-proof" would be false, not least because the
  * KEM's crates are not independently audited.
  */
-const FAQS = ["forgot", "handover", "quantum", "email", "edit"] as const
+const FAQS = ["email", "forgot", "handover", "quantum", "edit"] as const
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = appTranslator(await getAppLanguage())

@@ -76,7 +76,7 @@ main() {
   say "Installed $("$bin_dir/krypta" --version 2>/dev/null || echo krypta) to $bin_dir/krypta"
 
   case ":$PATH:" in
-    *":$bin_dir:"*) say "Run: krypta login" ;;
+    *":$bin_dir:"*) say "Run: krypta signup, or krypta login if you have an account" ;;
     *) add_to_path "$bin_dir" ;;
   esac
 }
@@ -91,18 +91,18 @@ add_to_path() {
       ;;
     fish) rc="$HOME/.config/fish/config.fish"; line="fish_add_path \"$bin_dir\"" ;;
     *)
-      say "Add $bin_dir to your PATH, then run: krypta login"
+      say "Add $bin_dir to your PATH, then run: krypta signup, or krypta login if you have an account"
       return
       ;;
   esac
   if [ -f "$rc" ] && grep -qF "$bin_dir" "$rc"; then
-    say "Open a new terminal, then run: krypta login"
+    say "Open a new terminal, then run: krypta signup, or krypta login if you have an account"
     return
   fi
   mkdir -p "$(dirname "$rc")"
   printf '\n# krypta\n%s\n' "$line" >>"$rc"
   say "Added $bin_dir to your PATH in $rc."
-  say "Open a new terminal, then run: krypta login"
+  say "Open a new terminal, then run: krypta signup, or krypta login if you have an account"
 }
 
 say() { printf '%s\n' "$*"; }

@@ -19,7 +19,7 @@ use crate::store::{SecretStore, Session};
 /// where a person with one types it. Only a prompt that hides everything can
 /// promise that no code is ever shown; an address is shown back in the
 /// password question, where a typing mistake can be seen.
-const IDENTITY: &str = "Email or account code (hidden as you type): ";
+const IDENTITY: &str = "Account code or email (hidden as you type): ";
 
 const SECOND_FACTOR_REFUSED: &str = "That code was not accepted. Run krypta login again.";
 
@@ -66,7 +66,7 @@ fn is_second_factor(answer: &str) -> bool {
 /// What the server and the web app call a private account: the end of its
 /// id, which is neither secret nor a way in. `None` for an id that is not one,
 /// since this goes to the terminal and names the keychain entry.
-fn private_account_label(user_id: &str) -> Option<String> {
+pub(super) fn private_account_label(user_id: &str) -> Option<String> {
     let end = user_id.get(user_id.len().checked_sub(8)?..)?;
     end.chars()
         .all(|c| c.is_ascii_hexdigit())

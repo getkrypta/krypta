@@ -63,9 +63,9 @@ function Install-Krypta {
     $newPath = (@($entries | Where-Object { $_ }) + $binDir) -join ';'
     [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
     Write-Host "Added $binDir to your user PATH."
-    Write-Host 'Open a new terminal, then run: krypta login'
+    Write-Host 'Open a new terminal, then run: krypta signup, or krypta login if you have an account'
   } else {
-    Write-Host 'Run: krypta login'
+    Write-Host 'Run: krypta signup, or krypta login if you have an account'
   }
 }
 

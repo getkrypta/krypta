@@ -326,7 +326,7 @@ export function FormBuilder({
         applyLanguage={false}
         theme={theme}
         mode={editorRenderMode}
-        className="flex min-h-0 flex-1 flex-col"
+        className="flex flex-1 flex-col lg:min-h-0"
       >
         {/*
          * From lg the two columns scroll on their own: the form in the

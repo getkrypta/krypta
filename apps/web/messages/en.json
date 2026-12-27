@@ -1368,11 +1368,11 @@
         "cipher": "Sealed ciphertext",
         "ids": "Form IDs and timestamps",
         "keys": "Form keys, wrapped with your account key",
-        "account": "Your email address, if you gave one, and form settings"
+        "account": "Your form settings, and no email address unless you add one"
       },
       "neverItems": {
         "content": "Your questions and answers",
-        "secrets": "Your password and recovery code",
+        "secrets": "Your account code, password and recovery code",
         "key": "Your account key",
         "files": "The contents of uploaded files"
       }
@@ -1424,7 +1424,7 @@
       },
       "markdown": {
         "title": "Write it in markdown.",
-        "say": "Draft a form in any editor and import the file. It is read in your browser and never uploaded, and <code>krypta import</code> does the same from a terminal.",
+        "say": "Draft a form in any editor and import the file. It is read in your browser and never uploaded. Or stay in the terminal: <code>krypta signup</code> makes an account with no email, and <code>krypta import</code> creates the form. Your AI agent can run both and build the form for you.",
         "file": "concerns.md",
         "importFile": "Import this file",
         "imported": "Imported"
@@ -1533,8 +1533,8 @@
       "title": "The questions worth asking first.",
       "lead": "The guarantee and its limits are written out in full on the <link>security page</link>.",
       "forgot": {
-        "q": "What happens if I forget my password?",
-        "a": "You reset it with the recovery code we showed you when you signed up, plus a code we email you, plus your two-factor code if you use one. That restores access to everything you already had, because your data is never re-encrypted. Lose the recovery code as well and your responses become permanently unreadable: we hold nothing that can open them."
+        "q": "What happens if I lose my account code?",
+        "a": "If you added a passkey, you sign in with it and make a new code. Without one, nobody can let you back in, and your responses become permanently unreadable: we hold nothing that can open them. An account with an email and password works differently: you reset the password with the recovery code we showed you when you signed up, plus a code we email you, plus your two-factor code if you use one."
       },
       "handover": {
         "q": "Can you hand over my responses?",
@@ -1545,8 +1545,8 @@
         "a": "Answers, uploaded files, and the keys we hand collaborators are sealed with a hybrid ML-KEM-768 + X25519 KEM. The first half is designed to resist quantum attack; the second is the classical scheme it is combined with, so the seal is never weaker than the one it replaced. Copying our database today and running it against a quantum computer years later is exactly the attack this is here for. The symmetric encryption underneath, and the key derived from your password, never needed changing: both were already beyond the reach of that attack."
       },
       "email": {
-        "q": "Who sees my email address?",
-        "a": "We do, and so does whoever delivers our mail, because verifying an address means sending something to it. They see the address and the mail we send it, such as sign-up codes, response notifications and invitations, never your questions, answers, or files. Everything about your forms stays encrypted with a key we have never held."
+        "q": "Do I need an email address?",
+        "a": "No. An account is one code, made in your browser, and signing up never asks who you are. You can choose an account with an email instead, to get response notifications and invitations sent to it. Then we see the address, and so does whoever delivers our mail, along with the mail we send it, never your questions, answers, or files."
       },
       "edit": {
         "q": "Can respondents change an answer after submitting?",
@@ -1555,7 +1555,7 @@
     },
     "cta": {
       "title": "Start collecting answers you alone can read.",
-      "body": "Free to start, with no card. Or run the whole thing on your own server.",
+      "body": "Free to start, with no email and no card. Or run the whole thing on your own server.",
       "how": "How the encryption works"
     },
     "footer": {

@@ -46,7 +46,7 @@ function LoginPageContent() {
   const t = useAppT()
   const language = useAppLanguage()
   const [method, setMethod] = useState<AuthMethod>(
-    searchParams.get("with") === "code" ? "private" : "email"
+    searchParams.get("with") === "email" ? "email" : "private"
   )
   const [accountCode, setAccountCode] = useState("")
   const [email, setEmail] = useState("")
@@ -311,6 +311,22 @@ function LoginPageContent() {
           disabled={loading}
           options={[
             {
+              method: "private",
+              label: t("auth.methods.signInCode"),
+              content: (
+                // No `name`: a submit before hydration must not carry the code.
+                <CredentialInput
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  placeholder={t("accountCode.label")}
+                  aria-label={t("accountCode.label")}
+                  value={accountCode}
+                  onChange={(e) => setAccountCode(e.target.value)}
+                />
+              ),
+            },
+            {
               method: "email",
               label: t("auth.methods.signInEmail"),
               content: (
@@ -332,22 +348,6 @@ function LoginPageContent() {
                     onChange={(e) => setPassword(e.target.value)}
                   />
                 </div>
-              ),
-            },
-            {
-              method: "private",
-              label: t("auth.methods.signInCode"),
-              content: (
-                // No `name`: a submit before hydration must not carry the code.
-                <CredentialInput
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  placeholder={t("accountCode.label")}
-                  aria-label={t("accountCode.label")}
-                  value={accountCode}
-                  onChange={(e) => setAccountCode(e.target.value)}
-                />
               ),
             },
           ]}

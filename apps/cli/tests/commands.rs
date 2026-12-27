@@ -18,7 +18,7 @@ const EMAIL: &str = "test@example.com";
 const PASSWORD: &str = "hunter2 correct horse battery";
 const TOKEN: &str = "tok-9f8e7d6c-secret-session";
 const CODE: &str = "123456";
-const IDENTITY: &str = "Email or account code (hidden as you type): ";
+const IDENTITY: &str = "Account code or email (hidden as you type): ";
 const PASSWORD_FOR: &str = "Password for test@example.com: ";
 const OTHER_EMAIL: &str = "other@example.com";
 

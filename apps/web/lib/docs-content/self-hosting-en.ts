@@ -25,7 +25,7 @@ export const START_EN: DocsDoc = {
             "**A server.** 2 vCPUs, 4 GB of memory and 40 GB of disk on Ubuntu 24.04 or Debian 12 is enough to start. Install Docker Engine with the compose plugin from Docker's own repository, plus `age` and the AWS CLI for backups. Allow only ports 22, 80 and 443 through the firewall, use SSH keys, and turn on unattended security upgrades.",
             "**A domain** whose DNS you can edit.",
             "**An S3-compatible object store.** Backblaze B2 is the reference; Cloudflare R2, Hetzner Object Storage and AWS S3 also work.",
-            "**An SMTP provider** for transactional mail, such as Postmark, Resend, Amazon SES or Mailgun. Signup, invitations, recovery and notifications all go by email, so without one nobody can create an account.",
+            "**An SMTP provider** for transactional mail, such as Postmark, Resend, Amazon SES or Mailgun. Signup, invitations, recovery and notifications all go by email, so without one the only accounts people can create are private ones, which have no email address.",
           ],
         },
       ],
