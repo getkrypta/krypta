@@ -73,8 +73,17 @@ WEB_AUDIT_IGNORE=()
 # RustSec advisories accepted for the client core's lockfile (apps/cli). Kept
 # apart from the API's list because the stale-entry check runs per lockfile: an
 # id listed for one would read as stale against the other, which never carried
-# it. Empty today; an entry needs a reason recorded here, as above.
-CLI_AUDIT_IGNORE=()
+# it. An entry needs a reason recorded here, as above.
+#
+#   RUSTSEC-2026-0724  zbus stops reading from D-Bus after a message with an
+#                      unknown header field, so another program on the same
+#                      Linux machine can make a keychain call fail. It exposes
+#                      no secret. Fixed in zbus 6.9.0, which keyring 4.2.0, the
+#                      newest stable release, does not accept; keyring 5 does,
+#                      and is still an alpha.
+CLI_AUDIT_IGNORE=(
+  RUSTSEC-2026-0724
+)
 
 FAILED=()
 STEP=0

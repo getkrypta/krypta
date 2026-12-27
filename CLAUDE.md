@@ -660,8 +660,8 @@ fixed release usually arrives as a pull request before CI trips on it.
 Each Cargo lockfile has its own ignore list in the script, `CARGO_AUDIT_IGNORE`
 for `apps/api` and `CLI_AUDIT_IGNORE` for `apps/cli`, because the stale-entry
 check runs per lockfile and an entry kept for one would read as stale against
-the other. The CLI's list is empty, and its audit passes, but it prints
-"unmaintained" warnings for `zvariant`, `zbus_names` and `zvariant_derive`
+the other. The CLI's list holds one entry, a `zbus` advisory whose fix no
+stable `keyring` release accepts yet. Its audit also prints "unmaintained" warnings for `zvariant`, `zbus_names` and `zvariant_derive`
 (RUSTSEC-2026-0370, RUSTSEC-2026-0371 and RUSTSEC-2026-0372), which arrive
 through `keyring`'s Linux Secret Service backend. They are reported as
 warnings and do not fail the step.
