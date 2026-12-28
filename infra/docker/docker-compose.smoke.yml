@@ -85,7 +85,7 @@ services:
       S3_OPERATION_TIMEOUT_SECONDS: "30"
       ATTACHMENT_UPLOAD_STALE_SECONDS: "120"
       ATTACHMENT_CLEANUP_INTERVAL_SECONDS: "60"
-      # First-start-only bootstrap for the exact account that will verify its
+      # One-time bootstrap for the exact account that will verify its
       # email, enroll TOTP, then sign in through TOTP before opening /admin.
       # Once claimed, changing or removing this value does not grant another
       # admin. Leaving it unset means this public instance has no admin.

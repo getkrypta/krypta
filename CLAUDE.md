@@ -98,7 +98,7 @@ Current monorepo layout:
 ```
 apps/{web,api,cli}
 packages/{crypto,core,forms-core}
-infra/docker/{README.md, docker-compose.dev.yml, docker-compose.yml, docker-compose.smoke.yml, docker-compose.dokploy.yml, traefik/traefik.yml, backup.sh, garage.toml.example, .env.example}
+infra/docker/{README.md, docker-compose.dev.yml, docker-compose.yml, docker-compose.smoke.yml, docker-compose.local.yml, docker-compose.dokploy.yml, traefik/traefik.yml, backup.sh, garage.toml.example, .env.example}
 ```
 (`packages/crypto`, `packages/core` and `packages/forms-core` are the only
 shared packages. `packages/crypto` wraps the two Rust crates, `apps/web` is the
@@ -589,7 +589,7 @@ First time only, `bun run ci:prepare` (or `./scripts/ci.sh prepare`) writes
 
 ### Which stack and settings file is for what
 
-Four compose files and three settings files, each with one job. Running two
+Five compose files and three settings files, each with one job. Running two
 that bind the same ports at once is the usual cause of a confusing failure.
 
 | What | Runs | Host ports | Reads | For |
@@ -598,6 +598,7 @@ that bind the same ports at once is the usual cause of a confusing failure.
 | `apps/api/.env` | your `cargo run` API (8080) and `bun run dev` (3000) | | | Your development settings, yours to edit (Stripe keys included); `ci:prepare` writes it once from `.env.example` |
 | `apps/api/.env.test` | the API (8090) and a production web build (3010) that `ci:integration` starts and stops | 8090, 3010 | the dev stack, database `krypta_test` | Local integration runs; written fresh from `.env.example` on every run with only the S3 key pair copied, so never edit it |
 | `docker-compose.smoke.yml` | the whole stack from locally built images, own volumes | the dev ports plus 8080 and 3000 | `apps/api/.env` via `--env-file` | Checking the images work together; never alongside the dev stack or native servers, and never for production |
+| `docker-compose.local.yml` | the whole stack from published images, own volumes | 8088, 8028 | nothing | A self-hoster's trial on their own computer |
 | `docker-compose.yml` | production: Traefik, API, web, Postgres, Redis | 80, 443 | `infra/docker/.env` | A plain server |
 | `docker-compose.dokploy.yml` | the same stack without Traefik | none | `infra/docker/.env` | A Dokploy server, whose own proxy fronts it |
 

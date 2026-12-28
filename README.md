@@ -418,15 +418,16 @@ ports.
 ## Deploying to production
 
 Running an instance other people use takes one Linux server, one domain, an
-S3-compatible bucket and an SMTP provider. Traefik terminates TLS with Let's
-Encrypt and is the only thing listening on the internet; on a server managed by
-Dokploy, `docker-compose.dokploy.yml` hands that job to Dokploy's own proxy
-instead. You can pull published images or build from source, and building stays
+S3-compatible bucket and, for email accounts and an administrator, an SMTP
+provider. Traefik terminates TLS with Let's Encrypt and is the only thing
+listening on the internet; on a server managed by Dokploy,
+`docker-compose.dokploy.yml` hands that job to Dokploy's own proxy instead. You can pull published images or build from source, and building stays
 supported deliberately: anyone relying on the encryption happening in their
 browser should be able to run code they have read.
 
 **[`infra/docker/README.md`](infra/docker/README.md) is the guide**, written
-for an operator rather than a developer. It covers the server and DNS, the
+for an operator rather than a developer. It starts with a two-command trial on
+your own computer, then covers the server and DNS, the
 hostname choices that are permanent once passkeys are enrolled, object storage,
 email, the first administrator, encrypted off-site backups, uptime monitoring,
 upgrades, and every setting with what it does.

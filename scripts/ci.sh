@@ -297,6 +297,14 @@ recorded_versions() {
       "$(awk -v key="\"name\": \"$name\"," 'index($0, key) { getline; print; exit }' \
         "$ROOT/bun.lock" | cut -d'"' -f4)"
   done
+  # The published images a self-hoster is told to run.
+  local file image
+  for file in .env.example docker-compose.local.yml; do
+    for image in krypta-api krypta-web; do
+      printf 'infra/docker/%s(%s) %s\n' "$file" "$image" \
+        "$(sed -nE "s#.*ghcr\.io/getkrypta/$image:([0-9A-Za-z.-]+).*#\1#p" "$ROOT/infra/docker/$file")"
+    done
+  done
 }
 
 # With a tag, every recorded version must be that tag's. Without one, they

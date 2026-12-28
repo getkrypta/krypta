@@ -1,0 +1,140 @@
+# infra/docker/docker-compose.local.yml
+#
+# Try krypta on your own computer, from published images. This file is all it
+# needs:
+#
+#   docker compose -f docker-compose.local.yml up -d --wait
+#
+# Then open http://localhost:8088. Mail is caught at http://localhost:8028 and
+# goes nowhere else.
+#
+# Never use this for real data. Every password and key below is public, and it
+# answers only on this computer. README.md in this directory covers production.
+name: krypta-local
+
+services:
+  # One address for the web app and the API, as in production: the published
+  # web image calls the API under /api on the address it was opened from.
+  proxy:
+    image: traefik:v3.8.3
+    command:
+      - --entrypoints.web.address=:8088
+      - --providers.file.filename=/etc/traefik/routes.yml
+    configs:
+      - source: routes
+        target: /etc/traefik/routes.yml
+    ports: ["127.0.0.1:8088:8088"]
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_healthy }
+
+  api:
+    image: ${KRYPTA_API_IMAGE:-ghcr.io/getkrypta/krypta-api:0.4.0}
+    environment:
+      DATABASE_URL: postgres://krypta:krypta@postgres:5432/krypta
+      REDIS_URL: redis://redis:6379
+      PORT: "8080"
+      WEB_BASE_URL: http://localhost:8088
+      WEBAUTHN_RP_ID: localhost
+      WEBAUTHN_ORIGIN: http://localhost:8088
+      S3_ENDPOINT: http://garage:3900
+      S3_REGION: garage
+      S3_BUCKET: krypta
+      S3_ACCESS_KEY: &s3_key GK000000000000000000000000
+      S3_SECRET_KEY: &s3_secret "0000000000000000000000000000000000000000000000000000000000000000"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_TLS: none
+      MAIL_FROM: "krypta <no-reply@localhost>"
+      KRYPTA_INITIAL_ADMIN_EMAIL: admin@example.com
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      garage: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "./api", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  web:
+    image: ${KRYPTA_WEB_IMAGE:-ghcr.io/getkrypta/krypta-web:0.4.0}
+    environment:
+      SITE_URL: http://localhost:8088
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  postgres:
+    image: postgres:16.15-alpine
+    environment:
+      POSTGRES_USER: krypta
+      POSTGRES_PASSWORD: krypta
+      POSTGRES_DB: krypta
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "krypta"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7.4.11-alpine
+    volumes: ["redis:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports: ["127.0.0.1:8028:8025"]
+
+  garage:
+    image: dxflrs/garage:v2.6.0
+    # Creates the bucket and the key below on the first start.
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    environment:
+      GARAGE_DEFAULT_BUCKET: krypta
+      GARAGE_DEFAULT_ACCESS_KEY: *s3_key
+      GARAGE_DEFAULT_SECRET_KEY: *s3_secret
+    configs:
+      - source: garage
+        target: /etc/garage.toml
+    volumes: ["garage:/var/lib/garage"]
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+configs:
+  routes:
+    content: |
+      http:
+        routers:
+          api: { rule: "PathPrefix(`/api`)", service: api, priority: 10 }
+          web: { rule: "PathPrefix(`/`)", service: web, priority: 1 }
+        services:
+          api: { loadBalancer: { servers: [{ url: "http://api:8080" }] } }
+          web: { loadBalancer: { servers: [{ url: "http://web:3000" }] } }
+  garage:
+    content: |
+      metadata_dir = "/var/lib/garage/meta"
+      data_dir = "/var/lib/garage/data"
+      db_engine = "sqlite"
+      replication_factor = 1
+      rpc_bind_addr = "[::]:3901"
+      rpc_public_addr = "127.0.0.1:3901"
+      rpc_secret = "0000000000000000000000000000000000000000000000000000000000000000"
+      [s3_api]
+      s3_region = "garage"
+      api_bind_addr = "[::]:3900"
+
+volumes:
+  postgres:
+  redis:
+  garage:

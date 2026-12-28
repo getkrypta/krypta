@@ -2,7 +2,9 @@
 
 This directory holds everything needed to run krypta in production, and this
 file is the operator's guide to it. It assumes one Linux server, Docker, a
-domain you control, an S3-compatible object store, and an SMTP provider.
+domain you control and an S3-compatible object store. An SMTP provider is
+recommended but not required. To look at krypta on your own computer first,
+see "Try it locally".
 
 The stack behind the proxy is three containers you run (API, web app,
 Postgres) plus Redis, all on a private Docker network. Traefik is the only
@@ -20,7 +22,31 @@ Files:
 | `.env.example` | Template for `.env`, the one file you edit. |
 | `traefik/traefik.yml` | Traefik's static configuration. Rarely touched. |
 | `backup.sh` | Nightly encrypted database backup, for cron. |
+| `docker-compose.local.yml` | A trial on your own computer, from published images. Not for production. |
 | `docker-compose.dev.yml`, `docker-compose.smoke.yml`, `garage.toml.example` | Development and local smoke stacks. Not for production. |
+
+## Try it locally
+
+This runs all of krypta on your own computer from the published images. It
+needs only Docker with the compose plugin, 2.23.1 or newer:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/getkrypta/krypta/main/infra/docker/docker-compose.local.yml
+docker compose -f docker-compose.local.yml up -d --wait
+```
+
+Open <http://localhost:8088> in Chrome or Edge. Safari cannot open it, because
+it insists on HTTPS, which a trial on your own computer does not have. Every
+email krypta sends, sign-up codes included, appears at
+<http://localhost:8028>. To see the administrator's side, sign up as
+`admin@example.com` and follow "The first administrator".
+
+Do not put real data in it: its passwords are public. To delete it and
+everything in it:
+
+```bash
+docker compose -f docker-compose.local.yml down -v
+```
 
 ## Prerequisites
 
@@ -33,8 +59,9 @@ Files:
 - **An S3-compatible object store.** Backblaze B2 is the reference; Cloudflare
   R2, Hetzner Object Storage and AWS S3 also work.
 - **An SMTP provider** for transactional mail (Postmark, Resend, Amazon SES,
-  Mailgun). Signup, invitations, recovery and notifications all go by email,
-  so without this nobody can create an account.
+  Mailgun). Recommended, not required: people can create private accounts,
+  which have no email address, without it. Read "Running without email" before
+  you skip it, because the administrator needs it.
 
 ## Choosing the hostname
 
@@ -91,6 +118,33 @@ records they give you; without them verification codes land in spam. Use
 port 587 with `SMTP_TLS=starttls`, or 465 with `SMTP_TLS=implicit`. Set
 `MAIL_FROM` to an address on your domain. The sender name inside the quotes
 is what users see.
+
+### Running without email
+
+Leave `SMTP_HOST` and `MAIL_FROM` blank and krypta runs without sending any
+mail. Private accounts, making forms, collecting responses, passkeys,
+two-factor sign-in and sharing a form by invitation link all work.
+
+These do not:
+
+- **Signing up with an email address.** The signup page still offers it, and
+  it fails with "Something went wrong". Tell people to choose a private
+  account.
+- **The administrator.** The first administrator has to confirm an email
+  address, so there is none, and `/admin` stays closed to everyone. Without
+  one you cannot suspend an account, block a form, change instance limits or
+  **close registration**: anyone who can reach the site can sign up. Restrict
+  who can reach it if that matters.
+- **Vault recovery** for accounts that have an email address, since it starts
+  with an emailed code. Private accounts never have it: whoever loses their
+  account code, and has no passkey, loses their forms.
+- **Invitations by email, and emails** about new responses or a nearly used
+  response allowance.
+
+You can add mail later. Fill in the settings, set
+`KRYPTA_INITIAL_ADMIN_EMAIL`, run `docker compose up -d`, and sign up with that
+address to become the administrator. The private accounts made before then keep
+working.
 
 ## Configure and start
 
@@ -225,9 +279,9 @@ curl https://<DOMAIN>/api/v1/health      # expect: ok
 ```
 
 Then use it as the first user, before anyone else does. Sign up at the real
-domain and complete email verification. Create a form, upload a header image,
-open the public link in a private window and submit a response with a file
-attached, and confirm the object appears in the attachments bucket. Enroll a
+domain, completing email verification if you set up mail. Create a form,
+upload a header image, open the public link in a private window and submit a
+response with a file attached, and confirm the object appears in the attachments bucket. Enroll a
 passkey and a TOTP factor in account settings, sign out, and sign back in
 with each. This exercises every external dependency once.
 
@@ -235,7 +289,8 @@ with each. This exercises every external dependency once.
 
 An instance has no administrator until one is bootstrapped. Set
 `KRYPTA_INITIAL_ADMIN_EMAIL` to the exact address you will sign up with,
-before the first start. That account becomes the admin once it has registered,
+before you sign up. This needs working mail, and a private account cannot be
+an administrator. That account becomes the admin once it has registered,
 verified its email, enrolled TOTP, signed out, and completed a TOTP login.
 After the claim is recorded, changing or blanking the variable does not
 create another admin.
@@ -575,13 +630,13 @@ Required settings:
 | `ACME_EMAIL` | Where Let's Encrypt sends certificate expiry and problem notices. |
 | `POSTGRES_PASSWORD` | Database password, generated once. `openssl rand -hex 32`. Hex, not base64: it is placed inside the database URL, where a `/` or `+` breaks it. |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | The attachments bucket. Endpoint and region must agree. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_TLS`, `MAIL_FROM` | The mail relay. `SMTP_TLS` is `starttls` (587) or `implicit` (465). |
 
 Optional settings:
 
 | Setting | Meaning |
 |---|---|
 | `WEBAUTHN_RP_ID` | Passkey relying-party ID. Defaults to `DOMAIN`. Permanent; see "Choosing the hostname". |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_TLS`, `MAIL_FROM` | The mail relay. `SMTP_TLS` is `starttls` (587) or `implicit` (465). Blank turns mail off; see "Running without email". |
 | `KRYPTA_INITIAL_ADMIN_EMAIL` | Bootstraps the first administrator; see above. |
 | `STRIPE_*` | Billing, all five or none; see above. |
 | `BACKUP_AGE_RECIPIENT`, `BACKUP_DIR`, `BACKUP_KEEP_DAYS`, `BACKUP_S3_*` | Used by `backup.sh` only; see "Backups". |

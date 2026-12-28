@@ -1,6 +1,6 @@
 # Native API processes using this dependency stack should use
 # WEB_BASE_URL=http://localhost:3000 for fragment-based invitation links.
-# Optional first-start admin bootstrap for native API runs. Configure this
+# Optional one-time admin bootstrap for native API runs. Configure this
 # before exposing the instance or verifying the intended administrator:
 # KRYPTA_INITIAL_ADMIN_EMAIL=admin@example.com
 # The exact account must verify its email, enroll TOTP in Account settings, then

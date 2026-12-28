@@ -79,6 +79,14 @@ for manifest in apps/*/package.json packages/*/package.json; do
   set_version bun.lock "\"name\": \"$name\"," after
 done
 
+# The image tags self-hosters are pointed at.
+for file in infra/docker/.env.example infra/docker/docker-compose.local.yml; do
+  tmp="$(mktemp)"
+  sed -E "s#(ghcr\.io/getkrypta/krypta-(api|web):)[0-9A-Za-z.-]+#\1$VERSION#" "$file" >"$tmp"
+  cat "$tmp" >"$file"
+  rm -f "$tmp"
+done
+
 ./scripts/ci.sh version "$TAG" >/dev/null ||
   die "a recorded version does not match $TAG; run ./scripts/ci.sh version $TAG to see which"
 
