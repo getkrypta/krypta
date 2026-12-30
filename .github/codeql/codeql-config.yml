@@ -1,8 +1,12 @@
 name: krypta
 
-# The API's integration tests log in with fixed dummy passwords and talk to
-# the API over http://localhost on purpose, which CodeQL reports as hard-coded
-# credentials and cleartext transmission. None of it ships, so it is left out
-# rather than dismissed one alert at a time.
+# Test code uses fixed dummy passwords, nonces and keys, talks to the API over
+# http://localhost, and strips tags from its own rendered markup to compare the
+# text. CodeQL reports all of that as if it shipped. None of it does, so it is
+# left out rather than dismissed one alert at a time.
 paths-ignore:
   - apps/api/tests
+  - packages/core/tests
+  - packages/forms-core/tests
+  - "**/*.test.ts"
+  - "**/*.test.tsx"

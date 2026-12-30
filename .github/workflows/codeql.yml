@@ -1,6 +1,6 @@
 # CodeQL, as a workflow rather than GitHub's default setup, because only a
-# workflow can read .github/codeql/codeql-config.yml, which keeps the API's
-# integration tests out of the scan. Default setup has to be switched off in the
+# workflow can read .github/codeql/codeql-config.yml, which keeps test code
+# out of the scan. Default setup has to be switched off in the
 # repository's settings for this one to upload results.
 name: CodeQL
 
